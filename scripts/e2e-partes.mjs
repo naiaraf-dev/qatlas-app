@@ -33,6 +33,7 @@ export const PARTES = [
       'escaneo-oraculo',
       'escaneo-autenticado',
       'escaneo-autenticado-app',
+      'reportes-ejecucion',
     ],
     grep: LENTOS,
   },
