@@ -35,6 +35,7 @@ let escritos: { nombre: string; datos: Buffer }[];
 let sincronizado: boolean;
 let htmlDelPdf: string[];
 let capturas: Map<string, Buffer>;
+let desarrollo: Map<string, { tipo: 'traza' | 'har'; datos: Buffer }>;
 
 const destinos: Destinos = {
   elegir: (nombre) => Promise.resolve({ ruta: `destino-falso/${nombre}`, sincronizado }),
@@ -51,6 +52,7 @@ const servicio = () =>
     evidencias: {
       capturaPng: (id) =>
         Promise.resolve(capturas.get(id) ? Buffer.from(capturas.get(id) ?? []) : null),
+      archivoDeDesarrollo: (id) => Promise.resolve(desarrollo.get(id) ?? null),
     },
     destinos,
     renderizarPdf: (html) => {
@@ -69,6 +71,7 @@ beforeEach(async () => {
   sincronizado = false;
   htmlDelPdf = [];
   capturas = new Map();
+  desarrollo = new Map();
 });
 
 afterEach(() => {
@@ -120,8 +123,22 @@ const PNG = codificarPng({
 /** Un hallazgo con una aparición (detalle cifrado) y, si se pide, una captura de su página. */
 function hallazgo(
   proyectoId: string,
-  datos: { tipo?: string; detalle?: string; conCaptura?: boolean; secretos?: number } = {},
-): { hallazgoId: string; ocurrenciaId: string; capturaId: string | null } {
+  datos: {
+    tipo?: string;
+    detalle?: string;
+    conCaptura?: boolean;
+    secretos?: number;
+    /** Además, una evidencia de cada tipo de la ejecución: traza, HAR y video. */
+    conDesarrollo?: boolean;
+  } = {},
+): {
+  hallazgoId: string;
+  ocurrenciaId: string;
+  capturaId: string | null;
+  traza?: string;
+  har?: string;
+  video?: string;
+} {
   return boveda.conAcceso((base: BaseCifrada) => {
     const ejecucionId = crypto.randomUUID();
     insertarEjecucion(base, {
@@ -197,7 +214,41 @@ function hallazgo(
         );
       capturas.set(capturaId, PNG);
     }
-    return { hallazgoId, ocurrenciaId, capturaId };
+    const otras: Record<string, string> = {};
+    if (datos.conDesarrollo) {
+      for (const tipo of ['traza', 'har', 'video'] as const) {
+        const id = crypto.randomUUID();
+        const ahora = new Date().toISOString();
+        base
+          .prepare(
+            `INSERT INTO evidencia (id, created_at, updated_at, proyecto_id, ejecucion_id, pagina_visitada_id, tipo,
+               archivo, semilla, tamano, puede_tener_datos_sensibles) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          )
+          .run(
+            id,
+            ahora,
+            ahora,
+            proyectoId,
+            ejecucionId,
+            paginaId,
+            tipo,
+            `${id}.qev`,
+            Buffer.alloc(32),
+            10,
+            tipo === 'video' ? 1 : 0,
+          );
+        if (tipo !== 'video') {
+          desarrollo.set(id, {
+            tipo,
+            datos: Buffer.from(
+              tipo === 'har' ? '{"log":{"version":"1.2","entries":[]}}' : '{"eventos":[]}',
+            ),
+          });
+        }
+        otras[tipo] = id;
+      }
+    }
+    return { hallazgoId, ocurrenciaId, capturaId, ...otras };
   });
 }
 
@@ -362,7 +413,10 @@ describe('Exportar (3.9)', () => {
     const fallido = new ServicioReportes({
       boveda,
       proyectos,
-      evidencias: { capturaPng: () => Promise.resolve(null) },
+      evidencias: {
+        capturaPng: () => Promise.resolve(null),
+        archivoDeDesarrollo: () => Promise.resolve(null),
+      },
       destinos,
       renderizarPdf: () => Promise.reject(new Error('no se pudo limpiar')),
       fuentes: () => ({ inter: Buffer.alloc(0), mono: Buffer.alloc(0) }),
@@ -371,6 +425,71 @@ describe('Exportar (3.9)', () => {
       resultado: 'rechazada',
       motivo: 'no-se-pudo-generar',
     });
+    expect(escritos).toHaveLength(0);
+  });
+});
+
+describe('Traza, HAR y video (EXP-02, EXP-05; semana 9b)', () => {
+  function conDesarrollo() {
+    const proyecto = crearProyecto();
+    const h = hallazgo(proyecto, { conCaptura: true, conDesarrollo: true });
+    const creado = servicio().crear([h.hallazgoId]);
+    if (creado.resultado !== 'creado') throw new Error('no se creó');
+    return { reporteId: creado.reporteId, ...h };
+  }
+
+  it('por defecto solo captura y detalle; traza y HAR «para desarrollo»; el video solo en el paquete', () => {
+    const { reporteId, har, traza, video } = conDesarrollo();
+    const evidencias = servicio().obtener(reporteId)?.evidencias ?? [];
+    const de = (id: string | undefined) => evidencias.find((e) => e.id === id);
+    expect(de(har)).toMatchObject({
+      porDefecto: false,
+      paraDesarrollo: true,
+      salidas: ['zip', 'paquete'],
+    });
+    expect(de(traza)).toMatchObject({ porDefecto: false, paraDesarrollo: true });
+    expect(de(video)).toMatchObject({
+      porDefecto: false,
+      salidas: ['paquete'],
+      puedeTenerDatosSensibles: true,
+    });
+    expect(
+      evidencias
+        .filter((e) => e.porDefecto)
+        .map((e) => e.clase)
+        .sort(),
+    ).toEqual(['captura', 'detalle']);
+  });
+
+  it('en el ZIP van como .har y como traza de QAtlas, y el Markdown los lista para desarrollo', async () => {
+    const { reporteId, har, traza, ocurrenciaId } = conDesarrollo();
+    expect(
+      await servicio().exportar(reporteId, 'zip', [ocurrenciaId, har ?? '', traza ?? ''], false),
+    ).toEqual({ resultado: 'exportado' });
+    const entradas = leerZip(escritos[0]?.datos ?? Buffer.alloc(0));
+    const nombres = entradas.map((e) => e.nombre);
+    expect(nombres).toContain(`desarrollo/${har ?? ''}.har`);
+    expect(nombres).toContain(`desarrollo/${traza ?? ''}-traza.json`);
+    const md = Buffer.from(entradas[0]?.datos ?? []).toString('utf8');
+    expect(md).toContain('## Para desarrollo');
+  });
+
+  it('ni el PDF ni el Markdown llevan traza o HAR; ningún formato lleva el video', async () => {
+    const { reporteId, har, video, ocurrenciaId } = conDesarrollo();
+    for (const formato of ['pdf', 'markdown'] as const) {
+      expect(
+        await servicio().exportar(reporteId, formato, [ocurrenciaId, har ?? ''], false),
+      ).toEqual({
+        resultado: 'rechazada',
+        motivo: 'formato-no-admite',
+      });
+    }
+    expect(await servicio().exportar(reporteId, 'zip', [ocurrenciaId, video ?? ''], false)).toEqual(
+      {
+        resultado: 'rechazada',
+        motivo: 'formato-no-admite',
+      },
+    );
     expect(escritos).toHaveLength(0);
   });
 });

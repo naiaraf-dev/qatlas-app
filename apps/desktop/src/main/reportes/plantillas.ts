@@ -126,11 +126,14 @@ export function prellenar(
 
 export interface EvidenciaEnReporte {
   id: string;
-  /** Una captura (imagen) o el detalle redactado de una ocurrencia (texto). */
-  clase: 'captura' | 'detalle';
+  /**
+   * Una captura (imagen) o el detalle redactado de una ocurrencia (texto). Traza y HAR, «para desarrollo»,
+   * solo en el ZIP y en el paquete; video y snapshot, solo en el paquete (EXP-02, EXP-05, ADR 049).
+   */
+  clase: 'captura' | 'detalle' | 'traza' | 'har' | 'video' | 'snapshot-dom';
   /** Para el detalle: el texto, ya redactado. */
   texto?: string;
-  /** Para una captura: el nombre dentro del ZIP, por ID (EXP-06). */
+  /** Para un archivo: su nombre dentro del ZIP o del paquete, por ID (EXP-06). */
   archivo?: string;
 }
 
@@ -178,11 +181,27 @@ export function aMarkdown(
   for (const e of evidencias) {
     if (e.clase === 'detalle') {
       lineas.push('```text', (e.texto ?? '').replaceAll('```', "'''"), '```', '');
+    } else if (e.clase !== 'captura') {
+      continue;
     } else if (conImagenes && e.archivo) {
       lineas.push(`![Captura ${e.id}](${e.archivo})`, '');
     } else {
       lineas.push(`- Captura ${e.id}: va en el ZIP o en el PDF del reporte, no en este texto.`, '');
     }
+  }
+  const desarrollo = evidencias.filter(
+    (e) => (e.clase === 'traza' || e.clase === 'har') && e.archivo,
+  );
+  if (desarrollo.length > 0) {
+    lineas.push('## Para desarrollo', '');
+    lineas.push(
+      'Redactados y sin cuerpos de respuesta. Pueden contener datos del sitio: revisalos antes de compartir.',
+      '',
+    );
+    for (const e of desarrollo) {
+      lineas.push(`- ${e.clase === 'har' ? 'HAR' : 'Traza de QAtlas'} ${e.id}: ${e.archivo ?? ''}`);
+    }
+    lineas.push('');
   }
   lineas.push('---', 'Generado con QAtlas. Los datos sensibles se redactaron antes de exportar.');
   return lineas.join('\n');

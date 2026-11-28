@@ -59,22 +59,57 @@ export const contextoReporte = (proyectoId: string, reporteId: string): string =
 export interface DependenciasReportes {
   boveda: ServicioBoveda;
   proyectos: ServicioProyectos;
-  evidencias: Pick<ServicioEvidencias, 'capturaPng'>;
+  evidencias: Pick<ServicioEvidencias, 'capturaPng' | 'archivoDeDesarrollo'>;
   destinos: Destinos;
   renderizarPdf: (html: string) => Promise<Buffer>;
   fuentes: () => FuentesEmbebidas;
   redactor?: Redactor;
 }
 
+/** Por dónde puede salir una evidencia: un formato de la exportación, o el paquete cifrado. */
+export type Salida = FormatoExportacion | 'paquete';
+
 export interface EvidenciaDisponible {
   id: string;
   clase: 'captura' | 'detalle' | 'video' | 'traza' | 'har' | 'snapshot-dom';
-  /** Solo captura y detalle se exportan en la 9a. El resto, con el paquete cifrado (9b). */
-  exportable: boolean;
+  /** Captura y detalle, en todo. Traza y HAR, en el ZIP y el paquete. Video y snapshot, solo en el paquete. */
+  salidas: readonly Salida[];
+  /** Marcada al abrir la exportación: captura y detalle sí; nunca el video (EXP-02) ni lo de desarrollo. */
+  porDefecto: boolean;
+  /** Traza y HAR: se marcan «para desarrollo» (EXP-05). */
+  paraDesarrollo: boolean;
   hallazgoId: string | null;
   secretosRedactados: number;
   revisionPendiente: boolean;
   puedeTenerDatosSensibles: boolean;
+}
+
+const TODAS: readonly Salida[] = ['pdf', 'markdown', 'zip', 'paquete'];
+const SALIDAS: Record<EvidenciaDisponible['clase'], readonly Salida[]> = {
+  captura: TODAS,
+  detalle: TODAS,
+  traza: ['zip', 'paquete'],
+  har: ['zip', 'paquete'],
+  video: ['paquete'],
+  'snapshot-dom': ['paquete'],
+};
+
+/** El nombre de cada archivo dentro del ZIP o del paquete: por ID, nunca con datos (EXP-06). */
+export function archivoDe(clase: EvidenciaDisponible['clase'], id: string): string | undefined {
+  switch (clase) {
+    case 'captura':
+      return `evidencias/${id}.png`;
+    case 'traza':
+      return `desarrollo/${id}-traza.json`;
+    case 'har':
+      return `desarrollo/${id}.har`;
+    case 'video':
+      return `evidencias/${id}.qvideo`;
+    case 'snapshot-dom':
+      return `evidencias/${id}-dom.txt`;
+    default:
+      return undefined;
+  }
 }
 
 const EXTENSION: Record<FormatoExportacion, string> = { pdf: 'pdf', markdown: 'md', zip: 'zip' };
@@ -189,7 +224,10 @@ export class ServicioReportes {
         contenido,
         alertasDetector: fila.alertasDetector,
         hallazgos: this.hallazgosConDatos(base, fila.hallazgoIds),
-        evidencias: this.evidenciasDisponibles(base, fila.hallazgoIds),
+        evidencias: this.evidenciasDisponibles(base, fila.hallazgoIds).map((e) => ({
+          ...e,
+          salidas: [...e.salidas],
+        })),
       };
     });
   }
@@ -246,7 +284,7 @@ export class ServicioReportes {
    */
   vistaPrevia(reporteId: string, formato: FormatoExportacion, evidenciaIds: readonly string[]) {
     return this.d.boveda.conAcceso((base) => {
-      const preparado = this.preparar(base, reporteId, evidenciaIds);
+      const preparado = this.preparar(base, reporteId, evidenciaIds, formato);
       if (preparado.rechazo) return preparado.rechazo;
       const { fila, contenido, incluidas } = preparado;
       return {
@@ -282,12 +320,13 @@ export class ServicioReportes {
           | 'no-existe'
           | 'sin-evidencia'
           | 'evidencia-ajena'
+          | 'formato-no-admite'
           | 'requiere-confirmacion'
           | 'no-se-pudo-generar';
       }
   > {
     const preparado = this.d.boveda.conAcceso((base) => {
-      const p = this.preparar(base, reporteId, evidenciaIds);
+      const p = this.preparar(base, reporteId, evidenciaIds, formato);
       if (p.rechazo) return p;
       return { ...p, alertas: this.alertasSinRevisar(base, p.fila, p.incluidas) };
     });
@@ -414,15 +453,23 @@ export class ServicioReportes {
     });
   }
 
-  private preparar(base: BaseCifrada, reporteId: string, evidenciaIds: readonly string[]) {
+  private preparar(
+    base: BaseCifrada,
+    reporteId: string,
+    evidenciaIds: readonly string[],
+    salida: Salida,
+  ) {
     const fila = leerReporte(base, reporteId);
     if (!fila)
       return { rechazo: { resultado: 'rechazada' as const, motivo: 'no-existe' as const } };
     const disponibles = this.evidenciasDisponibles(base, fila.hallazgoIds);
     const pedidas = new Set(evidenciaIds);
-    // Solo lo del reporte, y solo lo que se exporta en la 9a.
-    if ([...pedidas].some((id) => !disponibles.some((e) => e.id === id && e.exportable))) {
+    // Solo lo del reporte, y solo lo que admite esta salida (el video nunca fuera del paquete).
+    if ([...pedidas].some((id) => !disponibles.some((e) => e.id === id))) {
       return { rechazo: { resultado: 'rechazada' as const, motivo: 'evidencia-ajena' as const } };
+    }
+    if (disponibles.some((e) => pedidas.has(e.id) && !e.salidas.includes(salida))) {
+      return { rechazo: { resultado: 'rechazada' as const, motivo: 'formato-no-admite' as const } };
     }
     if (pedidas.size === 0)
       return { rechazo: { resultado: 'rechazada' as const, motivo: 'sin-evidencia' as const } };
@@ -434,11 +481,12 @@ export class ServicioReportes {
     );
     const incluidas: EvidenciaEnReporte[] = disponibles
       .filter((e) => pedidas.has(e.id))
-      .map((e) =>
-        e.clase === 'detalle'
-          ? { id: e.id, clase: 'detalle', texto: textos.get(e.id) ?? '' }
-          : { id: e.id, clase: 'captura', archivo: `evidencias/${e.id}.png` },
-      );
+      .map((e): EvidenciaEnReporte => {
+        if (e.clase === 'detalle')
+          return { id: e.id, clase: 'detalle', texto: textos.get(e.id) ?? '' };
+        const archivo = archivoDe(e.clase, e.id);
+        return archivo ? { id: e.id, clase: e.clase, archivo } : { id: e.id, clase: e.clase };
+      });
     return { rechazo: null, fila, contenido, incluidas };
   }
 
@@ -460,6 +508,13 @@ export class ServicioReportes {
       png.fill(0);
     }
     if (formato === 'zip') {
+      const desarrollo: { nombre: string; datos: Buffer }[] = [];
+      for (const e of incluidas) {
+        if ((e.clase !== 'traza' && e.clase !== 'har') || !e.archivo) continue;
+        const archivo = await this.d.evidencias.archivoDeDesarrollo(e.id);
+        if (!archivo) throw new Error('archivo de desarrollo ilegible');
+        desarrollo.push({ nombre: e.archivo, datos: archivo.datos });
+      }
       return escribirZip([
         {
           nombre: 'reporte.md',
@@ -473,6 +528,7 @@ export class ServicioReportes {
           ),
         },
         ...[...capturas].map(([id, datos]) => ({ nombre: `evidencias/${id}.png`, datos })),
+        ...desarrollo,
       ]);
     }
     const html = aHtml(
@@ -520,7 +576,7 @@ export class ServicioReportes {
       .filter((h) => h !== undefined);
   }
 
-  /** Captura o detalle de cada aparición (exportables); video, traza, HAR y snapshot, para la 9b. */
+  /** Toda la evidencia de las apariciones del reporte, con por dónde puede salir cada una. */
   private evidenciasDisponibles(
     base: BaseCifrada,
     hallazgoIds: readonly string[],
@@ -531,22 +587,29 @@ export class ServicioReportes {
       .map((o) => ({
         id: o.id,
         clase: 'detalle',
-        exportable: true,
+        salidas: SALIDAS.detalle,
+        porDefecto: true,
+        paraDesarrollo: false,
         hallazgoId: o.hallazgoId,
         secretosRedactados: o.secretosRedactados,
         revisionPendiente: o.revisionPendiente === 1,
         puedeTenerDatosSensibles: false,
       }));
     const evidencias = evidenciasParaReporte(base, ocurrencias).map(
-      (e: EvidenciaParaReporte): EvidenciaDisponible => ({
-        id: e.id,
-        clase: e.tipo as EvidenciaDisponible['clase'],
-        exportable: e.tipo === 'captura',
-        hallazgoId: null,
-        secretosRedactados: e.secretosRedactados,
-        revisionPendiente: e.revisionPendiente === 1,
-        puedeTenerDatosSensibles: e.puedeTenerDatosSensibles === 1,
-      }),
+      (e: EvidenciaParaReporte): EvidenciaDisponible => {
+        const clase = e.tipo as EvidenciaDisponible['clase'];
+        return {
+          id: e.id,
+          clase,
+          salidas: SALIDAS[clase],
+          porDefecto: clase === 'captura',
+          paraDesarrollo: clase === 'traza' || clase === 'har',
+          hallazgoId: null,
+          secretosRedactados: e.secretosRedactados,
+          revisionPendiente: e.revisionPendiente === 1,
+          puedeTenerDatosSensibles: e.puedeTenerDatosSensibles === 1,
+        };
+      },
     );
     return [...evidencias, ...detalles];
   }

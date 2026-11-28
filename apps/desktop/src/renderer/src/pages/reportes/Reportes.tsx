@@ -41,6 +41,7 @@ const RECHAZOS: Record<string, string> = {
   'sin-evidencia':
     'Elegí al menos una evidencia: una captura o el detalle de una aparición (RN-REP-01).',
   'evidencia-ajena': 'Una evidencia elegida no es de este reporte.',
+  'formato-no-admite': 'Una evidencia elegida no va en este formato.',
   'requiere-confirmacion': 'Hay alertas sin revisar: confirmá que las revisaste.',
   'no-se-pudo-generar':
     'No se pudo generar el archivo de forma segura, así que no se exportó nada.',
@@ -375,12 +376,14 @@ function Exportacion({
   sucio: boolean;
   alExportar: () => void;
 }) {
-  const exportables = reporte.evidencias.filter((e) => e.exportable);
   const [formato, setFormato] = useState<FormatoExportacion>('pdf');
-  // Por defecto, todo lo que se puede exportar (captura y detalle). Video, traza, HAR y snapshot nunca.
+  // Por defecto, captura y detalle. Traza y HAR se eligen a mano; el video nunca va por defecto (EXP-02).
   const [elegidas, setElegidas] = useState<ReadonlySet<string>>(
-    () => new Set(exportables.map((e) => e.id)),
+    () => new Set(reporte.evidencias.filter((e) => e.porDefecto).map((e) => e.id)),
   );
+  const admite = (e: Evidencia) => e.salidas.includes(formato);
+  // Sale solo lo elegido que este formato admite: lo demás se ve deshabilitado y desmarcado.
+  const salen = reporte.evidencias.filter((e) => admite(e) && elegidas.has(e.id)).map((e) => e.id);
   const [vista, setVista] = useState<Vista | null>(null);
   const [revisadas, setRevisadas] = useState(false);
   const [resultado, setResultado] = useState('');
@@ -396,7 +399,7 @@ function Exportacion({
     const res = await window.qatlas.reportes.vistaPrevia({
       reporteId: reporte.id,
       formato,
-      evidenciaIds: [...elegidas],
+      evidenciaIds: salen,
     });
     if (res.ok && res.data.resultado === 'lista') {
       setVista(res.data);
@@ -415,7 +418,7 @@ function Exportacion({
     const res = await window.qatlas.reportes.exportar({
       reporteId: reporte.id,
       formato,
-      evidenciaIds: [...elegidas],
+      evidenciaIds: salen,
       confirmaAlertas: revisadas,
     });
     if (!res.ok) {
@@ -485,10 +488,16 @@ function Exportacion({
             <div key={e.id} className="flex flex-col gap-1">
               <Casilla
                 etiqueta={nombreEvidencia(e, reporte.hallazgos)}
-                deshabilitada={!e.exportable || sucio}
-                marcada={e.exportable && elegidas.has(e.id)}
+                deshabilitada={!admite(e) || sucio}
+                marcada={admite(e) && elegidas.has(e.id)}
                 ayuda={[
-                  !e.exportable && 'Solo en el paquete cifrado. Llega en: semana 9b.',
+                  !admite(e) &&
+                    (e.salidas.includes('zip')
+                      ? 'Solo en el ZIP y en el paquete cifrado.'
+                      : 'Solo en el paquete cifrado.'),
+                  e.paraDesarrollo && 'Para desarrollo: redactado y sin cuerpos de respuesta.',
+                  e.clase === 'video' &&
+                    'No se puede redactar: lo que estuvo en pantalla quedó grabado.',
                   e.secretosRedactados > 0 &&
                     `Se redactaron ${String(e.secretosRedactados)} secretos.`,
                   e.revisionPendiente && 'Revisión pendiente.',

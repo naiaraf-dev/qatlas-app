@@ -634,9 +634,12 @@ export type FormatoExportacion = z.infer<typeof FormatoExportacion>;
 export const EvidenciaDeReporte = z
   .object({
     id: IdEntidad,
-    // Captura o el detalle redactado de una aparición. Video, traza, HAR y snapshot, con el paquete (9b).
     clase: z.enum(['captura', 'detalle', 'video', 'traza', 'har', 'snapshot-dom']),
-    exportable: z.boolean(),
+    // Captura y detalle, en todo; traza y HAR, en el ZIP y el paquete; video y snapshot, solo en el paquete
+    // (EXP-02, EXP-05, ADR 049).
+    salidas: z.array(z.enum(['pdf', 'markdown', 'zip', 'paquete'])).max(4),
+    porDefecto: z.boolean(),
+    paraDesarrollo: z.boolean(),
     hallazgoId: IdEntidad.nullable(),
     secretosRedactados: Cantidad,
     revisionPendiente: z.boolean(),
@@ -684,6 +687,8 @@ const RechazoExportacion = z.enum([
   'no-existe',
   'sin-evidencia',
   'evidencia-ajena',
+  // Una evidencia que ese formato no lleva (por ejemplo, el video fuera del paquete).
+  'formato-no-admite',
   'requiere-confirmacion',
   'no-se-pudo-generar',
 ]);

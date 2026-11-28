@@ -696,6 +696,28 @@ export class ServicioEvidencias {
     }
   }
 
+  /**
+   * La traza o el HAR, descifrados y ya redactados (se guardaron así, ADR 037), para incluirlos en un ZIP o
+   * en un paquete (EXP-05, ADR 049). Nunca llegan a la interfaz por acá. Null si es otro tipo o no se lee.
+   */
+  async archivoDeDesarrollo(
+    evidenciaId: string,
+  ): Promise<{ tipo: 'traza' | 'har'; datos: Buffer } | null> {
+    const tipo = this.boveda.conAcceso(
+      (base) => leerEvidenciaParaDescifrar(base, evidenciaId)?.tipo ?? null,
+    );
+    if (tipo !== 'traza' && tipo !== 'har') return null;
+    try {
+      const descifrada = await this.descifrar(evidenciaId, MAX_CARACTERES_TEXTO);
+      if (!descifrada) return null;
+      // Tiene que ser JSON: la traza es nuestro formato y el HAR es HAR 1.2.
+      JSON.parse(descifrada.datos.toString('utf8'));
+      return { tipo, datos: descifrada.datos };
+    } catch {
+      return null;
+    }
+  }
+
   private async abrirVideo(evidenciaId: string): Promise<VideoAbierto | null> {
     if (this.abierto?.evidenciaId === evidenciaId) return this.abierto;
     const descifrada = await this.descifrar(evidenciaId, LIMITES_EVIDENCIAS.bytesVideoVista);
