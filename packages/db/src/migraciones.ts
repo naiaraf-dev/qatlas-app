@@ -357,6 +357,50 @@ export const MIGRACIONES: readonly Migracion[] = [
       CREATE INDEX exportacion_reporte ON exportacion(reporte_id);
     `,
   },
+  {
+    version: 12,
+    // Semana 9b (ADR 049 y 050). Una exportación es de un reporte de bug o de una ejecución (el reporte de
+    // ejecución), nunca de las dos. Un proyecto es propio o un paquete recibido: el recibido es de solo
+    // lectura, y `paquete_recibido` guarda el hash del archivo importado (ENT-06), no el archivo.
+    sql: `
+      CREATE TABLE exportacion_nueva (
+        id TEXT PRIMARY KEY,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        proyecto_id TEXT NOT NULL REFERENCES proyecto(id),
+        reporte_id TEXT REFERENCES reporte_bug(id),
+        ejecucion_id TEXT REFERENCES ejecucion(id),
+        formato TEXT NOT NULL,
+        nivel TEXT NOT NULL,
+        evidencias_incluidas TEXT NOT NULL DEFAULT '[]',
+        destino_sincronizado INTEGER NOT NULL DEFAULT 0,
+        alertas_confirmadas INTEGER NOT NULL DEFAULT 0,
+        CHECK ((reporte_id IS NULL) <> (ejecucion_id IS NULL))
+      );
+      INSERT INTO exportacion_nueva (id, created_at, updated_at, proyecto_id, reporte_id, ejecucion_id, formato,
+          nivel, evidencias_incluidas, destino_sincronizado, alertas_confirmadas)
+        SELECT id, created_at, updated_at, proyecto_id, reporte_id, NULL, formato, nivel, evidencias_incluidas,
+          destino_sincronizado, alertas_confirmadas
+        FROM exportacion;
+      DROP TABLE exportacion;
+      ALTER TABLE exportacion_nueva RENAME TO exportacion;
+      CREATE INDEX exportacion_reporte ON exportacion(reporte_id);
+      CREATE INDEX exportacion_ejecucion ON exportacion(ejecucion_id);
+
+      ALTER TABLE proyecto ADD COLUMN origen TEXT NOT NULL DEFAULT 'propio';
+      CREATE TABLE paquete_recibido (
+        id TEXT PRIMARY KEY,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        proyecto_id TEXT NOT NULL REFERENCES proyecto(id),
+        reporte_id TEXT NOT NULL REFERENCES reporte_bug(id),
+        hash_sha256 TEXT NOT NULL,
+        version_formato INTEGER NOT NULL,
+        tamano INTEGER NOT NULL
+      );
+      CREATE INDEX paquete_recibido_proyecto ON paquete_recibido(proyecto_id);
+    `,
+  },
 ];
 
 export const VERSION_ESQUEMA = MIGRACIONES.at(-1)?.version ?? 0;

@@ -122,7 +122,9 @@ export function actualizarReporte(
 export interface NuevaExportacion {
   id: string;
   proyectoId: string;
-  reporteId: string;
+  /** De un reporte de bug o de una ejecución (el reporte de ejecución): una de las dos. */
+  reporteId: string | null;
+  ejecucionId?: string | null;
   formato: string;
   nivel: string;
   evidenciasIncluidas: readonly string[];
@@ -130,14 +132,14 @@ export interface NuevaExportacion {
   alertasConfirmadas: boolean;
 }
 
-/** Registra la exportación y deja el reporte como exportado. */
+/** Registra la exportación y deja el reporte de bug como exportado (uno recibido sigue como recibido). */
 export function registrarExportacion(base: BaseCifrada, datos: NuevaExportacion): void {
   const ahora = new Date().toISOString();
   base.transaction(() => {
     base
       .prepare(
-        `INSERT INTO exportacion (id, created_at, updated_at, proyecto_id, reporte_id, formato, nivel,
-           evidencias_incluidas, destino_sincronizado, alertas_confirmadas) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO exportacion (id, created_at, updated_at, proyecto_id, reporte_id, ejecucion_id, formato, nivel,
+           evidencias_incluidas, destino_sincronizado, alertas_confirmadas) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         datos.id,
@@ -145,15 +147,20 @@ export function registrarExportacion(base: BaseCifrada, datos: NuevaExportacion)
         ahora,
         datos.proyectoId,
         datos.reporteId,
+        datos.ejecucionId ?? null,
         datos.formato,
         datos.nivel,
         JSON.stringify(datos.evidenciasIncluidas),
         datos.destinoSincronizado ? 1 : 0,
         datos.alertasConfirmadas ? 1 : 0,
       );
-    base
-      .prepare(`UPDATE reporte_bug SET estado = 'exportado', updated_at = ? WHERE id = ?`)
-      .run(ahora, datos.reporteId);
+    if (datos.reporteId) {
+      base
+        .prepare(
+          `UPDATE reporte_bug SET estado = 'exportado', updated_at = ? WHERE id = ? AND estado <> 'recibido'`,
+        )
+        .run(ahora, datos.reporteId);
+    }
   })();
 }
 

@@ -17,6 +17,7 @@ import type { ServicioEjecuciones } from './ejecuciones/servicio';
 import type { ServicioEvidencias } from './evidencias/servicio';
 import type { ServicioHallazgos } from './hallazgos/servicio';
 import type { ServicioReportes } from './reportes/servicio';
+import type { ServicioInformes } from './reportes/informes';
 import type { CopiaSegura } from './reportes/portapapeles';
 import { limpiarPerfilesHuerfanos } from './ejecuciones/perfiles';
 import { crearLanzador } from './ejecuciones/procesos';
@@ -201,6 +202,7 @@ async function cargarServicios(): Promise<{
   evidencias: ServicioEvidencias;
   hallazgos: ServicioHallazgos;
   reportes: ServicioReportes;
+  informes: ServicioInformes;
   copia: CopiaSegura;
   copiar: (texto: string, sensible: boolean) => Promise<{ limpiaEnMs: number | null }>;
 } | null> {
@@ -216,6 +218,7 @@ async function cargarServicios(): Promise<{
   const { ServicioEvidencias: Evidencias } = await import('./evidencias/servicio');
   const { ServicioHallazgos: Hallazgos } = await import('./hallazgos/servicio');
   const { ServicioReportes: Reportes } = await import('./reportes/servicio');
+  const { ServicioInformes: Informes } = await import('./reportes/informes');
   const { CopiaSegura: Copia } = await import('./reportes/portapapeles');
   const { destinosNativos } = await import('./reportes/destino');
   const { fuentesEmpaquetadas, renderizarPdf } = await import('./reportes/pdf');
@@ -300,7 +303,25 @@ async function cargarServicios(): Promise<{
     const { texto: redactado, registros } = REDACTOR.texto(texto);
     return copia.copiar(redactado, sensible || registros.length > 0);
   };
-  return { boveda, proyectos, ejecuciones, evidencias, hallazgos, reportes, copia, copiar };
+  const informes = new Informes({
+    boveda,
+    detalle: (id) => ejecuciones.detalle(id),
+    comparar: (anterior, posterior) => hallazgos.comparar(anterior, posterior),
+    destinos: destinosNativos(() => mainWindow),
+    renderizarPdf,
+    fuentes: fuentesEmpaquetadas,
+  });
+  return {
+    boveda,
+    proyectos,
+    ejecuciones,
+    evidencias,
+    hallazgos,
+    reportes,
+    informes,
+    copia,
+    copiar,
+  };
 }
 
 function vigilarBloqueo(boveda: ServicioBoveda): void {
@@ -335,7 +356,8 @@ void app.whenReady().then(async () => {
     app.exit(1);
     return;
   }
-  const { boveda, proyectos, ejecuciones, evidencias, hallazgos, reportes, copiar } = servicios;
+  const { boveda, proyectos, ejecuciones, evidencias, hallazgos, reportes, informes, copiar } =
+    servicios;
   vigilarBloqueo(boveda);
   limpiarPerfilesHuerfanos(dataDirectory);
 
@@ -358,6 +380,7 @@ void app.whenReady().then(async () => {
       evidencias,
       hallazgos,
       reportes,
+      informes,
       copiar,
       alCambiarBloqueoMinutos: (minutos) => {
         inactividad.cambiarLimite(minutos * MS_POR_MINUTO);

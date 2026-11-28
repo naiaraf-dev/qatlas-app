@@ -1083,6 +1083,50 @@ export const ipcContract = {
         .strict(),
     ]),
   },
+  // Semana 9b: el reporte de ejecución (EXP-04, ADR 049). Ninguna ruta: el destino lo elige el principal.
+  'informes:vistaPrevia': {
+    request: z.object({ ejecucionId: IdEntidad }).strict(),
+    response: z.discriminatedUnion('resultado', [
+      z
+        .object({
+          resultado: z.literal('lista'),
+          contenido: z.array(z.string().max(500)).max(20),
+          cifrado: z.literal(false),
+          alertasSinRevisar: Cantidad,
+        })
+        .strict(),
+      z
+        .object({
+          resultado: z.literal('rechazada'),
+          motivo: z.enum(['no-existe', 'no-terminada']),
+        })
+        .strict(),
+    ]),
+  },
+  'informes:exportar': {
+    request: z
+      .object({
+        ejecucionId: IdEntidad,
+        formato: z.enum(['pdf', 'html']),
+        confirmaAlertas: z.boolean(),
+      })
+      .strict(),
+    response: z.discriminatedUnion('resultado', [
+      z.object({ resultado: z.literal('exportado') }).strict(),
+      z.object({ resultado: z.literal('cancelado') }).strict(),
+      z
+        .object({
+          resultado: z.literal('rechazada'),
+          motivo: z.enum([
+            'no-existe',
+            'no-terminada',
+            'requiere-confirmacion',
+            'no-se-pudo-generar',
+          ]),
+        })
+        .strict(),
+    ]),
+  },
   // La interfaz no tiene permiso de portapapeles: copia por acá, redactado (3.9).
   'portapapeles:copiar': {
     request: z.object({ texto: z.string().max(2_000_000), sensible: z.boolean() }).strict(),

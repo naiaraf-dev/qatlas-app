@@ -1239,3 +1239,33 @@ describe('TS-08 · Reportes y portapapeles (semana 9a)', () => {
     }
   });
 });
+
+describe('TS-08 · Reporte de ejecución (semana 9b)', () => {
+  const ID = '00000000-0000-4000-8000-000000000049';
+  const exportar = ipcContract['informes:exportar'].request;
+
+  it('recibe la ejecución por ID, un formato de una lista cerrada y nada de rutas', () => {
+    const base = { ejecucionId: ID, formato: 'html', confirmaAlertas: false };
+    expect(exportar.safeParse(base).success).toBe(true);
+    expect(exportar.safeParse({ ...base, formato: 'pdf' }).success).toBe(true);
+    for (const formato of ['zip', 'xlsx', '../x']) {
+      expect(exportar.safeParse({ ...base, formato }).success, formato).toBe(false);
+    }
+    for (const campo of ['ruta', 'destino', 'archivo', 'html']) {
+      expect(exportar.safeParse({ ...base, [campo]: 'x' }).success, campo).toBe(false);
+    }
+  });
+
+  it('la vista previa nunca dice que el archivo está cifrado', () => {
+    const salida = ipcContract['informes:vistaPrevia'].response;
+    const lista = { resultado: 'lista', contenido: ['x'], cifrado: false, alertasSinRevisar: 0 };
+    expect(salida.safeParse(lista).success).toBe(true);
+    expect(salida.safeParse({ ...lista, cifrado: true }).success).toBe(false);
+  });
+
+  it('con la bóveda bloqueada, se rechazan', () => {
+    for (const canal of ['informes:vistaPrevia', 'informes:exportar']) {
+      expect(CANALES_SIN_BOVEDA.has(canal)).toBe(false);
+    }
+  });
+});

@@ -49,6 +49,8 @@ export const proyecto = sqliteTable('proyecto', {
   nombre: text('nombre').notNull(),
   // Sin distinguir mayúsculas: confirmar un borrado escribiendo el nombre no puede ser ambiguo.
   nombreNormalizado: text('nombre_normalizado').notNull().unique(),
+  // «paquete»: un paquete recibido, de solo lectura (semana 9b, ADR 050).
+  origen: text('origen').$type<'propio' | 'paquete'>().notNull().default('propio'),
   descripcion: text('descripcion').notNull(),
   urlBase: text('url_base').notNull(),
   dominiosPermitidos: text('dominios_permitidos', { mode: 'json' }).$type<string[]>().notNull(),
@@ -345,7 +347,8 @@ export const reporteBug = sqliteTable('reporte_bug', {
     .notNull()
     .references(() => proyecto.id),
   severidad: text('severidad').notNull(),
-  estado: text('estado').$type<'borrador' | 'exportado'>().notNull(),
+  // «recibido»: llegó en un paquete (semana 9b); es de solo lectura.
+  estado: text('estado').$type<'borrador' | 'exportado' | 'recibido'>().notNull(),
   /** JSON con lo que se ve del reporte, cifrado con la clave del proyecto. */
   contenidoCifrado: blob('contenido_cifrado', { mode: 'buffer' }).notNull(),
   /** Cuántos secretos encontró el detector en el texto del reporte (EVI-04): la exportación lo avisa. */
@@ -371,9 +374,9 @@ export const exportacion = sqliteTable('exportacion', {
   proyectoId: text('proyecto_id')
     .notNull()
     .references(() => proyecto.id),
-  reporteId: text('reporte_id')
-    .notNull()
-    .references(() => reporteBug.id),
+  /** De un reporte de bug o de una ejecución (el reporte de ejecución): una de las dos (semana 9b). */
+  reporteId: text('reporte_id').references(() => reporteBug.id),
+  ejecucionId: text('ejecucion_id').references(() => ejecucion.id),
   formato: text('formato').notNull(),
   nivel: text('nivel').notNull(),
   evidenciasIncluidas: text('evidencias_incluidas', { mode: 'json' }).$type<string[]>().notNull(),
@@ -381,4 +384,18 @@ export const exportacion = sqliteTable('exportacion', {
     .notNull()
     .default(false),
   alertasConfirmadas: integer('alertas_confirmadas', { mode: 'boolean' }).notNull().default(false),
+});
+
+/** Un paquete importado (semana 9b, ADR 050): su hash, nunca el archivo (ENT-06). */
+export const paqueteRecibido = sqliteTable('paquete_recibido', {
+  ...comunes,
+  proyectoId: text('proyecto_id')
+    .notNull()
+    .references(() => proyecto.id),
+  reporteId: text('reporte_id')
+    .notNull()
+    .references(() => reporteBug.id),
+  hashSha256: text('hash_sha256').notNull(),
+  versionFormato: integer('version_formato').notNull(),
+  tamano: integer('tamano').notNull(),
 });

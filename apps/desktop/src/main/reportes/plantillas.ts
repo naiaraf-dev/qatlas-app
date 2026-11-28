@@ -8,7 +8,12 @@
  *   `data:`, en una ventana aparte que nunca carga nada de afuera. Título genérico: «Reporte de QAtlas».
  * - **Markdown:** texto. Las imágenes van solo en el ZIP, referidas por su ID.
  */
-import type { SeveridadHallazgo, TipoHallazgo } from '@qatlas/shared';
+import {
+  NOMBRE_SEVERIDAD,
+  ORDEN_SEVERIDAD,
+  type SeveridadHallazgo,
+  type TipoHallazgo,
+} from '@qatlas/shared';
 import { c, cssDePaleta } from './paleta';
 
 export interface ContenidoReporte {
@@ -42,14 +47,6 @@ export interface OcurrenciaParaPrellenar {
   /** Ya redactado (ADR 032). */
   detalle: string | null;
 }
-
-export const ORDEN_SEVERIDAD: readonly SeveridadHallazgo[] = [
-  'critica',
-  'alta',
-  'media',
-  'baja',
-  'informativa',
-];
 
 export const NAVEGADOR = 'Chromium, el navegador de pruebas de QAtlas';
 // Playwright no fija otro: es el tamaño de la ventana de cada página escaneada.
@@ -136,14 +133,6 @@ export interface EvidenciaEnReporte {
   /** Para una captura: el nombre dentro del ZIP, por ID (EXP-06). */
   archivo?: string;
 }
-
-const NOMBRE_SEVERIDAD: Record<SeveridadHallazgo, string> = {
-  critica: 'Crítica',
-  alta: 'Alta',
-  media: 'Media',
-  baja: 'Baja',
-  informativa: 'Informativa',
-};
 
 /**
  * El reporte en Markdown. Las capturas, solo si van en el ZIP (`conImagenes`): referidas por su nombre

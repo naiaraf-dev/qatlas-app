@@ -28,10 +28,14 @@ export type FilaHallazgo = typeof hallazgo.$inferSelect;
 export type FilaOcurrencia = typeof hallazgoOcurrencia.$inferSelect;
 
 type Comunes = 'createdAt' | 'updatedAt';
-export type NuevoProyecto = Omit<FilaProyecto, Comunes | 'redaccionVersion' | 'huellasVersion'>;
+// El origen se fija al crearlo y no cambia: un paquete recibido nunca pasa a ser propio (ADR 050).
+export type NuevoProyecto = Omit<
+  FilaProyecto,
+  Comunes | 'redaccionVersion' | 'huellasVersion' | 'origen'
+> & { origen?: FilaProyecto['origen'] };
 type DatosProyecto = Omit<
   FilaProyecto,
-  Comunes | 'id' | 'claveProyectoCifrada' | 'redaccionVersion' | 'huellasVersion'
+  Comunes | 'id' | 'claveProyectoCifrada' | 'redaccionVersion' | 'huellasVersion' | 'origen'
 >;
 type NuevaAutorizacion = Omit<
   FilaAutorizacion,
@@ -71,7 +75,11 @@ export type AccionAuditoria =
   // Reportes (semana 9a, ADR 048): solo IDs, nombres de campos y cantidades; el formato es un nombre fijo.
   | 'reporte.crear'
   | 'reporte.editar'
-  | 'reporte.exportar';
+  | 'reporte.exportar'
+  // Semana 9b (ADR 049 y 050).
+  | 'ejecucion.exportar'
+  | 'paquete.exportar'
+  | 'paquete.importar';
 
 const orm = (base: BaseCifrada) => drizzle(base);
 
@@ -214,7 +222,14 @@ export function registrarAuditoria(
   base: BaseCifrada,
   entrada: {
     accion: AccionAuditoria;
-    entidad: 'proyecto' | 'autorizacion' | 'credencial' | 'configuracion' | 'hallazgo' | 'reporte';
+    entidad:
+      | 'proyecto'
+      | 'autorizacion'
+      | 'credencial'
+      | 'configuracion'
+      | 'hallazgo'
+      | 'reporte'
+      | 'ejecucion';
     entidadId: string;
     detalle?: DetalleAuditoria;
   },

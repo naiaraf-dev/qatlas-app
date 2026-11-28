@@ -18,6 +18,7 @@ import {
   ORDEN_SEVERIDAD,
 } from '../hallazgos/textos';
 import { Anotador } from './Anotador';
+import { ReporteEjecucion } from './ReporteEjecucion';
 
 /**
  * Reportes de bug y exportación guiada (3.9, 6.5, CU-05, ADR 048). La interfaz nunca ve ni elige una ruta:
@@ -108,17 +109,7 @@ function Lista({ alAbrir }: { alAbrir: (id: string) => void }) {
         title="Reportes"
         description="Reportes de bug armados desde los hallazgos. Se guardan cifrados; al exportarlos, revisás exactamente qué sale antes de elegir dónde."
       />
-      <Card title="Reporte de ejecución">
-        <div className="flex flex-col gap-2">
-          <p className="text-[13.5px] text-text-2">
-            El resumen de una ejecución, con sus gráficos, en PDF o HTML.
-          </p>
-          <div>
-            <Button disabled>Crear un reporte de ejecución</Button>
-          </div>
-          <p className="text-[13px] text-muted">Llega en: semana 9b.</p>
-        </div>
-      </Card>
+      <ReporteEjecucion />
       <Card title="Reportes de bug">
         <div className="flex flex-col gap-4">
           <p className="text-[13.5px] text-text-2">
