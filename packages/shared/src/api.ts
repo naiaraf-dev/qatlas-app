@@ -151,6 +151,9 @@ export interface QatlasApi {
     ): Promise<IpcResult<IpcResponse<'reportes:exportarCaptura'>>>;
   };
   paquetes: {
+    vistaPrevia(
+      req: IpcRequest<'paquetes:vistaPrevia'>,
+    ): Promise<IpcResult<IpcResponse<'paquetes:vistaPrevia'>>>;
     exportar(
       req: IpcRequest<'paquetes:exportar'>,
     ): Promise<IpcResult<IpcResponse<'paquetes:exportar'>>>;

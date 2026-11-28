@@ -444,6 +444,22 @@ export class ServicioReportes {
     return { resultado: 'exportado' };
   }
 
+  /** Lo que va en el paquete: el manifiesto y los archivos por nombre. Va cifrado. */
+  vistaPreviaPaquete(reporteId: string, evidenciaIds: readonly string[]) {
+    return this.d.boveda.conAcceso((base) => {
+      const preparado = this.preparar(base, reporteId, evidenciaIds, 'paquete');
+      if (preparado.rechazo) return preparado.rechazo;
+      const { fila, incluidas } = preparado;
+      return {
+        resultado: 'lista' as const,
+        archivos: ['manifest.json', ...incluidas.flatMap((e) => (e.archivo ? [e.archivo] : []))],
+        cifrado: true as const,
+        conVideo: incluidas.some((e) => e.clase === 'video'),
+        alertasSinRevisar: this.alertasSinRevisar(base, fila, incluidas),
+      };
+    });
+  }
+
   /**
    * El paquete cifrado (ADR 050): el reporte y la evidencia elegida, incluidos video y traza, con una
    * contraseña nueva que se muestra una sola vez en el proceso principal. La interfaz no la recibe.
@@ -591,7 +607,16 @@ export class ServicioReportes {
         estado: 'reportado' as const,
       })),
       evidencias,
-      recibido: { recibidoEn: paquete?.recibidoEn ?? '', detalles: datos.detalles },
+      recibido: {
+        recibidoEn: paquete?.recibidoEn ?? '',
+        ejecucionId:
+          (
+            base
+              .prepare(`SELECT id FROM ejecucion WHERE proyecto_id = ? AND tipo = 'paquete'`)
+              .get(proyectoId) as { id: string } | undefined
+          )?.id ?? '',
+        detalles: datos.detalles,
+      },
     };
   }
 

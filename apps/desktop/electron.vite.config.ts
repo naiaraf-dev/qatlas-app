@@ -16,6 +16,7 @@ const WORKSPACE_PACKAGES = [
   '@qatlas/redaction',
   '@qatlas/db',
   '@qatlas/runner',
+  '@qatlas/importers',
   '@qatlas/importers/png',
   '@qatlas/importers/video',
   '@qatlas/importers/paquete',

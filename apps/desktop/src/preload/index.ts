@@ -95,6 +95,7 @@ const api: QatlasApi = {
     exportarCaptura: (req) => invoke('reportes:exportarCaptura', req),
   },
   paquetes: {
+    vistaPrevia: (req) => invoke('paquetes:vistaPrevia', req),
     exportar: (req) => invoke('paquetes:exportar', req),
     importar: (req) => invoke('paquetes:importar', req),
   },

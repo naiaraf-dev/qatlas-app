@@ -196,7 +196,7 @@ test(
     await boton('Ver exactamente qué sale').click();
     const vista = page.getByRole('region', { name: 'Vista previa' });
     await expect(vista.getByText('Este archivo no está cifrado.')).toBeVisible();
-    await expect(vista.getByText(/paquete cifrado \(\.qatlas-paquete\)/)).toBeVisible();
+    await expect(vista.getByText(/[Pp]aquete cifrado \(\.qatlas-paquete\)/)).toBeVisible();
     await expect(campo('Texto del reporte, tal como sale')).not.toHaveValue(new RegExp(CANARIO));
 
     // RN-REP-03: con alertas sin revisar, exportar espera la confirmación.

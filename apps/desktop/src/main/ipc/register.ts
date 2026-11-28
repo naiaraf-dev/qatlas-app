@@ -181,6 +181,8 @@ function buildImplementations(deps: IpcDependencies): Implementations {
       reportes.exportar(reporteId, formato, evidenciaIds, confirmaAlertas),
     'reportes:exportarCaptura': ({ reporteId, evidenciaId, imagen, tapados }) =>
       reportes.exportarCaptura(reporteId, evidenciaId, imagen, tapados),
+    'paquetes:vistaPrevia': ({ reporteId, evidenciaIds }) =>
+      reportes.vistaPreviaPaquete(reporteId, evidenciaIds),
     'paquetes:exportar': ({ reporteId, evidenciaIds, confirmaAlertas }) =>
       reportes.exportarPaquete(reporteId, evidenciaIds, confirmaAlertas),
     'paquetes:importar': ({ contrasena }) => paquetes.importar(contrasena),

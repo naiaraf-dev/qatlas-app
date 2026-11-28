@@ -675,6 +675,8 @@ export const ReporteVista = z
     recibido: z
       .object({
         recibidoEn: z.string().max(40),
+        // Sus evidencias se ven con el visor de siempre, por esta ejecución (que no aparece en las listas).
+        ejecucionId: IdEntidad,
         detalles: z
           .array(
             z
@@ -1137,6 +1139,22 @@ export const ipcContract = {
           ]),
         })
         .strict(),
+    ]),
+  },
+  // Lo que va en el paquete: los archivos, por nombre (IDs). Va cifrado; la contraseña no viaja.
+  'paquetes:vistaPrevia': {
+    request: z.object({ reporteId: IdEntidad, evidenciaIds: z.array(IdEntidad).max(500) }).strict(),
+    response: z.discriminatedUnion('resultado', [
+      z
+        .object({
+          resultado: z.literal('lista'),
+          archivos: z.array(z.string().max(200)).max(600),
+          cifrado: z.literal(true),
+          conVideo: z.boolean(),
+          alertasSinRevisar: Cantidad,
+        })
+        .strict(),
+      z.object({ resultado: z.literal('rechazada'), motivo: RechazoExportacion }).strict(),
     ]),
   },
   // La contraseña va de la interfaz al principal, como la de la bóveda. Nunca vuelve.

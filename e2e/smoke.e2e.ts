@@ -96,6 +96,7 @@ test(
         'evidencias',
         'hallazgos',
         'informes',
+        'paquetes',
         'portapapeles',
         'privacy',
         'proyectos',

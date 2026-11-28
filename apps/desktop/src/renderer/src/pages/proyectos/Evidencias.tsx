@@ -427,3 +427,18 @@ export function EvidenciasDeEjecucion({
     </div>
   );
 }
+
+/**
+ * Una evidencia suelta, con el visor de su tipo: la captura y el video en un canvas, la traza, el HAR y el
+ * snapshot como texto. Para lo recibido en un paquete (ADR 050): nada se renderiza como HTML.
+ */
+export function VisorDeEvidencia({ evidencia }: { evidencia: EvidenciaVista }) {
+  if (evidencia.tipo === 'captura') return <Captura evidencia={evidencia} />;
+  if (evidencia.tipo === 'video') return <Reproductor evidencia={evidencia} />;
+  const titulos = {
+    traza: 'Traza (para desarrollo)',
+    har: 'HAR, sin cuerpos de respuesta (para desarrollo)',
+    'snapshot-dom': 'Snapshot del DOM, como texto',
+  } as const;
+  return <EnTexto evidencia={evidencia} titulo={titulos[evidencia.tipo]} />;
+}
