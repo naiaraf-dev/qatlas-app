@@ -235,7 +235,7 @@ npm run build && npm run test:e2e:area -- <área> # E2E del área tocada, más e
 ```
 
 - **Localmente:** `check` siempre; del E2E, solo el área tocada más el smoke (`test:e2e:area`, por
-  ejemplo `-- boveda` o `-- "componentes|barra-lateral"`). Si el cambio no toca un área en particular,
+  ejemplo `-- boveda` o `-- componentes,barra-lateral`, con las áreas separadas por coma). Si el cambio no toca un área en particular,
   `test:e2e:smoke`. La suite completa (`test:e2e`) la confirma el CI, en cinco partes paralelas.
 - **Las «3 corridas seguidas»** son el job nocturno (`.github/workflows/nocturno.yml`): la suite completa
   con `--repeat-each=3` y `failOnFlakyTests`. Ya no se piden localmente.
