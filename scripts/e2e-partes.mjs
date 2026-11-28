@@ -43,6 +43,7 @@ export const PARTES = [
       'evidencias',
       'evidencias-app',
       'ocr',
+      'paquetes',
       'reportes',
       'ts-01-canario',
       'ts-06-login-asistido',

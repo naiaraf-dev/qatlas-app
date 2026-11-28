@@ -36,6 +36,8 @@ const files = sourceFiles(DESKTOP_SRC).map((file) => ({
   code: readFileSync(file, 'utf8'),
 }));
 
+const PLUGINS = /plugins\s*:\s*true/;
+
 describe('TS-07 · Preferencias de las ventanas', () => {
   it.each(Object.entries(REQUIRED_PREFERENCE_VALUES))('%s = %s', (key, value) => {
     expect((SECURE_WEB_PREFERENCES as Record<string, unknown>)[key]).toBe(value);
@@ -63,10 +65,21 @@ describe('TS-07 · Preferencias de las ventanas', () => {
       /allowRunningInsecureContent\s*:\s*true/,
       /webviewTag\s*:\s*true/,
       /enableRemoteModule/,
+      PLUGINS,
     ];
     for (const { file, code } of files) {
       for (const pattern of forbidden) expect(code, `${file}: ${pattern}`).not.toMatch(pattern);
     }
+  });
+
+  it('la app nunca habilita plugins (el visor de PDF); control: el test que lee el PDF sí, y el patrón lo ve', () => {
+    expect(files.length).toBeGreaterThan(10);
+    expect(files.some(({ code }) => PLUGINS.test(code))).toBe(false);
+    const prueba = readFileSync(
+      path.resolve(import.meta.dirname, '../e2e/paquetes.e2e.ts'),
+      'utf8',
+    );
+    expect(prueba).toMatch(PLUGINS);
   });
 
   it('el sandbox se fuerza globalmente con app.enableSandbox()', () => {
