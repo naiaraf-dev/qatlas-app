@@ -243,7 +243,9 @@ export function idsDeEvidenciasEnReportes(base: BaseCifrada): Set<string> {
            SELECT o.pagina_visitada_id FROM hallazgo_ocurrencia o
            JOIN reporte_hallazgo rh ON rh.hallazgo_id = o.hallazgo_id WHERE o.pagina_visitada_id IS NOT NULL)
           OR (e.pagina_visitada_id IS NULL AND e.ejecucion_id IN (
-           SELECT o.ejecucion_id FROM hallazgo_ocurrencia o JOIN reporte_hallazgo rh ON rh.hallazgo_id = o.hallazgo_id))`,
+           SELECT o.ejecucion_id FROM hallazgo_ocurrencia o JOIN reporte_hallazgo rh ON rh.hallazgo_id = o.hallazgo_id))
+          -- Lo recibido en un paquete no vence mientras exista su proyecto (EVI-06, ADR 050).
+          OR e.proyecto_id IN (SELECT id FROM proyecto WHERE origen = 'paquete')`,
     )
     .all() as { id: string }[];
   return new Set(filas.map((f) => f.id));

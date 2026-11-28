@@ -755,6 +755,18 @@ describe('Paquete cifrado: importar (ENT-01, ENT-06, ENT-08)', () => {
     expect(proyectos.eliminar(proyectoId, nombre)).toEqual({ resultado: 'eliminado' });
   });
 
+  it('EVI-06: lo recibido no vence mientras exista su proyecto', async () => {
+    const { paquete, contrasena } = await paqueteExportado();
+    const resultado = await importador(paquete).servicioPaquetes.importar(contrasena);
+    if (resultado.resultado !== 'importado') throw new Error('no se importó');
+    const recibidas = boveda.conAcceso((b) =>
+      b.prepare('SELECT id FROM evidencia WHERE proyecto_id = ?').all(resultado.proyectoId),
+    ) as { id: string }[];
+    expect(recibidas.length).toBeGreaterThan(0);
+    const protegidas = boveda.conAcceso((b) => evidenciasEnReportes(b));
+    expect(recibidas.every((e) => protegidas.has(e.id))).toBe(true);
+  });
+
   it('una contraseña mal formada se rechaza antes de abrir el archivo', async () => {
     const { servicioPaquetes, elegido } = importador(Buffer.from('nada'));
     expect(await servicioPaquetes.importar('corta')).toEqual({
