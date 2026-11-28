@@ -73,6 +73,9 @@ La seguridad no se agrega al final: es lo primero que se construye y se verifica
 | Reportes de bug cifrados; exportación guiada con vista previa, revisión de alertas y destino en el proceso principal | ✅         |
 | PDF, PNG y ZIP exportados sin metadatos ni software de origen (TS-14); tapar destruye                                | ✅         |
 | Portapapeles por el proceso principal, redactado; lo sensible se limpia a los 30 segundos                            | ✅         |
+| Reporte de ejecución en HTML de un solo archivo, sin JavaScript ni pedidos al abrirse                                | ✅         |
+| Paquete cifrado: contraseña nueva por paquete que nunca llega a la interfaz                                          | ✅         |
+| Importación en un proceso aislado, con límites, tiempo y memoria; lo recibido, de solo lectura                       | ✅ parcial |
 
 Detalle: [SECURITY.md](SECURITY.md) · [modelo de amenazas](docs/modelo-de-amenazas.md) ·
 [especificación, sección 3](docs/especificacion-qatlas.md).

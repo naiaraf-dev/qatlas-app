@@ -102,6 +102,8 @@ La semana se dividió en dos: la **9a** (esta ADR) y la **9b** (reporte de ejecu
   el ZIP, con un testigo en el mismo campo como control. En el PDF el texto va en glifos de un subconjunto, así
   que la búsqueda de bytes no prueba nada: lo cubre el HTML que se imprime (unitario), que sale del mismo
   contenido redactado.
+  **Actualizado en la 9b (ADR 050):** el PDF de verdad se dibuja como imágenes y se lee con OCR, con testigo y
+  control positivo.
 - TS-10 incluye los reportes y sus exportaciones.
 - TS-14: el PDF real sin software de origen, fechas ni título y con nuestras fuentes; control, el `printToPDF`
   crudo dice Skia y usa una fuente del sistema. ZIP y PNG sin metadatos.

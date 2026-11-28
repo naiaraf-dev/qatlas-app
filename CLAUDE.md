@@ -62,8 +62,21 @@ privacidad) antes de cualquier cambio: es el requisito central del proyecto.
 - Fase 1, semana 9a terminada: reportes de bug (cifrados, desde uno o varios hallazgos del mismo proyecto, que
   pasan a «reportado»), exportación guiada en PDF, Markdown, captura anotada y ZIP sin cifrar, portapapeles por el
   proceso principal, TS-01 sobre las exportaciones, TS-10 con los reportes y TS-14. Ver la ADR 048.
-- Próximo: semana 9b, reporte de ejecución en PDF y HTML con gráficos propios en SVG (EXP-04), paquete cifrado
-  `.qatlas-paquete` con contraseña nueva por paquete y su importación (ENT-01, ENT-08), y traza y HAR (EXP-05).
+- Fase 1, semana 9b terminada: reporte de ejecución en PDF y en HTML de un solo archivo sin JavaScript, con
+  gráficos propios en SVG y la paleta derivada de los tokens; traza y HAR en el ZIP y el paquete; paquete cifrado
+  `.qatlas-paquete` con importación aislada a un proyecto de solo lectura; TS-01 sobre el PDF con OCR. Ver las ADR 049
+  y 050.
+- Próximo: semana 10, firma e instaladores (ver los pendientes de abajo).
+- La contraseña de un paquete nunca viaja a la interfaz: la muestra el proceso principal (`mostrarContrasena`) y
+  ninguna respuesta del IPC la trae. Lo que llega de afuera se abre solo en `packages/importers` (proceso aislado):
+  ese código no importa red, archivos, procesos, `electron`, la base ni Argon2id (un test lo verifica, transitivo).
+- Lo recibido en un paquete es de solo lectura (`ProyectoDeSoloLectura`) y se muestra siempre como texto, sin links.
+  Su ejecución de tipo `paquete` solo cuelga evidencias: las listas la excluyen.
+- Los colores del PDF y del HTML de los reportes salen solo de `main/reportes/paleta.ts`, derivada de los tokens
+  (un test compara cada valor y prohíbe colores sueltos en las plantillas).
+- `@qatlas/importers` (y sus subpaths) va en `WORKSPACE_PACKAGES` de `electron.vite.config.ts`: un paquete nuevo
+  del monorepo que falta ahí queda externo, y la app no arranca.
+- Un script de medición que corre en Electron se lanza con `scripts/medir-en-electron.mjs` (sin el cartel de error).
 - Una exportación nunca recibe ni devuelve una ruta: el destino lo elige `destinos.elegir` en el proceso principal,
   con el aviso de carpeta sincronizada, y `exportacion` guarda qué salió, nunca dónde. Lo exportado se arma desde lo
   guardado (redactado); todo texto de la persona pasa por la redacción al guardar y al copiar.
