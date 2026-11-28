@@ -43,11 +43,11 @@ function aBase32(bytes: Buffer): string {
     valor = (valor << 8) | byte;
     bits += 8;
     while (bits >= 5) {
-      salida += BASE32[(valor >>> (bits - 5)) & 31];
+      salida += BASE32.charAt((valor >>> (bits - 5)) & 31);
       bits -= 5;
     }
   }
-  if (bits > 0) salida += BASE32[(valor << (5 - bits)) & 31];
+  if (bits > 0) salida += BASE32.charAt((valor << (5 - bits)) & 31);
   return salida;
 }
 
@@ -71,7 +71,7 @@ export function generarContrasenaPaquete(): string {
 export function normalizarContrasenaPaquete(texto: string): string | null {
   const limpio = texto.replace(/[\s-]/g, '').toUpperCase();
   if (limpio.length !== LARGO_CONTRASENA_PAQUETE) return null;
-  return [...limpio].every((letra) => BASE32.includes(letra)) ? limpio : null;
+  return /^[A-Z2-7]+$/.test(limpio) ? limpio : null;
 }
 
 export interface ClavePaqueteNueva {
