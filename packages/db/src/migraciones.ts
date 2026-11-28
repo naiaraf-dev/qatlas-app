@@ -361,7 +361,9 @@ export const MIGRACIONES: readonly Migracion[] = [
     version: 12,
     // Semana 9b (ADR 049 y 050). Una exportación es de un reporte de bug o de una ejecución (el reporte de
     // ejecución), nunca de las dos. Un proyecto es propio o un paquete recibido: el recibido es de solo
-    // lectura, y `paquete_recibido` guarda el hash del archivo importado (ENT-06), no el archivo.
+    // lectura, y `paquete_recibido` guarda el hash del archivo importado (ENT-06), no el archivo, y, cifrados
+    // con la clave del proyecto, los hallazgos y los detalles del reporte recibido (no tienen huella acá).
+    // Sus evidencias cuelgan de una ejecución de tipo 'paquete', que no aparece en las listas.
     sql: `
       CREATE TABLE exportacion_nueva (
         id TEXT PRIMARY KEY,
@@ -396,7 +398,8 @@ export const MIGRACIONES: readonly Migracion[] = [
         reporte_id TEXT NOT NULL REFERENCES reporte_bug(id),
         hash_sha256 TEXT NOT NULL,
         version_formato INTEGER NOT NULL,
-        tamano INTEGER NOT NULL
+        tamano INTEGER NOT NULL,
+        datos_cifrado BLOB NOT NULL
       );
       CREATE INDEX paquete_recibido_proyecto ON paquete_recibido(proyecto_id);
     `,

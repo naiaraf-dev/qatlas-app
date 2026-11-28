@@ -262,13 +262,16 @@ export function leerEjecucion(base: BaseCifrada, id: string): FilaEjecucion | un
 }
 
 export function leerEjecuciones(base: BaseCifrada, proyectoId: string): FilaEjecucion[] {
-  return orm(base)
-    .select()
-    .from(ejecucion)
-    .where(eq(ejecucion.proyectoId, proyectoId))
-    .orderBy(desc(ejecucion.createdAt), desc(sql`rowid`))
-    .limit(50)
-    .all();
+  return (
+    orm(base)
+      .select()
+      .from(ejecucion)
+      // La de un paquete recibido no es una ejecución: solo cuelga sus evidencias (ADR 050).
+      .where(and(eq(ejecucion.proyectoId, proyectoId), ne(ejecucion.tipo, 'paquete')))
+      .orderBy(desc(ejecucion.createdAt), desc(sql`rowid`))
+      .limit(50)
+      .all()
+  );
 }
 
 /** Las que no terminaron, en orden de llegada. */

@@ -1269,3 +1269,45 @@ describe('TS-08 · Reporte de ejecución (semana 9b)', () => {
     }
   });
 });
+
+describe('TS-08 · Paquete cifrado (semana 9b)', () => {
+  const ID = '00000000-0000-4000-8000-000000000050';
+
+  it('exportar: ninguna respuesta trae la contraseña (la muestra el proceso principal)', () => {
+    const salida = ipcContract['paquetes:exportar'].response;
+    expect(salida.safeParse({ resultado: 'exportado' }).success).toBe(true);
+    expect(
+      salida.safeParse({ resultado: 'exportado', contrasena: 'ABCD-EFGH-IJKL-MNOP-QRST-UVWX-YZ' })
+        .success,
+    ).toBe(false);
+    const entrada = ipcContract['paquetes:exportar'].request;
+    const base = { reporteId: ID, evidenciaIds: [ID], confirmaAlertas: false };
+    expect(entrada.safeParse(base).success).toBe(true);
+    for (const campo of ['ruta', 'destino', 'contrasena']) {
+      expect(entrada.safeParse({ ...base, [campo]: 'x' }).success, campo).toBe(false);
+    }
+  });
+
+  it('importar: solo la contraseña, acotada; nunca una ruta. La respuesta, solo IDs o un motivo', () => {
+    const entrada = ipcContract['paquetes:importar'].request;
+    expect(entrada.safeParse({ contrasena: 'ABCD-EFGH-IJKL-MNOP-QRST-UVWX-YZ' }).success).toBe(
+      true,
+    );
+    expect(entrada.safeParse({ contrasena: 'x'.repeat(65) }).success).toBe(false);
+    expect(entrada.safeParse({ contrasena: 'x', ruta: 'C:/x.qatlas-paquete' }).success).toBe(false);
+    const salida = ipcContract['paquetes:importar'].response;
+    expect(
+      salida.safeParse({ resultado: 'importado', proyectoId: ID, reporteId: ID }).success,
+    ).toBe(true);
+    expect(
+      salida.safeParse({ resultado: 'importado', proyectoId: ID, reporteId: ID, manifiesto: {} })
+        .success,
+    ).toBe(false);
+  });
+
+  it('con la bóveda bloqueada, se rechazan', () => {
+    for (const canal of ['paquetes:exportar', 'paquetes:importar']) {
+      expect(CANALES_SIN_BOVEDA.has(canal)).toBe(false);
+    }
+  });
+});

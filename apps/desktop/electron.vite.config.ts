@@ -12,9 +12,13 @@ const WORKSPACE_PACKAGES = [
   '@qatlas/shared/contrasena',
   '@qatlas/shared/dominios',
   '@qatlas/crypto',
+  '@qatlas/crypto/archivos',
   '@qatlas/redaction',
   '@qatlas/db',
   '@qatlas/runner',
+  '@qatlas/importers/png',
+  '@qatlas/importers/video',
+  '@qatlas/importers/paquete',
 ];
 
 /**
@@ -51,6 +55,11 @@ export default defineConfig(({ mode }) => ({
           'proceso-runner': resolve(
             import.meta.dirname,
             '../../packages/runner/src/motor/entrada-runner.ts',
+          ),
+          // Abre los paquetes recibidos: sin clave maestra, sin red y sin archivos (ENT-01, ADR 050).
+          'proceso-importador': resolve(
+            import.meta.dirname,
+            '../../packages/importers/src/entrada-importador.ts',
           ),
         },
       },

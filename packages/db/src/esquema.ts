@@ -289,7 +289,8 @@ export const ejecucion = sqliteTable('ejecucion', {
   proyectoId: text('proyecto_id')
     .notNull()
     .references(() => proyecto.id),
-  tipo: text('tipo', { enum: ['escaneo', 'prueba-login'] }).notNull(),
+  // 'paquete': la ejecución de un paquete recibido, solo para colgar sus evidencias (ADR 050). No se lista.
+  tipo: text('tipo', { enum: ['escaneo', 'prueba-login', 'paquete'] }).notNull(),
   // RN-EJE-01: en la fase 1, el objetivo de una ejecución es su proyecto.
   objetivoId: text('objetivo_id').notNull(),
   navegador: text('navegador').notNull(),
@@ -398,4 +399,6 @@ export const paqueteRecibido = sqliteTable('paquete_recibido', {
   hashSha256: text('hash_sha256').notNull(),
   versionFormato: integer('version_formato').notNull(),
   tamano: integer('tamano').notNull(),
+  /** JSON con los hallazgos y los detalles del reporte recibido, cifrado con la clave del proyecto. */
+  datosCifrado: blob('datos_cifrado', { mode: 'buffer' }).notNull(),
 });

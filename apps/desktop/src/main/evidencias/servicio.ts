@@ -718,6 +718,30 @@ export class ServicioEvidencias {
     }
   }
 
+  /**
+   * El video (el contenedor propio, ya validado) o el snapshot del DOM como texto, para un paquete cifrado
+   * (ADR 050). Solo salen ahí: el video no se puede redactar (EXP-02). Null si es otro tipo o no se lee.
+   */
+  async contenidoParaPaquete(
+    evidenciaId: string,
+  ): Promise<{ tipo: 'video' | 'snapshot-dom'; datos: Buffer } | null> {
+    const tipo = this.boveda.conAcceso(
+      (base) => leerEvidenciaParaDescifrar(base, evidenciaId)?.tipo ?? null,
+    );
+    if (tipo !== 'video' && tipo !== 'snapshot-dom') return null;
+    try {
+      const descifrada = await this.descifrar(
+        evidenciaId,
+        tipo === 'video' ? LIMITES_EVIDENCIAS.bytesVideoVista : MAX_CARACTERES_TEXTO,
+      );
+      if (!descifrada) return null;
+      if (tipo === 'video') indexarVideo(descifrada.datos);
+      return { tipo, datos: descifrada.datos };
+    } catch {
+      return null;
+    }
+  }
+
   private async abrirVideo(evidenciaId: string): Promise<VideoAbierto | null> {
     if (this.abierto?.evidenciaId === evidenciaId) return this.abierto;
     const descifrada = await this.descifrar(evidenciaId, LIMITES_EVIDENCIAS.bytesVideoVista);

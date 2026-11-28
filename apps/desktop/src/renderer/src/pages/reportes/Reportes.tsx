@@ -47,7 +47,11 @@ const RECHAZOS: Record<string, string> = {
     'No se pudo generar el archivo de forma segura, así que no se exportó nada.',
 };
 
-const NOMBRE_ESTADO_REPORTE = { borrador: 'Borrador', exportado: 'Exportado' } as const;
+const NOMBRE_ESTADO_REPORTE = {
+  borrador: 'Borrador',
+  exportado: 'Exportado',
+  recibido: 'Recibido en un paquete',
+} as const;
 
 function nombreEvidencia(e: Evidencia, hallazgos: ReporteVista['hallazgos']): string {
   const corto = e.id.slice(0, 8);

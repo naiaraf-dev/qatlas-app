@@ -1,0 +1,17 @@
+{
+  "name": "@qatlas/importers",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Lectura aislada de archivos de entrada de QAtlas: paquetes .qatlas-paquete (y Excel, en la fase 2)",
+  "exports": {
+    "./png": "./src/formatos/png.ts",
+    "./video": "./src/formatos/video.ts",
+    "./paquete": "./src/paquete/index.ts"
+  },
+  "dependencies": {
+    "@qatlas/crypto": "*",
+    "@qatlas/shared": "*",
+    "zod": "4.6.7"
+  }
+}

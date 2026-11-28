@@ -652,7 +652,7 @@ export const ReporteVista = z
     id: IdEntidad,
     proyectoId: IdEntidad,
     severidad: SeveridadHallazgo,
-    estado: z.enum(['borrador', 'exportado']),
+    estado: z.enum(['borrador', 'exportado', 'recibido']),
     contenido: ContenidoReporte,
     alertasDetector: Cantidad,
     hallazgos: z
@@ -670,6 +670,25 @@ export const ReporteVista = z
       )
       .max(50),
     evidencias: z.array(EvidenciaDeReporte).max(500),
+    // Un reporte recibido en un paquete (ADR 050): de solo lectura. Sus detalles van como texto: se muestran
+    // como texto plano, nunca como HTML ni Markdown (ENT-05).
+    recibido: z
+      .object({
+        recibidoEn: z.string().max(40),
+        detalles: z
+          .array(
+            z
+              .object({
+                id: IdEntidad,
+                texto: z.string().max(MAX_CARACTERES_TEXTO),
+                secretosRedactados: Cantidad,
+              })
+              .strict(),
+          )
+          .max(500),
+      })
+      .strict()
+      .nullable(),
   })
   .strict();
 export type ReporteVista = z.infer<typeof ReporteVista>;
@@ -689,6 +708,8 @@ const RechazoExportacion = z.enum([
   'evidencia-ajena',
   // Una evidencia que ese formato no lleva (por ejemplo, el video fuera del paquete).
   'formato-no-admite',
+  // Un reporte recibido en un paquete no se vuelve a exportar (ADR 050).
+  'solo-lectura',
   'requiere-confirmacion',
   'no-se-pudo-generar',
 ]);
@@ -1009,7 +1030,7 @@ export const ipcContract = {
             proyectoNombre: z.string().max(120),
             titulo: z.string().max(300),
             severidad: SeveridadHallazgo,
-            estado: z.enum(['borrador', 'exportado']),
+            estado: z.enum(['borrador', 'exportado', 'recibido']),
             hallazgos: Cantidad,
             exportaciones: Cantidad,
             actualizadoEn: z.string().max(40),
@@ -1084,6 +1105,66 @@ export const ipcContract = {
         .object({
           resultado: z.literal('rechazada'),
           motivo: z.enum(['no-existe', 'evidencia-ajena', 'imagen-invalida']),
+        })
+        .strict(),
+    ]),
+  },
+  // Semana 9b: el paquete cifrado (ADR 050). La contraseña la muestra el proceso principal, una sola vez:
+  // ninguna respuesta la trae. El destino y el archivo a importar los elige el principal.
+  'paquetes:exportar': {
+    request: z
+      .object({
+        reporteId: IdEntidad,
+        evidenciaIds: z.array(IdEntidad).max(500),
+        confirmaAlertas: z.boolean(),
+      })
+      .strict(),
+    response: z.discriminatedUnion('resultado', [
+      z.object({ resultado: z.literal('exportado') }).strict(),
+      z.object({ resultado: z.literal('cancelado') }).strict(),
+      z
+        .object({
+          resultado: z.literal('rechazada'),
+          motivo: z.enum([
+            'no-existe',
+            'sin-evidencia',
+            'evidencia-ajena',
+            'formato-no-admite',
+            'solo-lectura',
+            'requiere-confirmacion',
+            'no-se-pudo-generar',
+            'demasiado-grande',
+          ]),
+        })
+        .strict(),
+    ]),
+  },
+  // La contraseña va de la interfaz al principal, como la de la bóveda. Nunca vuelve.
+  'paquetes:importar': {
+    request: z.object({ contrasena: z.string().min(1).max(64) }).strict(),
+    response: z.discriminatedUnion('resultado', [
+      z
+        .object({ resultado: z.literal('importado'), proyectoId: IdEntidad, reporteId: IdEntidad })
+        .strict(),
+      z.object({ resultado: z.literal('cancelado') }).strict(),
+      z
+        .object({
+          resultado: z.literal('rechazada'),
+          motivo: z.enum([
+            'contrasena-invalida',
+            'demasiado-grande',
+            'tamano',
+            'version',
+            'formato',
+            'contrasena-o-alterado',
+            'limite',
+            'manifiesto',
+            'archivo-invalido',
+            'tiempo-agotado',
+            'memoria-agotada',
+            'proceso-fallo',
+            'no-se-pudo-guardar',
+          ]),
         })
         .strict(),
     ]),

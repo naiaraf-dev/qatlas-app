@@ -8,6 +8,7 @@ import type { ServicioEvidencias } from '../evidencias/servicio';
 import type { ServicioHallazgos } from '../hallazgos/servicio';
 import type { ServicioReportes } from '../reportes/servicio';
 import type { ServicioInformes } from '../reportes/informes';
+import type { ServicioPaquetes } from '../paquetes/servicio';
 import type { ServicioProyectos } from '../proyectos/servicio';
 import { REQUIRED_PREFERENCE_VALUES } from '../security/web-preferences';
 import type { ConnectionLog } from '../security/network-policy';
@@ -26,6 +27,7 @@ export interface IpcDependencies {
   hallazgos: ServicioHallazgos;
   reportes: ServicioReportes;
   informes: ServicioInformes;
+  paquetes: ServicioPaquetes;
   /** Copia redactado; lo sensible se limpia a los 30 segundos (3.9). */
   copiar: (texto: string, sensible: boolean) => Promise<{ limpiaEnMs: number | null }>;
   alCambiarBloqueoMinutos: (minutos: number) => void;
@@ -34,7 +36,8 @@ export interface IpcDependencies {
 type Implementations = { [C in IpcChannel]: IpcImplementation<C> };
 
 function buildImplementations(deps: IpcDependencies): Implementations {
-  const { boveda, proyectos, ejecuciones, evidencias, hallazgos, reportes, informes } = deps;
+  const { boveda, proyectos, ejecuciones, evidencias, hallazgos, reportes, informes, paquetes } =
+    deps;
   return {
     'app:getInfo': () => ({
       name: app.getName(),
@@ -178,6 +181,9 @@ function buildImplementations(deps: IpcDependencies): Implementations {
       reportes.exportar(reporteId, formato, evidenciaIds, confirmaAlertas),
     'reportes:exportarCaptura': ({ reporteId, evidenciaId, imagen, tapados }) =>
       reportes.exportarCaptura(reporteId, evidenciaId, imagen, tapados),
+    'paquetes:exportar': ({ reporteId, evidenciaIds, confirmaAlertas }) =>
+      reportes.exportarPaquete(reporteId, evidenciaIds, confirmaAlertas),
+    'paquetes:importar': ({ contrasena }) => paquetes.importar(contrasena),
     'informes:vistaPrevia': ({ ejecucionId }) => informes.vistaPrevia(ejecucionId),
     'informes:exportar': ({ ejecucionId, formato, confirmaAlertas }) =>
       informes.exportar(ejecucionId, formato, confirmaAlertas),
