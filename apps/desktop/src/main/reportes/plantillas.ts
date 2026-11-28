@@ -9,6 +9,7 @@
  * - **Markdown:** texto. Las imágenes van solo en el ZIP, referidas por su ID.
  */
 import type { SeveridadHallazgo, TipoHallazgo } from '@qatlas/shared';
+import { c, cssDePaleta } from './paleta';
 
 export interface ContenidoReporte {
   titulo: string;
@@ -248,11 +249,12 @@ export function aHtml(
 <title>Reporte de QAtlas</title>
 <style>
 ${fuente('QAtlas Inter', fuentes.inter)}${fuente('QAtlas Mono', fuentes.mono)}
-body{font-family:'QAtlas Inter';color:#1a1a2e;margin:24px;font-size:12px;line-height:1.5}
+${cssDePaleta(false)}
+body{font-family:'QAtlas Inter';color:${c('texto')};background:${c('fondo')};margin:24px;font-size:12px;line-height:1.5}
 h1{font-size:20px;margin:0 0 8px}h2{font-size:14px;margin:20px 0 6px}
-pre{font-family:'QAtlas Mono';font-size:10px;white-space:pre-wrap;word-break:break-word;background:#f3f3f8;padding:8px;border-radius:4px}
-img{max-width:100%;border:1px solid #ccc}figure{margin:12px 0}figcaption{font-size:10px;color:#555}
-.pie{margin-top:24px;font-size:10px;color:#555}
+pre{font-family:'QAtlas Mono';font-size:10px;white-space:pre-wrap;word-break:break-word;background:${c('fondo2')};padding:8px;border-radius:4px}
+img{max-width:100%;border:1px solid ${c('borde')}}figure{margin:12px 0}figcaption{font-size:10px;color:${c('tenue')}}
+.pie{margin-top:24px;font-size:10px;color:${c('tenue')}}
 </style></head><body>
 <h1>${e(contenido.titulo)}</h1>
 <p><strong>Severidad:</strong> ${e(NOMBRE_SEVERIDAD[severidad])}</p>
