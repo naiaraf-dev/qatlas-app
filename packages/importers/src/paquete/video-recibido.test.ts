@@ -72,10 +72,19 @@ describe('Volver a codificar', { timeout: 60_000 }, () => {
     expect(recodificarFotograma(Buffer.from('<svg/>'))).toBeNull();
   });
 
-  it('un fotograma más grande que el tope de 2 megapíxeles no se decodifica', () => {
-    expect(recodificarFotograma(fotograma(2, 2000, 1100))).toBeNull();
-    // Control: uno de 1280 × 720, como los propios, sí.
-    expect(recodificarFotograma(fotograma(2, 1280, 720))).not.toBeNull();
+  it('un fotograma más grande que el tope de 2 megapíxeles no se decodifica; control: el mismo sin tocar, sí', () => {
+    // Un JPEG chico con otras medidas en su cabecera (SOF0: FF C0, largo, precisión, alto, ancho):
+    // jpeg-js lo rechaza al leerla, antes de decodificar nada. Sin codificar una imagen grande de verdad.
+    const chico = fotograma(2);
+    const sof = chico.indexOf(Buffer.from([0xff, 0xc0]));
+    expect(sof, 'control: tiene SOF0').toBeGreaterThan(0);
+    const grande = Buffer.from(chico);
+    grande.writeUInt16BE(1100, sof + 5);
+    grande.writeUInt16BE(2000, sof + 7);
+    expect(recodificarFotograma(grande)).toBeNull();
+    expect(recodificarFotograma(chico)).not.toBeNull();
+    // El motivo es el tope de resolución, no el cambio: jpeg-js lo dice al leer la cabecera.
+    expect(() => jpeg.decode(grande, { maxResolutionInMP: 2 })).toThrow(/maxResolutionInMP/);
   });
 
   // Con un máximo chico: la lógica es la misma, y 600 fotogramas reales (con su tiempo) van en el E2E.
