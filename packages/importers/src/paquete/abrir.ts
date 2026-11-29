@@ -9,14 +9,16 @@
  * 4. El manifiesto, con un esquema estricto: un campo de más lo rechaza. Cada archivo tiene que estar en el
  *    manifiesto con el nombre que le toca, y cada evidencia del manifiesto, su archivo.
  * 5. Cada archivo según su tipo: la imagen por su firma, decodificada y vuelta a codificar (sin metadatos);
- *    el video por su contenedor y la firma de cada fotograma; la traza y el HAR como JSON; el texto como
+ *    el video por su contenedor, con cada fotograma vuelto a codificar (como mucho 600 por paquete; un
+ *    fotograma roto queda como hueco, `video-recibido.ts`); la traza y el HAR como JSON; el texto como
  *    UTF-8 válido. Nada se ejecuta ni se interpreta como HTML.
  */
 import { Readable, Writable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { crearDescifradorArchivo } from '@qatlas/crypto/archivos';
 import { codificarPng, decodificarPng } from '../formatos/png';
-import { esJpeg, esPng, indexarVideo } from '../formatos/video';
+import { esPng, indexarVideo } from '../formatos/video';
+import { recodificarVideo, repartirPresupuesto, type VideoRecibido } from './video-recibido';
 import {
   archivoDeEvidencia,
   idDelCuerpo,
@@ -30,8 +32,10 @@ import { leerZipSeguro, LIMITES_ZIP_PAQUETE } from './zip-seguro';
 
 export interface PaqueteAbierto {
   manifiesto: ManifiestoPaquete;
-  /** Por ID de evidencia: los bytes ya validados (la imagen, vuelta a codificar). */
+  /** Por ID de evidencia: los bytes ya validados (la imagen y cada fotograma, vueltos a codificar). */
   archivos: Map<string, Buffer>;
+  /** Por ID de video: cuántos fotogramas traía, cuántos quedaron, cuántos estaban rotos y si se redujo. */
+  videos: Map<string, Omit<VideoRecibido, 'video'>>;
 }
 
 async function descifrarCuerpo(paquete: Buffer, clave: Buffer): Promise<Buffer> {
@@ -92,12 +96,9 @@ function validarArchivo(
         return codificarPng(decodificarPng(datos));
       }
       case 'video': {
+        // La estructura acá; los fotogramas se vuelven a codificar después, con el reparto del paquete.
         const { fotogramas } = indexarVideo(datos);
         if (fotogramas.length === 0) throw new PaqueteInvalido('archivo-invalido');
-        for (const f of fotogramas) {
-          if (!esJpeg(datos.subarray(f.inicio, f.fin)))
-            throw new PaqueteInvalido('archivo-invalido');
-        }
         return datos;
       }
       case 'traza': {
@@ -159,5 +160,21 @@ export async function abrirPaquete(paquete: Buffer, clave: Buffer): Promise<Paqu
     if (!nombre) continue;
     archivos.set(e.id, validarArchivo(e.clase, entradas.get(nombre) ?? Buffer.alloc(0)));
   }
-  return { manifiesto, archivos };
+
+  // Los videos: el máximo de fotogramas se reparte entre todos, en proporción a su largo (ADR 050).
+  const deVideo = manifiesto.evidencias.filter((e) => e.clase === 'video').map((e) => e.id);
+  const largos = deVideo.map(
+    (id) => indexarVideo(archivos.get(id) ?? Buffer.alloc(0)).fotogramas.length,
+  );
+  const presupuestos = repartirPresupuesto(largos);
+  const videos = new Map<string, Omit<VideoRecibido, 'video'>>();
+  deVideo.forEach((id, i) => {
+    const { video, ...datos } = recodificarVideo(
+      archivos.get(id) ?? Buffer.alloc(0),
+      presupuestos[i] ?? 0,
+    );
+    archivos.set(id, video);
+    videos.set(id, datos);
+  });
+  return { manifiesto, archivos, videos };
 }

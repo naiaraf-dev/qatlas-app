@@ -615,6 +615,7 @@ export class ServicioEvidencias {
         enmascarados: fila.metadatos.enmascarados ?? null,
         entradas: fila.metadatos.entradas ?? null,
         modoSensible: fila.metadatos.modoSensible ?? false,
+        reducido: fila.metadatos.reducido ?? null,
       })),
     );
   }

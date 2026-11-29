@@ -7,7 +7,7 @@
  * Control positivo: el mismo recorrido desde el índice de @qatlas/crypto encuentra `argon2`, y desde el
  * servicio de evidencias encuentra `node:fs`. La prueba con el proceso real está en `e2e/paquetes.e2e.ts`.
  */
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { MensajeAlImportador, MensajeDelImportador } from '@qatlas/importers/paquete';
@@ -18,6 +18,9 @@ const ENTRADA = path.join(RAIZ, 'packages/importers/src/entrada-importador.ts');
 /** Lo único externo a lo que puede llegar el importador. */
 const PERMITIDOS = new Set([
   'zod',
+  // Decodifica y vuelve a codificar los fotogramas de los videos recibidos (ADR 050). JavaScript puro: el
+  // test de abajo verifica que no requiere nada más que sus propios archivos.
+  'jpeg-js',
   'node:zlib',
   'node:crypto',
   'node:stream',
@@ -87,6 +90,19 @@ describe('ENT-01 · El importador de paquetes, aislado', () => {
 
   it('solo llega a los módulos permitidos: nada de red, archivos, procesos, electron ni Argon2id', () => {
     expect([...externos].filter((m) => !PERMITIDOS.has(m))).toEqual([]);
+  });
+
+  it('jpeg-js no requiere nada más que sus propios archivos: ni red, ni archivos, ni procesos', () => {
+    const carpeta = path.join(RAIZ, 'node_modules/jpeg-js');
+    const fuentes = [
+      'index.js',
+      ...readdirSync(path.join(carpeta, 'lib')).map((n) => `lib/${n}`),
+    ].filter((n) => n.endsWith('.js'));
+    expect(fuentes.length, 'control: se leyeron sus fuentes').toBeGreaterThan(2);
+    const externos = fuentes.flatMap((n) =>
+      importaciones(readFileSync(path.join(carpeta, n), 'utf8')).filter((m) => !m.startsWith('./')),
+    );
+    expect(externos).toEqual([]);
   });
 
   it('no llega a la base, a la bóveda ni al proceso principal', () => {

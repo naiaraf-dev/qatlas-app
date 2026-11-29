@@ -162,10 +162,19 @@ function Reproductor({ evidencia }: { evidencia: EvidenciaVista }) {
       </figcaption>
       <Aviso>{PUEDE_TENER_DATOS}</Aviso>
       {fallo && <p className="text-muted">No se pudo abrir el video.</p>}
+      {evidencia.reducido && (
+        <Aviso>
+          Video importado reducido: se conserva 1 de cada {evidencia.reducido.unoDeCada} fotogramas
+          (de {evidencia.reducido.original} a {evidencia.reducido.conservados}), para poder
+          revisarlo de forma segura. Cada fotograma está en su momento: los saltos son de la
+          reducción, no de la página.
+        </Aviso>
+      )}
       {video && video.fotogramasPerdidos > 0 && (
         <Aviso>
-          Se perdieron {video.fotogramasPerdidos} fotogramas en este video: el proceso principal se
-          atrasó al guardarlos. Un salto en esos momentos no es un salto real de la página.
+          Se perdieron {video.fotogramasPerdidos} fotogramas en este video: al grabarlo, porque el
+          proceso principal se atrasó, o, en un video recibido, porque no se pudieron decodificar.
+          Un salto en esos momentos no es un salto real de la página.
         </Aviso>
       )}
       {fotograma && (

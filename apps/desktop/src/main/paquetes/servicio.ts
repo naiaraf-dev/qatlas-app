@@ -152,6 +152,7 @@ export class ServicioPaquetes {
   ): Promise<{ resultado: 'importado'; proyectoId: string; reporteId: string }> {
     const { manifiesto } = abierto;
     const archivos = new Map(abierto.archivos.map((a) => [a.id, Buffer.from(a.datos)]));
+    const videos = new Map(abierto.videos.map((v) => [v.id, v]));
     let alertas = 0;
     const r = (texto: string): string => {
       const redactado = this.redactor.texto(texto);
@@ -203,6 +204,7 @@ export class ServicioPaquetes {
       tamano: number;
       secretos: number;
       sensible: boolean;
+      reducido: { original: number; conservados: number; unoDeCada: number } | null;
     }[] = [];
     try {
       for (const e of manifiesto.evidencias) {
@@ -236,6 +238,16 @@ export class ServicioPaquetes {
           tamano: escritor.bytes,
           secretos,
           sensible: e.puedeTenerDatosSensibles || e.clase === 'video',
+          reducido: (() => {
+            const v = videos.get(e.id);
+            return v?.reducido
+              ? {
+                  original: v.original,
+                  conservados: v.conservados,
+                  unoDeCada: v.reducido.unoDeCada,
+                }
+              : null;
+          })(),
         });
         bytes.fill(0);
       }
@@ -288,7 +300,10 @@ export class ServicioPaquetes {
               tamano: e.tamano,
               secretosRedactados: e.secretos,
               puedeTenerDatosSensibles: e.sensible,
-              metadatos: { formato: FORMATO[e.clase] },
+              metadatos: {
+                formato: FORMATO[e.clase],
+                ...(e.reducido ? { reducido: e.reducido } : {}),
+              },
             });
           }
           registrarAuditoria(base, {

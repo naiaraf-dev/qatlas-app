@@ -152,6 +152,9 @@ privacidad) antes de cualquier cambio: es el requisito central del proyecto.
 - Criptografía: `crypto` de Node (AES-256-GCM, HKDF) + `argon2` (versión exacta, ADR 005).
 - SQLite + SQLCipher (better-sqlite3-multiple-ciphers, versión exacta, ADR 006) + Drizzle, sin
   drizzle-kit. Contraseñas: `@zxcvbn-ts` (ADR 008). Dominios: `tldts` (ADR 011).
+- Fotogramas de los videos recibidos: `jpeg-js` en versión exacta, solo en el proceso aislado del importador
+  (ADR 050). Sin mantenimiento desde 2022: ante una falla seria sin corrección, la alternativa es la ventana
+  oculta de Chromium (ADR 050).
 - TypeScript 6 (no 7): typescript-eslint todavía no soporta TS 7. Ver `docs/decisiones/`.
 
 ## Reglas de seguridad (no negociables)

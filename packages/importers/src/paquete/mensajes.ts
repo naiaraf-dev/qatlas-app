@@ -28,6 +28,23 @@ export const MensajeDelImportador = z.discriminatedUnion('tipo', [
             .strict(),
         )
         .max(500),
+      // Por video: cuántos fotogramas traía, cuántos quedaron, cuántos estaban rotos y si se redujo.
+      videos: z
+        .array(
+          z
+            .object({
+              id: z.uuid(),
+              original: z.number().int().nonnegative(),
+              conservados: z.number().int().nonnegative(),
+              rotos: z.number().int().nonnegative(),
+              reducido: z
+                .object({ unoDeCada: z.number().int().min(2) })
+                .strict()
+                .nullable(),
+            })
+            .strict(),
+        )
+        .max(500),
     })
     .strict(),
   z

@@ -916,6 +916,7 @@ describe('TS-08 · Evidencias (semana 7b)', () => {
     enmascarados: 2,
     entradas: null,
     modoSensible: false,
+    reducido: null,
   };
 
   it('ningún canal acepta una ruta de archivo ni un nombre de archivo', () => {
@@ -942,6 +943,12 @@ describe('TS-08 · Evidencias (semana 7b)', () => {
     expect(canal.safeParse([EVIDENCIA]).success).toBe(true);
     expect(canal.safeParse([{ ...EVIDENCIA, semilla: 'AAAA' }]).success).toBe(false);
     expect(canal.safeParse([{ ...EVIDENCIA, archivo: 'x.qev' }]).success).toBe(false);
+    // La reducción de un video recibido (ADR 050): solo cantidades.
+    const reducido = { original: 701, conservados: 599, unoDeCada: 2 };
+    expect(canal.safeParse([{ ...EVIDENCIA, reducido }]).success).toBe(true);
+    expect(canal.safeParse([{ ...EVIDENCIA, reducido: { ...reducido, ruta: 'x' } }]).success).toBe(
+      false,
+    );
   });
 
   it('una imagen viaja en bytes, nunca como URL ni como ruta', () => {

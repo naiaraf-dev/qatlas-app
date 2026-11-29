@@ -227,6 +227,11 @@ export interface MetadatosEvidencia {
   modoSensible?: boolean;
   /** Eventos de la traza o entradas del HAR. */
   entradas?: number;
+  /**
+   * Un video recibido en un paquete que se redujo para volver a codificarlo (ADR 050): cuántos fotogramas
+   * traía, cuántos quedaron y de cada cuántos se conservó uno. No es una pérdida: el visor lo avisa aparte.
+   */
+  reducido?: { original: number; conservados: number; unoDeCada: number };
 }
 
 /**

@@ -22,7 +22,10 @@ import {
   type Page,
 } from '@playwright/test';
 import type { QatlasApi } from '@qatlas/shared';
+import { chromium } from 'playwright-core';
 import { codificarPng } from '../packages/importers/src/formatos/png';
+import { CABECERA_VIDEO, registroFotograma } from '../packages/importers/src/formatos/video';
+import { opcionesChromium } from '../packages/runner/src/motor/opciones-chromium';
 import { iniciarSandbox, type SandboxActivo } from '../apps/sandbox-site/src/servidor.mjs';
 import { TESTIGO_OCR } from '../apps/sandbox-site/src/testigo.mjs';
 import { generarContrasenaPaquete } from '@qatlas/crypto';
@@ -286,6 +289,116 @@ test(
   },
 );
 
+/** Un paquete con un solo video, armado acá (el manifiesto mínimo). */
+async function paqueteConVideo(video: Buffer, contrasenaVideo: string): Promise<Buffer> {
+  const id = crypto.randomUUID();
+  const manifiesto = {
+    formato: 'qatlas-paquete',
+    version: 1,
+    reporte: {
+      severidad: 'media',
+      contenido: {
+        titulo: 'Un video recibido',
+        pasos: ['Abrir https://example.test/'],
+        esperado: 'x',
+        obtenido: 'x',
+        entorno: {
+          url: 'https://example.test/',
+          navegador: 'x',
+          viewport: 'x',
+          fecha: 'x',
+          ejecucionId: 'x',
+        },
+      },
+      hallazgos: [
+        { tipo: 'error-http', severidad: 'media', titulo: 'x', url: 'https://example.test/' },
+      ],
+    },
+    evidencias: [
+      {
+        id,
+        clase: 'video',
+        texto: null,
+        secretosRedactados: 0,
+        revisionPendiente: false,
+        puedeTenerDatosSensibles: true,
+      },
+    ],
+  };
+  return cifrarPaquete(
+    escribirZip([
+      { nombre: 'manifest.json', datos: Buffer.from(JSON.stringify(manifiesto)) },
+      { nombre: `evidencias/${id}.qvideo`, datos: video },
+    ]),
+    contrasenaVideo,
+  );
+}
+
+test(
+  'un video de más de 600 fotogramas reales: queda en 600 dentro del tiempo, con el roto como hueco (control: uno chico no se reduce)',
+  { tag: ['@seguridad', '@lento'] },
+  async () => {
+    // Fotogramas reales: capturas JPEG de 1280 × 720 con calidad 70, como las del runner.
+    const navegador = await chromium.launch(opcionesChromium());
+    const reales: Buffer[] = [];
+    try {
+      const pagina = await navegador.newPage({ viewport: { width: 1280, height: 720 } });
+      for (const ruta of ['/evidencias/formulario', '/evidencias/ficha', '/', '/evidencias/']) {
+        await pagina.goto(`${sitio.url}${ruta}`, { timeout: 30_000 });
+        reales.push(await pagina.screenshot({ type: 'jpeg', quality: 70, timeout: 30_000 }));
+      }
+    } finally {
+      await navegador.close();
+    }
+    // Firma JPEG correcta, contenido roto: el último, que siempre se conserva, queda como hueco.
+    const roto = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(4000, 0x5a)]);
+    const armarVideo = (cantidad: number, conRoto: boolean) =>
+      Buffer.concat([
+        CABECERA_VIDEO,
+        ...Array.from({ length: cantidad }, (_, i) =>
+          registroFotograma(i * 100, reales[i % reales.length] ?? roto),
+        ),
+        ...(conRoto ? [registroFotograma(cantidad * 100, roto)] : []),
+      ]);
+
+    const contrasenaGrande = generarContrasenaPaquete();
+    writeFileSync(
+      salida('video-grande.qatlas-paquete'),
+      await paqueteConVideo(armarVideo(700, true), contrasenaGrande),
+    );
+    const inicio = performance.now();
+    await importar(contrasenaGrande, salida('video-grande.qatlas-paquete'));
+    await expect(titulo('Reporte recibido')).toBeVisible({ timeout: 150_000 });
+    // Dentro del corte de 2 minutos del proceso aislado (si no, el proceso se habría cortado).
+    expect(performance.now() - inicio).toBeLessThan(120_000);
+    const reproductor = page
+      .getByRole('main')
+      .locator('figure')
+      .filter({ hasText: 'Video del tramo' });
+    await expect(
+      reproductor.getByText(
+        'Video importado reducido: se conserva 1 de cada 2 fotogramas (de 701 a 599)',
+      ),
+    ).toBeVisible();
+    await expect(reproductor.getByText(/Se perdieron 1 fotogramas en este video/)).toBeVisible({
+      timeout: 30_000,
+    });
+
+    const contrasenaChica = generarContrasenaPaquete();
+    writeFileSync(
+      salida('video-chico.qatlas-paquete'),
+      await paqueteConVideo(armarVideo(40, false), contrasenaChica),
+    );
+    await importar(contrasenaChica, salida('video-chico.qatlas-paquete'));
+    await expect(titulo('Reporte recibido')).toBeVisible({ timeout: 60_000 });
+    const chico = page.getByRole('main').locator('figure').filter({ hasText: 'Video del tramo' });
+    await expect(chico.getByRole('img', { name: /Fotograma 1 de 40/ })).toBeVisible({
+      timeout: 30_000,
+    });
+    await expect(chico.getByText(/Video importado reducido/)).toHaveCount(0);
+  },
+);
+
 /**
  * Las páginas de un PDF como imágenes, con el visor de PDF de Chromium, en una ventana de este test (la app
  * nunca usa `plugins: true`; TS-07 lo verifica). La señal de que terminó de dibujar: dos capturas iguales
@@ -380,6 +493,10 @@ test(
       if (await casilla.isChecked()) await casilla.uncheck();
     }
     await boton('Ver exactamente qué sale').click();
+    // La señal: la vista previa, dibujada. Recién ahí se sabe si pide confirmar las alertas.
+    await expect(
+      page.getByRole('region', { name: 'Vista previa' }).getByText('Este archivo no está cifrado.'),
+    ).toBeVisible();
     const confirmar = page.getByRole('checkbox', {
       name: 'Revisé las redacciones y las alertas, y quiero exportar igual',
     });

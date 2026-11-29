@@ -23,11 +23,15 @@ async function atender(crudo: unknown): Promise<MensajeDelImportador> {
   const clave = Buffer.from(mensaje.data.clave);
   mensaje.data.clave.fill(0);
   try {
-    const { manifiesto, archivos } = await abrirPaquete(Buffer.from(mensaje.data.paquete), clave);
+    const { manifiesto, archivos, videos } = await abrirPaquete(
+      Buffer.from(mensaje.data.paquete),
+      clave,
+    );
     return {
       tipo: 'listo',
       manifiesto,
       archivos: [...archivos].map(([id, datos]) => ({ id, datos: new Uint8Array(datos) })),
+      videos: [...videos].map(([id, datos]) => ({ id, ...datos })),
     };
   } catch (error) {
     return {

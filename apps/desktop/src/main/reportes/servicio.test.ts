@@ -607,11 +607,15 @@ const VIDEO = Buffer.concat([
 /** El importador, en este proceso: la misma función que corre en el proceso aislado. */
 async function enProceso(paquete: Uint8Array, clave: Uint8Array): Promise<ResultadoAislado> {
   try {
-    const { manifiesto, archivos } = await abrirPaquete(Buffer.from(paquete), Buffer.from(clave));
+    const { manifiesto, archivos, videos } = await abrirPaquete(
+      Buffer.from(paquete),
+      Buffer.from(clave),
+    );
     return {
       tipo: 'listo',
       manifiesto,
       archivos: [...archivos].map(([id, datos]) => ({ id, datos: new Uint8Array(datos) })),
+      videos: [...videos].map(([id, datos]) => ({ id, ...datos })),
     };
   } catch (error) {
     return {
@@ -899,12 +903,20 @@ describe('Paquete cifrado: importar (ENT-01, ENT-06, ENT-08)', () => {
         'archivo-invalido',
       ],
       [
-        'un video con un fotograma que no es JPEG',
+        // Un fotograma que no se puede decodificar no rechaza el video: queda como hueco (ADR 050).
+        'un video con un fotograma que no es JPEG: se importa, con ese fotograma como hueco',
         armar({ ...manifiesto, evidencias: [{ ...manifiesto.evidencias[0], clase: 'video' }] }, [
           {
             nombre: `evidencias/${id}.qvideo`,
             datos: Buffer.concat([CABECERA_VIDEO, registroFotograma(0, PNG)]),
           },
+        ]),
+        'importado',
+      ],
+      [
+        'un contenedor de video roto',
+        armar({ ...manifiesto, evidencias: [{ ...manifiesto.evidencias[0], clase: 'video' }] }, [
+          { nombre: `evidencias/${id}.qvideo`, datos: Buffer.from('QVIDx') },
         ]),
         'archivo-invalido',
       ],

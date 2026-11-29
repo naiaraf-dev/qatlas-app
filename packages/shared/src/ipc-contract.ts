@@ -531,6 +531,11 @@ export const EvidenciaVista = z
     enmascarados: Cantidad.nullable(),
     entradas: Cantidad.nullable(),
     modoSensible: z.boolean(),
+    // Un video recibido que se redujo al importarlo (ADR 050). Distinto de un fotograma perdido.
+    reducido: z
+      .object({ original: Cantidad, conservados: Cantidad, unoDeCada: Cantidad })
+      .strict()
+      .nullable(),
   })
   .strict();
 export type EvidenciaVista = z.infer<typeof EvidenciaVista>;
