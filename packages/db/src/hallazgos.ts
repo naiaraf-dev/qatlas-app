@@ -415,7 +415,7 @@ export function listarEjecucionesDeTodos(
       `SELECT e.id, e.proyecto_id AS proyectoId, p.nombre AS proyectoNombre, e.tipo, e.estado, e.inicio,
          e.fin, e.resumen, e.rol, e.credencial_id AS credencialId
        FROM ejecucion e JOIN proyecto p ON p.id = e.proyecto_id
-       WHERE (? IS NULL OR e.proyecto_id = ?)
+       WHERE (? IS NULL OR e.proyecto_id = ?) AND e.tipo <> 'paquete'
        ORDER BY COALESCE(e.inicio, e.created_at) DESC, e.rowid DESC LIMIT ?`,
     )
     .all(proyectoId, proyectoId, limite) as FilaEjecucionDeTodos[];

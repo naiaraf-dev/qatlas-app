@@ -2,13 +2,10 @@
  * Los nombres que ve la persona: estados, apariciones, tipos y severidades. Siempre con texto: el color
  * nunca comunica solo.
  */
-import type {
-  AparicionHallazgo,
-  EjecucionResumen,
-  EstadoHallazgo,
-  SeveridadHallazgo,
-  TipoHallazgo,
-} from '@qatlas/shared';
+import type { AparicionHallazgo, EjecucionResumen, EstadoHallazgo } from '@qatlas/shared';
+
+// Compartidos con los reportes que arma el proceso principal (semana 9b).
+export { NOMBRE_SEVERIDAD, NOMBRE_TIPO, ORDEN_SEVERIDAD } from '@qatlas/shared';
 
 export const NOMBRE_ESTADO: Record<EstadoHallazgo, string> = {
   nuevo: 'Nuevo',
@@ -34,38 +31,6 @@ export const NOMBRE_APARICION: Record<AparicionHallazgo, string> = {
   nueva: 'Apareció por primera vez',
   recurrente: 'Volvió a aparecer',
   regresion: 'Volvió estando resuelto: regresión',
-};
-
-export const NOMBRE_TIPO: Record<TipoHallazgo, string> = {
-  'error-http': 'Error HTTP',
-  'link-roto': 'Link roto',
-  'recurso-con-error': 'Recurso con error',
-  'error-javascript': 'Excepción de JavaScript',
-  'console-error': 'Error en la consola',
-  accesibilidad: 'Accesibilidad',
-  rendimiento: 'Rendimiento',
-  'cookie-insegura': 'Cookie insegura',
-  'contenido-mixto': 'Contenido mixto',
-  'login-sin-cifrar': 'Login sin cifrar',
-  'recurso-externo-bloqueado': 'Recurso externo bloqueado',
-  'parametro-sensible': 'Parámetro sensible en la URL',
-  'secreto-en-almacenamiento': 'Secreto guardado en el navegador',
-};
-
-export const ORDEN_SEVERIDAD: readonly SeveridadHallazgo[] = [
-  'critica',
-  'alta',
-  'media',
-  'baja',
-  'informativa',
-];
-
-export const NOMBRE_SEVERIDAD: Record<SeveridadHallazgo, string> = {
-  critica: 'Crítica',
-  alta: 'Alta',
-  media: 'Media',
-  baja: 'Baja',
-  informativa: 'Informativa',
 };
 
 export const NOMBRE_ESTADO_EJECUCION: Record<EjecucionResumen['estado'], string> = {

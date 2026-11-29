@@ -27,6 +27,9 @@ export default defineConfig({
         'packages/shared/src/declaracion.ts',
         'apps/desktop/src/main/boveda/**/*.ts',
         'apps/desktop/src/main/proyectos/**/*.ts',
+        // Lo que lee archivos de afuera (ENT-01, ADR 050). La entrada del proceso se prueba en el E2E.
+        'packages/importers/src/paquete/**/*.ts',
+        'packages/importers/src/formatos/**/*.ts',
       ],
       exclude: ['**/*.test.ts'],
       thresholds: { lines: 80, functions: 80, branches: 80, statements: 80 },

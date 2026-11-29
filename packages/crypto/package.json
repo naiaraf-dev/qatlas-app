@@ -5,7 +5,8 @@
   "type": "module",
   "description": "Esquema de claves, cifrado de archivos y de campos de QAtlas",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./archivos": "./src/archivos.ts"
   },
   "dependencies": {
     "argon2": "0.45.2"

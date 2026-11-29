@@ -28,10 +28,14 @@ export type FilaHallazgo = typeof hallazgo.$inferSelect;
 export type FilaOcurrencia = typeof hallazgoOcurrencia.$inferSelect;
 
 type Comunes = 'createdAt' | 'updatedAt';
-export type NuevoProyecto = Omit<FilaProyecto, Comunes | 'redaccionVersion' | 'huellasVersion'>;
+// El origen se fija al crearlo y no cambia: un paquete recibido nunca pasa a ser propio (ADR 050).
+export type NuevoProyecto = Omit<
+  FilaProyecto,
+  Comunes | 'redaccionVersion' | 'huellasVersion' | 'origen'
+> & { origen?: FilaProyecto['origen'] };
 type DatosProyecto = Omit<
   FilaProyecto,
-  Comunes | 'id' | 'claveProyectoCifrada' | 'redaccionVersion' | 'huellasVersion'
+  Comunes | 'id' | 'claveProyectoCifrada' | 'redaccionVersion' | 'huellasVersion' | 'origen'
 >;
 type NuevaAutorizacion = Omit<
   FilaAutorizacion,
@@ -71,7 +75,11 @@ export type AccionAuditoria =
   // Reportes (semana 9a, ADR 048): solo IDs, nombres de campos y cantidades; el formato es un nombre fijo.
   | 'reporte.crear'
   | 'reporte.editar'
-  | 'reporte.exportar';
+  | 'reporte.exportar'
+  // Semana 9b (ADR 049 y 050).
+  | 'ejecucion.exportar'
+  | 'paquete.exportar'
+  | 'paquete.importar';
 
 const orm = (base: BaseCifrada) => drizzle(base);
 
@@ -214,7 +222,14 @@ export function registrarAuditoria(
   base: BaseCifrada,
   entrada: {
     accion: AccionAuditoria;
-    entidad: 'proyecto' | 'autorizacion' | 'credencial' | 'configuracion' | 'hallazgo' | 'reporte';
+    entidad:
+      | 'proyecto'
+      | 'autorizacion'
+      | 'credencial'
+      | 'configuracion'
+      | 'hallazgo'
+      | 'reporte'
+      | 'ejecucion';
     entidadId: string;
     detalle?: DetalleAuditoria;
   },
@@ -247,13 +262,16 @@ export function leerEjecucion(base: BaseCifrada, id: string): FilaEjecucion | un
 }
 
 export function leerEjecuciones(base: BaseCifrada, proyectoId: string): FilaEjecucion[] {
-  return orm(base)
-    .select()
-    .from(ejecucion)
-    .where(eq(ejecucion.proyectoId, proyectoId))
-    .orderBy(desc(ejecucion.createdAt), desc(sql`rowid`))
-    .limit(50)
-    .all();
+  return (
+    orm(base)
+      .select()
+      .from(ejecucion)
+      // La de un paquete recibido no es una ejecución: solo cuelga sus evidencias (ADR 050).
+      .where(and(eq(ejecucion.proyectoId, proyectoId), ne(ejecucion.tipo, 'paquete')))
+      .orderBy(desc(ejecucion.createdAt), desc(sql`rowid`))
+      .limit(50)
+      .all()
+  );
 }
 
 /** Las que no terminaron, en orden de llegada. */

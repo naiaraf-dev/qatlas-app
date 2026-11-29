@@ -45,7 +45,7 @@ export interface FilaReporte {
   id: string;
   proyectoId: string;
   severidad: string;
-  estado: 'borrador' | 'exportado';
+  estado: 'borrador' | 'exportado' | 'recibido';
   contenidoCifrado: Buffer;
   alertasDetector: number;
   creadoEn: string;
@@ -75,7 +75,7 @@ export interface FilaListaReportes {
   proyectoId: string;
   proyectoNombre: string;
   severidad: string;
-  estado: 'borrador' | 'exportado';
+  estado: 'borrador' | 'exportado' | 'recibido';
   creadoEn: string;
   actualizadoEn: string;
   hallazgos: number;
@@ -122,7 +122,9 @@ export function actualizarReporte(
 export interface NuevaExportacion {
   id: string;
   proyectoId: string;
-  reporteId: string;
+  /** De un reporte de bug o de una ejecución (el reporte de ejecución): una de las dos. */
+  reporteId: string | null;
+  ejecucionId?: string | null;
   formato: string;
   nivel: string;
   evidenciasIncluidas: readonly string[];
@@ -130,14 +132,14 @@ export interface NuevaExportacion {
   alertasConfirmadas: boolean;
 }
 
-/** Registra la exportación y deja el reporte como exportado. */
+/** Registra la exportación y deja el reporte de bug como exportado (uno recibido sigue como recibido). */
 export function registrarExportacion(base: BaseCifrada, datos: NuevaExportacion): void {
   const ahora = new Date().toISOString();
   base.transaction(() => {
     base
       .prepare(
-        `INSERT INTO exportacion (id, created_at, updated_at, proyecto_id, reporte_id, formato, nivel,
-           evidencias_incluidas, destino_sincronizado, alertas_confirmadas) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO exportacion (id, created_at, updated_at, proyecto_id, reporte_id, ejecucion_id, formato, nivel,
+           evidencias_incluidas, destino_sincronizado, alertas_confirmadas) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         datos.id,
@@ -145,15 +147,20 @@ export function registrarExportacion(base: BaseCifrada, datos: NuevaExportacion)
         ahora,
         datos.proyectoId,
         datos.reporteId,
+        datos.ejecucionId ?? null,
         datos.formato,
         datos.nivel,
         JSON.stringify(datos.evidenciasIncluidas),
         datos.destinoSincronizado ? 1 : 0,
         datos.alertasConfirmadas ? 1 : 0,
       );
-    base
-      .prepare(`UPDATE reporte_bug SET estado = 'exportado', updated_at = ? WHERE id = ?`)
-      .run(ahora, datos.reporteId);
+    if (datos.reporteId) {
+      base
+        .prepare(
+          `UPDATE reporte_bug SET estado = 'exportado', updated_at = ? WHERE id = ? AND estado <> 'recibido'`,
+        )
+        .run(ahora, datos.reporteId);
+    }
   })();
 }
 
@@ -236,8 +243,94 @@ export function idsDeEvidenciasEnReportes(base: BaseCifrada): Set<string> {
            SELECT o.pagina_visitada_id FROM hallazgo_ocurrencia o
            JOIN reporte_hallazgo rh ON rh.hallazgo_id = o.hallazgo_id WHERE o.pagina_visitada_id IS NOT NULL)
           OR (e.pagina_visitada_id IS NULL AND e.ejecucion_id IN (
-           SELECT o.ejecucion_id FROM hallazgo_ocurrencia o JOIN reporte_hallazgo rh ON rh.hallazgo_id = o.hallazgo_id))`,
+           SELECT o.ejecucion_id FROM hallazgo_ocurrencia o JOIN reporte_hallazgo rh ON rh.hallazgo_id = o.hallazgo_id))
+          -- Lo recibido en un paquete no vence mientras exista su proyecto (EVI-06, ADR 050).
+          OR e.proyecto_id IN (SELECT id FROM proyecto WHERE origen = 'paquete')`,
     )
     .all() as { id: string }[];
   return new Set(filas.map((f) => f.id));
+}
+
+// --- Paquetes recibidos (semana 9b, ADR 050) -----------------------------------------------------
+
+export interface NuevoPaqueteRecibido {
+  id: string;
+  proyectoId: string;
+  reporteId: string;
+  hashSha256: string;
+  versionFormato: number;
+  tamano: number;
+  datosCifrado: Buffer;
+}
+
+export function insertarPaqueteRecibido(base: BaseCifrada, datos: NuevoPaqueteRecibido): void {
+  const ahora = new Date().toISOString();
+  base
+    .prepare(
+      `INSERT INTO paquete_recibido (id, created_at, updated_at, proyecto_id, reporte_id, hash_sha256,
+         version_formato, tamano, datos_cifrado) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .run(
+      datos.id,
+      ahora,
+      ahora,
+      datos.proyectoId,
+      datos.reporteId,
+      datos.hashSha256,
+      datos.versionFormato,
+      datos.tamano,
+      datos.datosCifrado,
+    );
+}
+
+export interface FilaPaqueteRecibido {
+  id: string;
+  proyectoId: string;
+  reporteId: string;
+  hashSha256: string;
+  recibidoEn: string;
+  datosCifrado: Buffer;
+}
+
+export function leerPaqueteRecibido(
+  base: BaseCifrada,
+  reporteId: string,
+): FilaPaqueteRecibido | null {
+  return (
+    (base
+      .prepare(
+        `SELECT id, proyecto_id AS proyectoId, reporte_id AS reporteId, hash_sha256 AS hashSha256,
+           created_at AS recibidoEn, datos_cifrado AS datosCifrado
+         FROM paquete_recibido WHERE reporte_id = ?`,
+      )
+      .get(reporteId) as FilaPaqueteRecibido | undefined) ?? null
+  );
+}
+
+/** Un reporte recibido en un paquete: estado «recibido», sin hallazgos de este proyecto. */
+export function insertarReporteRecibido(
+  base: BaseCifrada,
+  datos: {
+    id: string;
+    proyectoId: string;
+    severidad: string;
+    contenidoCifrado: Buffer;
+    alertasDetector: number;
+  },
+): void {
+  const ahora = new Date().toISOString();
+  base
+    .prepare(
+      `INSERT INTO reporte_bug (id, created_at, updated_at, proyecto_id, severidad, estado, contenido_cifrado,
+         alertas_detector) VALUES (?, ?, ?, ?, ?, 'recibido', ?, ?)`,
+    )
+    .run(
+      datos.id,
+      ahora,
+      ahora,
+      datos.proyectoId,
+      datos.severidad,
+      datos.contenidoCifrado,
+      datos.alertasDetector,
+    );
 }

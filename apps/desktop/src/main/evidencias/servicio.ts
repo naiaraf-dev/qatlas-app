@@ -615,6 +615,7 @@ export class ServicioEvidencias {
         enmascarados: fila.metadatos.enmascarados ?? null,
         entradas: fila.metadatos.entradas ?? null,
         modoSensible: fila.metadatos.modoSensible ?? false,
+        reducido: fila.metadatos.reducido ?? null,
       })),
     );
   }
@@ -691,6 +692,52 @@ export class ServicioEvidencias {
       const descifrada = await this.descifrar(evidenciaId, MAX_BYTES_IMAGEN);
       if (!descifrada || !esPng(descifrada.datos)) return null;
       return descifrada.datos;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * La traza o el HAR, descifrados y ya redactados (se guardaron así, ADR 037), para incluirlos en un ZIP o
+   * en un paquete (EXP-05, ADR 049). Nunca llegan a la interfaz por acá. Null si es otro tipo o no se lee.
+   */
+  async archivoDeDesarrollo(
+    evidenciaId: string,
+  ): Promise<{ tipo: 'traza' | 'har'; datos: Buffer } | null> {
+    const tipo = this.boveda.conAcceso(
+      (base) => leerEvidenciaParaDescifrar(base, evidenciaId)?.tipo ?? null,
+    );
+    if (tipo !== 'traza' && tipo !== 'har') return null;
+    try {
+      const descifrada = await this.descifrar(evidenciaId, MAX_CARACTERES_TEXTO);
+      if (!descifrada) return null;
+      // Tiene que ser JSON: la traza es nuestro formato y el HAR es HAR 1.2.
+      JSON.parse(descifrada.datos.toString('utf8'));
+      return { tipo, datos: descifrada.datos };
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * El video (el contenedor propio, ya validado) o el snapshot del DOM como texto, para un paquete cifrado
+   * (ADR 050). Solo salen ahí: el video no se puede redactar (EXP-02). Null si es otro tipo o no se lee.
+   */
+  async contenidoParaPaquete(
+    evidenciaId: string,
+  ): Promise<{ tipo: 'video' | 'snapshot-dom'; datos: Buffer } | null> {
+    const tipo = this.boveda.conAcceso(
+      (base) => leerEvidenciaParaDescifrar(base, evidenciaId)?.tipo ?? null,
+    );
+    if (tipo !== 'video' && tipo !== 'snapshot-dom') return null;
+    try {
+      const descifrada = await this.descifrar(
+        evidenciaId,
+        tipo === 'video' ? LIMITES_EVIDENCIAS.bytesVideoVista : MAX_CARACTERES_TEXTO,
+      );
+      if (!descifrada) return null;
+      if (tipo === 'video') indexarVideo(descifrada.datos);
+      return { tipo, datos: descifrada.datos };
     } catch {
       return null;
     }

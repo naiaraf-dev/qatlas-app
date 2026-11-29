@@ -31,3 +31,11 @@ export {
   LONGITUD_SEMILLA,
   TAMANO_BLOQUE,
 } from './archivos';
+export {
+  abrirClavePaquete,
+  crearClavePaquete,
+  generarContrasenaPaquete,
+  LARGO_CONTRASENA_PAQUETE,
+  normalizarContrasenaPaquete,
+  type ClavePaqueteNueva,
+} from './paquetes';

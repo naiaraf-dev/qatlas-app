@@ -33,6 +33,7 @@ import {
   estrategiaDisponible,
   normalizarNombreProyecto,
   renderizarDeclaracion,
+  PROYECTO_POR_DEFECTO,
   verificarAutorizacion,
   VERSION_DECLARACION,
   type CredencialResumen,
@@ -87,6 +88,17 @@ export class AutorizacionNoVigente extends Error {
   constructor(readonly motivo: string) {
     super('El proyecto no tiene una autorización vigente.');
     this.name = 'AutorizacionNoVigente';
+  }
+}
+
+/**
+ * Un proyecto recibido en un paquete es de solo lectura (ADR 050): no se edita, no se autoriza, no tiene
+ * credenciales y no se escanea. Se puede ver y eliminar.
+ */
+export class ProyectoDeSoloLectura extends Error {
+  constructor() {
+    super('El proyecto es un paquete recibido: es de solo lectura.');
+    this.name = 'ProyectoDeSoloLectura';
   }
 }
 
@@ -347,7 +359,7 @@ export class ServicioProyectos {
 
   actualizar(id: string, entrada: ProyectoEntrada): IpcResponse<'proyectos:actualizar'> {
     return this.boveda.conAcceso((base) => {
-      const fila = this.proyectoExistente(base, id);
+      const fila = this.proyectoModificable(base, id);
       const { errores, alcance } = this.evaluar(base, entrada, id);
       if (errores.length > 0 || !alcance.ok) return { resultado: 'rechazado', errores };
 
@@ -452,7 +464,7 @@ export class ServicioProyectos {
     aceptacion: Aceptacion,
   ): IpcResponse<'proyectos:aceptarAutorizacion'> {
     return this.boveda.conAcceso((base) => {
-      const fila = this.proyectoExistente(base, id);
+      const fila = this.proyectoModificable(base, id);
       const texto = renderizarDeclaracion({
         urlBase: fila.urlBase,
         dominios: fila.dominiosPermitidos,
@@ -516,6 +528,8 @@ export class ServicioProyectos {
   }
 
   exigirAutorizacion(id: string): void {
+    // Un paquete recibido nunca se escanea, aunque alguien le agregara una autorización.
+    if (this.esDeSoloLectura(id)) throw new ProyectoDeSoloLectura();
     const estado = this.estadoAutorizacion(id);
     if (!estado.vigente) throw new AutorizacionNoVigente(estado.motivo);
   }
@@ -530,7 +544,7 @@ export class ServicioProyectos {
     return this.boveda.conAcceso((base, maestra) => {
       const { proyectoId, nombre, rol, estrategia, usuario, urlLogin, pasosLogin } = solicitud;
       const indicadorExito = solicitud.indicadorExito ?? null;
-      const proyecto = this.proyectoExistente(base, proyectoId);
+      const proyecto = this.proyectoModificable(base, proyectoId);
       const credencialId = 'credencialId' in solicitud ? solicitud.credencialId : undefined;
       const secretoNuevo = 'secreto' in solicitud ? solicitud.secreto : undefined;
       const rechazar = (campo: ErrorValidacion['campo'], motivo: ErrorValidacion['motivo']) => ({
@@ -637,7 +651,7 @@ export class ServicioProyectos {
     secreto: string,
   ): IpcResponse<'credenciales:reemplazarSecreto'> {
     return this.boveda.conAcceso((base, maestra) => {
-      const proyecto = this.proyectoExistente(base, proyectoId);
+      const proyecto = this.proyectoModificable(base, proyectoId);
       const actual = this.credencialExistente(base, proyectoId, credencialId);
       if (actual.estrategia === 'asistido') {
         return {
@@ -675,6 +689,7 @@ export class ServicioProyectos {
     credencialId: string,
   ): IpcResponse<'credenciales:eliminar'> {
     return this.boveda.conAcceso((base) => {
+      this.proyectoModificable(base, proyectoId);
       this.credencialExistente(base, proyectoId, credencialId);
       base.transaction(() => {
         borrarCredencial(base, credencialId);
@@ -842,6 +857,59 @@ export class ServicioProyectos {
     const fila = leerProyecto(base, id);
     if (!fila) throw new EntidadNoEncontrada();
     return fila;
+  }
+
+  /** Para todo lo que cambia un proyecto: uno recibido en un paquete no se toca. */
+  private proyectoModificable(base: BaseCifrada, id: string): FilaProyecto {
+    const fila = this.proyectoExistente(base, id);
+    if (fila.origen === 'paquete') throw new ProyectoDeSoloLectura();
+    return fila;
+  }
+
+  /** Si una importación falla a mitad de camino: borra el proyecto recibido que quedó a medias. */
+  eliminarRecibido(id: string): void {
+    const fila = this.boveda.conAcceso((base) => leerProyecto(base, id));
+    if (fila?.origen === 'paquete') this.eliminar(id, fila.nombre);
+  }
+
+  esDeSoloLectura(id: string): boolean {
+    return this.boveda.conAcceso((base) => leerProyecto(base, id)?.origen === 'paquete');
+  }
+
+  /**
+   * El proyecto donde se guarda un paquete recibido (ADR 050): nuevo, de solo lectura y sin autorización,
+   * así que no se puede escanear. El nombre dice qué es y cuándo llegó; si ya existe, lleva un número.
+   */
+  crearRecibido(): string {
+    return this.boveda.conAcceso((base, maestra) => {
+      const fecha = new Date().toISOString().slice(0, 16).replace('T', ' ');
+      let nombre = `Paquete recibido ${fecha}`;
+      for (let n = 2; nombreEnUso(base, normalizarNombreProyecto(nombre)); n++) {
+        nombre = `Paquete recibido ${fecha} (${String(n)})`;
+      }
+      const id = randomUUID();
+      const { clave, envuelta } = crearClaveProyecto(maestra, id);
+      borrar(clave);
+      base.transaction(() => {
+        insertarProyecto(base, {
+          id,
+          nombre,
+          nombreNormalizado: normalizarNombreProyecto(nombre),
+          descripcion: 'Un reporte de bug recibido en un paquete cifrado. Es de solo lectura.',
+          urlBase: '',
+          dominiosPermitidos: [],
+          puertosLocales: [],
+          dominiosAutenticacion: [],
+          ...PROYECTO_POR_DEFECTO,
+          exclusiones: [],
+          selectoresSensibles: [],
+          claveProyectoCifrada: envuelta,
+          origen: 'paquete',
+        });
+        registrarAuditoria(base, { accion: 'proyecto.crear', entidad: 'proyecto', entidadId: id });
+      })();
+      return id;
+    });
   }
 
   private credencialExistente(base: BaseCifrada, proyectoId: string, id: string): FilaCredencial {

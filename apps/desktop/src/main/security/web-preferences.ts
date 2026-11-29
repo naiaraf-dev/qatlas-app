@@ -21,6 +21,9 @@ export const SECURE_WEB_PREFERENCES = {
   // Sin <webview>, sin funciones experimentales de Chromium.
   webviewTag: false,
   experimentalFeatures: false,
+  // Sin el visor de PDF ni otros plugins: la app nunca abre un PDF en una ventana (ADR 050). Solo una
+  // ventana de un test lo hace, para leer con OCR lo que exporta.
+  plugins: false,
   // Arrastrar un archivo o link a la ventana no navega a él.
   navigateOnDragDrop: false,
   // El corrector ortográfico de Chromium descarga diccionarios desde servidores
@@ -43,4 +46,5 @@ export const REQUIRED_PREFERENCE_VALUES: Readonly<Record<string, boolean>> = {
   webSecurity: true,
   allowRunningInsecureContent: false,
   webviewTag: false,
+  plugins: false,
 };

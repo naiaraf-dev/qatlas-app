@@ -8,7 +8,13 @@
  *   `data:`, en una ventana aparte que nunca carga nada de afuera. Título genérico: «Reporte de QAtlas».
  * - **Markdown:** texto. Las imágenes van solo en el ZIP, referidas por su ID.
  */
-import type { SeveridadHallazgo, TipoHallazgo } from '@qatlas/shared';
+import {
+  NOMBRE_SEVERIDAD,
+  ORDEN_SEVERIDAD,
+  type SeveridadHallazgo,
+  type TipoHallazgo,
+} from '@qatlas/shared';
+import { c, cssDePaleta } from './paleta';
 
 export interface ContenidoReporte {
   titulo: string;
@@ -41,14 +47,6 @@ export interface OcurrenciaParaPrellenar {
   /** Ya redactado (ADR 032). */
   detalle: string | null;
 }
-
-export const ORDEN_SEVERIDAD: readonly SeveridadHallazgo[] = [
-  'critica',
-  'alta',
-  'media',
-  'baja',
-  'informativa',
-];
 
 export const NAVEGADOR = 'Chromium, el navegador de pruebas de QAtlas';
 // Playwright no fija otro: es el tamaño de la ventana de cada página escaneada.
@@ -128,21 +126,16 @@ export function prellenar(
 
 export interface EvidenciaEnReporte {
   id: string;
-  /** Una captura (imagen) o el detalle redactado de una ocurrencia (texto). */
-  clase: 'captura' | 'detalle';
+  /**
+   * Una captura (imagen) o el detalle redactado de una ocurrencia (texto). Traza y HAR, «para desarrollo»,
+   * solo en el ZIP y en el paquete; video y snapshot, solo en el paquete (EXP-02, EXP-05, ADR 049).
+   */
+  clase: 'captura' | 'detalle' | 'traza' | 'har' | 'video' | 'snapshot-dom';
   /** Para el detalle: el texto, ya redactado. */
   texto?: string;
-  /** Para una captura: el nombre dentro del ZIP, por ID (EXP-06). */
+  /** Para un archivo: su nombre dentro del ZIP o del paquete, por ID (EXP-06). */
   archivo?: string;
 }
-
-const NOMBRE_SEVERIDAD: Record<SeveridadHallazgo, string> = {
-  critica: 'Crítica',
-  alta: 'Alta',
-  media: 'Media',
-  baja: 'Baja',
-  informativa: 'Informativa',
-};
 
 /**
  * El reporte en Markdown. Las capturas, solo si van en el ZIP (`conImagenes`): referidas por su nombre
@@ -188,11 +181,27 @@ export function aMarkdown(
   for (const e of evidencias) {
     if (e.clase === 'detalle') {
       lineas.push('```text', (e.texto ?? '').replaceAll('```', "'''"), '```', '');
+    } else if (e.clase !== 'captura') {
+      continue;
     } else if (conImagenes && e.archivo) {
       lineas.push(`![Captura ${e.id}](${e.archivo})`, '');
     } else {
       lineas.push(`- Captura ${e.id}: va en el ZIP o en el PDF del reporte, no en este texto.`, '');
     }
+  }
+  const desarrollo = evidencias.filter(
+    (e) => (e.clase === 'traza' || e.clase === 'har') && e.archivo,
+  );
+  if (desarrollo.length > 0) {
+    lineas.push('## Para desarrollo', '');
+    lineas.push(
+      'Redactados y sin cuerpos de respuesta. Pueden contener datos del sitio: revisalos antes de compartir.',
+      '',
+    );
+    for (const e of desarrollo) {
+      lineas.push(`- ${e.clase === 'har' ? 'HAR' : 'Traza de QAtlas'} ${e.id}: ${e.archivo ?? ''}`);
+    }
+    lineas.push('');
   }
   lineas.push('---', 'Generado con QAtlas. Los datos sensibles se redactaron antes de exportar.');
   return lineas.join('\n');
@@ -248,11 +257,12 @@ export function aHtml(
 <title>Reporte de QAtlas</title>
 <style>
 ${fuente('QAtlas Inter', fuentes.inter)}${fuente('QAtlas Mono', fuentes.mono)}
-body{font-family:'QAtlas Inter';color:#1a1a2e;margin:24px;font-size:12px;line-height:1.5}
+${cssDePaleta(false)}
+body{font-family:'QAtlas Inter';color:${c('texto')};background:${c('fondo')};margin:24px;font-size:12px;line-height:1.5}
 h1{font-size:20px;margin:0 0 8px}h2{font-size:14px;margin:20px 0 6px}
-pre{font-family:'QAtlas Mono';font-size:10px;white-space:pre-wrap;word-break:break-word;background:#f3f3f8;padding:8px;border-radius:4px}
-img{max-width:100%;border:1px solid #ccc}figure{margin:12px 0}figcaption{font-size:10px;color:#555}
-.pie{margin-top:24px;font-size:10px;color:#555}
+pre{font-family:'QAtlas Mono';font-size:10px;white-space:pre-wrap;word-break:break-word;background:${c('fondo2')};padding:8px;border-radius:4px}
+img{max-width:100%;border:1px solid ${c('borde')}}figure{margin:12px 0}figcaption{font-size:10px;color:${c('tenue')}}
+.pie{margin-top:24px;font-size:10px;color:${c('tenue')}}
 </style></head><body>
 <h1>${e(contenido.titulo)}</h1>
 <p><strong>Severidad:</strong> ${e(NOMBRE_SEVERIDAD[severidad])}</p>
