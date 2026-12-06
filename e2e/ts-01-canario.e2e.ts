@@ -16,8 +16,7 @@
  * la ventana del asistido. La app no tiene ningún comportamiento especial para tests.
  */
 import { randomUUID } from 'node:crypto';
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import os from 'node:os';
+import { readdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import type { TextoRedactado } from '@qatlas/redaction';
@@ -41,6 +40,8 @@ import {
 import { vigilarEntorno } from './entorno';
 import { contiene, crearOcr, esperarSinSecretos, leerTodas } from './ocr';
 import { vigilarProcesos } from './procesos';
+import { crearCarpetaDePrueba } from './carpeta-de-prueba';
+import { cerrarTodo } from './cerrar';
 
 /** Único en cada corrida: si aparece, vino de acá. */
 const CANARIO = `CANARIO-ts01-${randomUUID().slice(0, 8)}`;
@@ -56,8 +57,9 @@ test.beforeAll(async () => {
   sitio = await iniciarSandbox({ puerto: 0, canario: CANARIO });
 });
 
+// Cada paso se intenta aunque falle otro; lo que el beforeAll no creó se saltea (cerrar.ts).
 test.afterAll(async () => {
-  await sitio.cerrar();
+  await cerrarTodo([[sitio, () => sitio.cerrar()]]);
 });
 
 /** Las evidencias de varias ejecuciones, como las recibiría la interfaz. */
@@ -156,7 +158,7 @@ test(
   'TS-01: el canario no aparece en claro en ningún archivo, ni en la base, ni en la interfaz, ni en los logs',
   { tag: ['@seguridad', '@ocr', '@lento'] },
   async () => {
-    const raiz = mkdtempSync(path.join(os.tmpdir(), 'qatlas-ts01-'));
+    const raiz = crearCarpetaDePrueba();
     let abierta: AppEnProceso | undefined;
     try {
       await conConsolaCapturada(async (logs) => {
@@ -330,7 +332,7 @@ test(
   'control positivo: con la redacción apagada, el mismo escaneo deja el canario en la base',
   { tag: ['@seguridad', '@ocr', '@lento'] },
   async () => {
-    const raiz = mkdtempSync(path.join(os.tmpdir(), 'qatlas-ts01-control-'));
+    const raiz = crearCarpetaDePrueba();
     let abierta: AppEnProceso | undefined;
     /** No redacta nada: solo para este control. La app usa siempre el de verdad. */
     const sinRedactar: Redactor = {

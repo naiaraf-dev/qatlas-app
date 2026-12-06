@@ -34,6 +34,7 @@ import { vigilarEntorno } from './entorno';
 import { delSitio } from './ruido';
 import { generarCertificado, type CertificadoDePrueba } from './fixtures/certificado';
 import { vigilarProcesos } from './procesos';
+import { cerrarTodo } from './cerrar';
 
 const CREDENCIAL = { usuario: 'ejecucion', clave: 'clave-de-prueba-de-un-solo-uso' };
 const HOST_QUIC = 'quic.fuga.test';
@@ -118,8 +119,9 @@ test.beforeAll(async () => {
   });
 });
 
+// Cada paso se intenta aunque falle otro; lo que el beforeAll no creó se saltea (cerrar.ts).
 test.afterAll(async () => {
-  await sitio.cerrar();
+  await cerrarTodo([[sitio, () => sitio.cerrar()]]);
 });
 
 test.beforeEach(() => {

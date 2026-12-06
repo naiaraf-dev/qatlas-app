@@ -8,8 +8,7 @@
  * Sin él, «no llegó nada» también podría querer decir que el sandbox nunca iba a recibirla.
  */
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
-import os from 'node:os';
+import { readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import { chromium, type Browser, type BrowserContext } from 'playwright-core';
@@ -45,6 +44,8 @@ import type { IndicadorExito, PasoLogin } from '@qatlas/shared';
 import { restaurarEntorno, vigilarEntorno } from './entorno';
 import { delSitio } from './ruido';
 import { vigilarProcesos } from './procesos';
+import { crearCarpetaDePrueba } from './carpeta-de-prueba';
+import { cerrarTodo } from './cerrar';
 
 const CREDENCIAL = { usuario: 'ejecucion', clave: 'clave-de-prueba-de-un-solo-uso' };
 const manifiesto = JSON.parse(
@@ -144,10 +145,13 @@ test.beforeAll(async () => {
   sitio = await iniciarSandbox({ puerto: 0, demoraLentaMs: 50 });
 });
 
+// Cada paso se intenta aunque falle otro; lo que el beforeAll no creó se saltea (cerrar.ts).
 test.afterAll(async () => {
-  await cerrarNavegador();
-  await proxy.cerrar();
-  await sitio.cerrar();
+  await cerrarTodo([
+    [cerrarNavegador, () => cerrarNavegador()],
+    [proxy, () => proxy.cerrar()],
+    [sitio, () => sitio.cerrar()],
+  ]);
 });
 
 test.beforeEach(() => {
@@ -172,8 +176,9 @@ test.describe('Control: sin proxy, cada fuga llega al sandbox', () => {
       }),
     );
   });
+  // Cada paso se intenta aunque falle otro; lo que el beforeAll no creó se saltea (cerrar.ts).
   test.afterAll(async () => {
-    await directo.close();
+    await cerrarTodo([[directo, () => directo.close()]]);
   });
 
   test(
@@ -859,7 +864,7 @@ test.describe('Prueba de login: una contraseña mala nunca da verde', () => {
 test.describe('Perfil en memoria (ADR 018)', () => {
   test('lo que el sitio guarda no llega al disco del perfil', { tag: ['@seguridad'] }, async () => {
     const canario = `CANARIO-perfil-${Date.now()}`;
-    const carpeta = mkdtempSync(path.join(os.tmpdir(), 'qatlas-e2e-perfil-'));
+    const carpeta = crearCarpetaDePrueba();
     const original = { TEMP: process.env.TEMP, TMP: process.env.TMP, TMPDIR: process.env.TMPDIR };
     try {
       process.env.TEMP = carpeta;

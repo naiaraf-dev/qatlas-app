@@ -19,7 +19,14 @@ export interface OpcionesEscaneo {
   secreto?: string;
   urlLogin?: string;
   maxPaginas?: number;
+  /**
+   * Las líneas del registro de la app (`diagnostico` de `lanzarApp`): si la ejecución falla, el error dice
+   * la causa registrada (por ejemplo, `causa=perfil-ruta-larga`).
+   */
+  registro?: readonly string[];
 }
+
+const TERMINADAS = new Set(['finalizada', 'fallida', 'cancelada']);
 
 export async function proyectoEscaneado(
   page: Page,
@@ -75,16 +82,28 @@ export async function proyectoEscaneado(
     },
     { proyecto, secreto: opciones.secreto ?? null, urlLogin: opciones.urlLogin ?? null },
   );
+  // La señal: la ejecución, por su ID, terminada. Si terminó mal, se sabe enseguida y no al vencer el plazo.
+  let final: { estado: string; motivo: string | null } | undefined;
   await expect
     .poll(
-      () =>
-        page.evaluate(async ({ proyectoId, ejecucionId }) => {
+      async () => {
+        final = await page.evaluate(async ({ proyectoId, ejecucionId }) => {
           const { qatlas } = window as unknown as { qatlas: QatlasApi };
           const res = await qatlas.ejecuciones.listar({ proyectoId });
-          return res.ok ? res.data.find((e) => e.id === ejecucionId)?.estado : undefined;
-        }, ids),
-      { timeout: 120_000 },
+          const ejecucion = res.ok ? res.data.find((e) => e.id === ejecucionId) : undefined;
+          return ejecucion
+            ? { estado: ejecucion.estado, motivo: ejecucion.resumen.motivo }
+            : undefined;
+        }, ids);
+        return final !== undefined && TERMINADAS.has(final.estado);
+      },
+      { timeout: 120_000, message: 'la ejecución no terminó' },
     )
-    .toBe('finalizada');
+    .toBe(true);
+  const causa = (opciones.registro ?? []).filter((linea) => linea.includes(ids.ejecucionId));
+  expect(
+    final?.estado,
+    `La ejecución terminó «${final?.estado ?? '?'}», motivo ${final?.motivo ?? 'sin motivo'}. Registro: ${causa.join(' | ') || 'sin líneas de esta ejecución'}`,
+  ).toBe('finalizada');
   return ids;
 }

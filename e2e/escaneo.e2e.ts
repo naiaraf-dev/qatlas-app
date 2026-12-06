@@ -4,9 +4,7 @@
  * oráculo, menos lo que en 127.0.0.1 no puede aparecer: el login sobre HTTP (es un contexto seguro) y el
  * contenido mixto (no hay HTTPS). Eso lo cubre `escaneo-oraculo.e2e.ts`. Requiere `npm run build`.
  */
-import { mkdtempSync, rmSync } from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
+import { rmSync } from 'node:fs';
 import {
   _electron as electron,
   expect,
@@ -20,6 +18,8 @@ import { vigilarEntorno } from './entorno';
 import { lanzarApp } from './lanzar';
 import { compararConOraculo, manifiesto, resumenLegible } from './oraculo';
 import { vigilarProcesos } from './procesos';
+import { crearCarpetaDePrueba } from './carpeta-de-prueba';
+import { cerrarTodo } from './cerrar';
 
 const CONTRASENA = 'tigre-morado-bajo-la-lluvia-73';
 
@@ -41,7 +41,7 @@ const ejecucion = () =>
 
 test.beforeAll(async () => {
   sitio = await iniciarSandbox({ puerto: 0 });
-  carpeta = mkdtempSync(path.join(os.tmpdir(), 'qatlas-e2e-escaneo-'));
+  carpeta = crearCarpetaDePrueba();
   ({ app, page } = await lanzarApp(electron, carpeta));
   await entrada('Contraseña maestra').fill(CONTRASENA);
   await entrada('Repetí la contraseña').fill(CONTRASENA);
@@ -65,10 +65,18 @@ test.beforeAll(async () => {
   await expect(titulo('Sandbox')).toBeVisible();
 });
 
+// Cada paso se intenta aunque falle otro; lo que el beforeAll no creó se saltea (cerrar.ts).
 test.afterAll(async () => {
-  await app.close();
-  await sitio.cerrar();
-  rmSync(carpeta, { recursive: true, force: true, maxRetries: 5 });
+  await cerrarTodo([
+    [app, () => app.close()],
+    [sitio, () => sitio.cerrar()],
+    [
+      carpeta,
+      () => {
+        rmSync(carpeta, { recursive: true, force: true, maxRetries: 5 });
+      },
+    ],
+  ]);
 });
 
 test('el progreso se ve en vivo mientras corre', { tag: ['@interfaz', '@lento'] }, async () => {

@@ -10,8 +10,7 @@
  * 5. TS-01 sobre el PDF de verdad: sus páginas se dibujan con el visor de PDF (solo en una ventana de este
  *    test, ADR 050) y se leen con OCR, con el testigo. Control: un PDF con el canario a la vista sí lo muestra.
  */
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import os from 'node:os';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
@@ -38,10 +37,13 @@ import { lanzarApp } from './lanzar';
 import { contiene, crearOcr, esperarSinSecretos, uniformes } from './ocr';
 import { vigilarProcesos } from './procesos';
 import { proyectoEscaneado } from './proyecto-escaneado';
+import { crearCarpetaDePrueba } from './carpeta-de-prueba';
+import { cerrarTodo } from './cerrar';
 
 let carpeta: string;
 let app: ElectronApplication;
 let page: Page;
+let registro: string[] = [];
 let sitio: SandboxActivo;
 
 // Inventado y armado por partes: el secreto de una credencial del proyecto (TS-01).
@@ -108,11 +110,12 @@ async function importar(contrasena: string, archivo: string): Promise<void> {
 
 test.beforeAll(async () => {
   sitio = await iniciarSandbox({ puerto: 0 });
-  carpeta = mkdtempSync(path.join(os.tmpdir(), 'qatlas-e2e-paquetes-'));
+  carpeta = crearCarpetaDePrueba();
   mkdirSync(path.join(carpeta, 'salida'));
-  ({ app, page } = await lanzarApp(electron, carpeta));
+  ({ app, page, diagnostico: registro } = await lanzarApp(electron, carpeta));
   await crearBoveda(page);
   const { proyectoId } = await proyectoEscaneado(page, {
+    registro,
     nombre: 'Paquetes',
     urlBase: `${sitio.url}/evidencias/`,
     secreto: CANARIO,
@@ -139,10 +142,18 @@ test.beforeAll(async () => {
   }, proyectoId);
 });
 
+// Cada paso se intenta aunque falle otro; lo que el beforeAll no creó se saltea (cerrar.ts).
 test.afterAll(async () => {
-  await app.close();
-  await sitio.cerrar();
-  rmSync(carpeta, { recursive: true, force: true, maxRetries: 5 });
+  await cerrarTodo([
+    [app, () => app.close()],
+    [sitio, () => sitio.cerrar()],
+    [
+      carpeta,
+      () => {
+        rmSync(carpeta, { recursive: true, force: true, maxRetries: 5 });
+      },
+    ],
+  ]);
 });
 
 let contrasena = '';

@@ -3,9 +3,7 @@
  * renderizar el sitio y con la CSP cerrada; y activar el modo datos sensibles avisa cuántas evidencias
  * existentes no cumplen y deja eliminarlas, con confirmación, o conservarlas (f6).
  */
-import { mkdtempSync, rmSync } from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
+import { rmSync } from 'node:fs';
 import {
   _electron as electron,
   expect,
@@ -23,6 +21,8 @@ import { vigilarEntorno } from './entorno';
 import { capturar, ponerTema, revisarAccesibilidad } from './interfaz';
 import { lanzarApp } from './lanzar';
 import { vigilarProcesos } from './procesos';
+import { crearCarpetaDePrueba } from './carpeta-de-prueba';
+import { cerrarTodo } from './cerrar';
 
 const CONTRASENA = 'tigre-morado-bajo-la-lluvia-73';
 
@@ -58,7 +58,7 @@ const noCumplen = () =>
 
 test.beforeAll(async () => {
   sitio = await iniciarSandbox({ puerto: 0 });
-  carpeta = mkdtempSync(path.join(os.tmpdir(), 'qatlas-e2e-evidencias-'));
+  carpeta = crearCarpetaDePrueba();
   ({ app, page } = await lanzarApp(electron, carpeta));
   page.on('console', (mensaje) => consola.push(mensaje.text()));
   await entrada('Contraseña maestra').fill(CONTRASENA);
@@ -68,10 +68,18 @@ test.beforeAll(async () => {
   await expect(titulo('Te damos la bienvenida a QAtlas')).toBeVisible();
 });
 
+// Cada paso se intenta aunque falle otro; lo que el beforeAll no creó se saltea (cerrar.ts).
 test.afterAll(async () => {
-  await app.close();
-  await sitio.cerrar();
-  rmSync(carpeta, { recursive: true, force: true, maxRetries: 5 });
+  await cerrarTodo([
+    [app, () => app.close()],
+    [sitio, () => sitio.cerrar()],
+    [
+      carpeta,
+      () => {
+        rmSync(carpeta, { recursive: true, force: true, maxRetries: 5 });
+      },
+    ],
+  ]);
 });
 
 test(

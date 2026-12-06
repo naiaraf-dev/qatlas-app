@@ -10,9 +10,7 @@
  *
  * Requiere `npm run build` antes.
  */
-import { mkdtempSync, rmSync } from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
+import { rmSync } from 'node:fs';
 import {
   _electron as electron,
   expect,
@@ -23,6 +21,8 @@ import {
 import { diferenciasDeEntorno, restaurarEntorno } from './entorno';
 import { lanzarApp } from './lanzar';
 import { vigilarProcesos } from './procesos';
+import { crearCarpetaDePrueba } from './carpeta-de-prueba';
+import { cerrarTodo } from './cerrar';
 
 const CONTRASENA = 'tigre-morado-bajo-la-lluvia-73';
 
@@ -32,7 +32,7 @@ let carpeta: string;
 
 test.beforeAll(async () => {
   // Carpeta de datos temporal: nunca la bóveda real del equipo.
-  carpeta = mkdtempSync(path.join(os.tmpdir(), 'qatlas-e2e-'));
+  carpeta = crearCarpetaDePrueba();
   ({ app, page } = await lanzarApp(electron, carpeta));
   await page.getByLabel('Contraseña maestra', { exact: true }).fill(CONTRASENA);
   await page.getByLabel('Repetí la contraseña', { exact: true }).fill(CONTRASENA);
@@ -40,9 +40,17 @@ test.beforeAll(async () => {
   await page.getByRole('button', { name: 'Crear bóveda' }).click();
 });
 
+// Cada paso se intenta aunque falle otro; lo que el beforeAll no creó se saltea (cerrar.ts).
 test.afterAll(async () => {
-  await app.close();
-  rmSync(carpeta, { recursive: true, force: true });
+  await cerrarTodo([
+    [app, () => app.close()],
+    [
+      carpeta,
+      () => {
+        rmSync(carpeta, { recursive: true, force: true });
+      },
+    ],
+  ]);
 });
 
 const nav = () => page.getByRole('navigation', { name: 'Principal' });

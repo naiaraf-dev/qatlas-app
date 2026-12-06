@@ -12,8 +12,7 @@
  * Control positivo: con la elegibilidad de AI Mode y la hora de red encendidas (lo que pasaba con el
  * segundo `--disable-features`), el net-log las ve.
  */
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import os from 'node:os';
+import { readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import { chromium } from 'playwright-core';
@@ -32,6 +31,8 @@ import { iniciarProxy, type RegistroConexion } from '../packages/runner/src/red/
 import { vigilarEntorno } from './entorno';
 import { DE_GOOGLE, delSitio } from './ruido';
 import { vigilarProcesos } from './procesos';
+import { crearCarpetaDePrueba } from './carpeta-de-prueba';
+import { cerrarTodo } from './cerrar';
 
 test.describe.configure({ mode: 'serial', timeout: 120_000 });
 vigilarEntorno(test);
@@ -56,8 +57,9 @@ test.beforeAll(async () => {
   sitio = await iniciarSandbox({ puerto: 0 });
 });
 
+// Cada paso se intenta aunque falle otro; lo que el beforeAll no creó se saltea (cerrar.ts).
 test.afterAll(async () => {
-  await sitio.cerrar();
+  await cerrarTodo([[sitio, () => sitio.cerrar()]]);
 });
 
 interface NetLog {
@@ -97,7 +99,7 @@ async function observar(
       return ip ? Promise.resolve([ip]) : Promise.reject(new Error('ENOTFOUND'));
     },
   });
-  const carpeta = mkdtempSync(path.join(os.tmpdir(), 'qatlas-netlog-'));
+  const carpeta = crearCarpetaDePrueba();
   const netlog = path.join(carpeta, 'netlog.json');
   try {
     const navegador = await chromium.launch(

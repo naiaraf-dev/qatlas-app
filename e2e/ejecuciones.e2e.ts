@@ -7,14 +7,12 @@ import { execFileSync } from 'node:child_process';
 import {
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
   statSync,
   writeFileSync,
 } from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import {
   _electron as electron,
@@ -35,6 +33,8 @@ import { DE_GOOGLE, delSitio } from './ruido';
 import { lanzarApp } from './lanzar';
 import { elegirOpcion } from './controles';
 import { vigilarProcesos } from './procesos';
+import { crearCarpetaDePrueba } from './carpeta-de-prueba';
+import { cerrarTodo } from './cerrar';
 
 // El service worker no se registra, así que su destino nunca se intenta.
 const HOSTS_DE_FUGA_DEL_RECORRIDO = HOSTS_DE_FUGA.filter((host) => host !== 'sw.fuga.invalid');
@@ -174,7 +174,7 @@ function archivosCon(raiz: string, canario: string): string[] {
 
 test.beforeAll(async () => {
   sitio = await iniciarSandbox({ puerto: 0, demoraLentaMs: DEMORA_LENTA_MS });
-  carpeta = mkdtempSync(path.join(os.tmpdir(), 'qatlas-e2e-ejecuciones-'));
+  carpeta = crearCarpetaDePrueba();
   // Un perfil de una ejecución cortada, de antes de que arrancara esta instancia.
   const huerfano = path.join(carpeta, 'QAtlas', 'perfiles', 'cortada');
   mkdirSync(huerfano, { recursive: true });
@@ -187,10 +187,18 @@ test.beforeAll(async () => {
   await expect(titulo('Te damos la bienvenida a QAtlas')).toBeVisible();
 });
 
+// Cada paso se intenta aunque falle otro; lo que el beforeAll no creó se saltea (cerrar.ts).
 test.afterAll(async () => {
-  await app.close();
-  await sitio.cerrar();
-  rmSync(carpeta, { recursive: true, force: true, maxRetries: 5 });
+  await cerrarTodo([
+    [app, () => app.close()],
+    [sitio, () => sitio.cerrar()],
+    [
+      carpeta,
+      () => {
+        rmSync(carpeta, { recursive: true, force: true, maxRetries: 5 });
+      },
+    ],
+  ]);
 });
 
 test(
@@ -477,7 +485,7 @@ test(
   { tag: ['@interfaz', '@lento'] },
   async () => {
     // Otra instancia, con un lugar vacío para los navegadores: el código es el mismo de siempre.
-    const otra = mkdtempSync(path.join(os.tmpdir(), 'qatlas-e2e-sin-navegador-'));
+    const otra = crearCarpetaDePrueba();
     const vacia = path.join(otra, 'sin-navegadores');
     mkdirSync(vacia);
     await app.close();

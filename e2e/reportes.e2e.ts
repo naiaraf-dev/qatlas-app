@@ -13,8 +13,7 @@
  *    archivo no tiene metadatos ni capas. Control: la misma captura sin tapar sí muestra el dato.
  * 5. axe sobre la lista y el editor, en los dos modos.
  */
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import os from 'node:os';
+import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import {
   _electron as electron,
@@ -45,6 +44,8 @@ import { lanzarApp } from './lanzar';
 import { contiene, crearOcr, esperarSinSecretos } from './ocr';
 import { TESTIGO_OCR } from '../apps/sandbox-site/src/testigo.mjs';
 import { vigilarProcesos } from './procesos';
+import { crearCarpetaDePrueba } from './carpeta-de-prueba';
+import { cerrarTodo } from './cerrar';
 
 let carpeta: string;
 let app: ElectronApplication;
@@ -106,7 +107,7 @@ async function simularDestino(ruta: string, aceptaSincronizada = true): Promise<
 
 test.beforeAll(async () => {
   sitio = await iniciarSandbox({ puerto: 0 });
-  carpeta = mkdtempSync(path.join(os.tmpdir(), 'qatlas-e2e-reportes-'));
+  carpeta = crearCarpetaDePrueba();
   mkdirSync(path.join(carpeta, 'salida'));
   ({ app, page } = await lanzarApp(electron, carpeta));
   await crearBoveda(page);
@@ -156,10 +157,18 @@ test.beforeAll(async () => {
     .toBe('finalizada');
 });
 
+// Cada paso se intenta aunque falle otro; lo que el beforeAll no creó se saltea (cerrar.ts).
 test.afterAll(async () => {
-  await app.close();
-  await sitio.cerrar();
-  rmSync(carpeta, { recursive: true, force: true, maxRetries: 5 });
+  await cerrarTodo([
+    [app, () => app.close()],
+    [sitio, () => sitio.cerrar()],
+    [
+      carpeta,
+      () => {
+        rmSync(carpeta, { recursive: true, force: true, maxRetries: 5 });
+      },
+    ],
+  ]);
 });
 
 const salida = (nombre: string) => path.join(carpeta, 'salida', nombre);

@@ -13,7 +13,7 @@
  *   perfil ni del temporal tiene contenido de la página en claro, ni hay imágenes o videos sin cifrar.
  */
 import { randomInt } from 'node:crypto';
-import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
@@ -32,6 +32,8 @@ import { archivosCon, armar, conTemporal, enTexto, type AppEnProceso } from './a
 import { vigilarEntorno } from './entorno';
 import { contiene, crearOcr, esperarSinSecretos, leerTodas, type Ocr } from './ocr';
 import { vigilarProcesos } from './procesos';
+import { crearCarpetaDePrueba } from './carpeta-de-prueba';
+import { cerrarTodo } from './cerrar';
 
 /** Único en cada corrida y fácil de leer con OCR: letras y números grandes. */
 const CANARIO = `CANARIO-TS06-${String(randomInt(100000, 999999))}`;
@@ -48,14 +50,17 @@ test.beforeAll(async () => {
   ocr = await crearOcr();
 });
 
+// Cada paso se intenta aunque falle otro; lo que el beforeAll no creó se saltea (cerrar.ts).
 test.afterAll(async () => {
-  await ocr.cerrar();
-  await sitio.cerrar();
+  await cerrarTodo([
+    [ocr, () => ocr.cerrar()],
+    [sitio, () => sitio.cerrar()],
+  ]);
 });
 
 /** Corre `cuerpo` con una app nueva en una carpeta propia, y la cierra y la borra al final. */
 async function conApp(cuerpo: (app: AppEnProceso, raiz: string) => Promise<void>): Promise<void> {
-  const raiz = mkdtempSync(path.join(temporalDelSistema, 'qatlas-evidencias-'));
+  const raiz = crearCarpetaDePrueba();
   let abierta: AppEnProceso | undefined;
   try {
     await conTemporal(path.join(raiz, 'tmp'), async () => {
@@ -373,7 +378,7 @@ test(
   { tag: ['@seguridad', '@ocr', '@lento'] },
   async () => {
     // Lo que QAtlas no usa: la grabación de Playwright escribe mientras graba (ADR 036 y 037).
-    const carpeta = mkdtempSync(path.join(temporalDelSistema, 'qatlas-control-traza-'));
+    const carpeta = crearCarpetaDePrueba();
     const navegador = await chromium.launch({ ...opcionesChromium(), tracesDir: carpeta });
     try {
       const contexto = await navegador.newContext();

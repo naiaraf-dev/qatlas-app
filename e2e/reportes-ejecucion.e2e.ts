@@ -6,8 +6,7 @@
  *    anclas funcionan y sigue el modo oscuro. Control: un HTML igual con una imagen de afuera sí la pide.
  * 2. PDF: sin software de origen, fechas ni título, y solo con las fuentes empaquetadas (TS-14).
  */
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import os from 'node:os';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
@@ -29,10 +28,13 @@ import { crearBoveda } from './interfaz';
 import { lanzarApp } from './lanzar';
 import { vigilarProcesos } from './procesos';
 import { proyectoEscaneado } from './proyecto-escaneado';
+import { crearCarpetaDePrueba } from './carpeta-de-prueba';
+import { cerrarTodo } from './cerrar';
 
 let carpeta: string;
 let app: ElectronApplication;
 let page: Page;
+let registro: string[] = [];
 let sitio: SandboxActivo;
 let navegador: Browser;
 
@@ -90,19 +92,31 @@ async function abrirSinRed(archivo: string, oscuro = false) {
 
 test.beforeAll(async () => {
   sitio = await iniciarSandbox({ puerto: 0 });
-  carpeta = mkdtempSync(path.join(os.tmpdir(), 'qatlas-e2e-reporte-ejecucion-'));
+  carpeta = crearCarpetaDePrueba();
   mkdirSync(path.join(carpeta, 'salida'));
-  ({ app, page } = await lanzarApp(electron, carpeta));
+  ({ app, page, diagnostico: registro } = await lanzarApp(electron, carpeta));
   await crearBoveda(page);
-  await proyectoEscaneado(page, { nombre: 'Ejecución', urlBase: `${sitio.url}/evidencias/` });
+  await proyectoEscaneado(page, {
+    registro,
+    nombre: 'Ejecución',
+    urlBase: `${sitio.url}/evidencias/`,
+  });
   navegador = await chromium.launch(opcionesChromium());
 });
 
+// Cada paso se intenta aunque falle otro; lo que el beforeAll no creó se saltea (cerrar.ts).
 test.afterAll(async () => {
-  await navegador.close();
-  await app.close();
-  await sitio.cerrar();
-  rmSync(carpeta, { recursive: true, force: true, maxRetries: 5 });
+  await cerrarTodo([
+    [navegador, () => navegador.close()],
+    [app, () => app.close()],
+    [sitio, () => sitio.cerrar()],
+    [
+      carpeta,
+      () => {
+        rmSync(carpeta, { recursive: true, force: true, maxRetries: 5 });
+      },
+    ],
+  ]);
 });
 
 test(

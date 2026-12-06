@@ -11,9 +11,8 @@
  * factor, la ejecución terminó. Nunca por tiempo.
  */
 import { EventEmitter } from 'node:events';
-import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { registerHooks } from 'node:module';
-import os from 'node:os';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import { chromium, type BrowserContext } from 'playwright-core';
@@ -40,6 +39,8 @@ import { crearRunner } from '../packages/runner/src/motor/runner';
 import { iniciarProxy } from '../packages/runner/src/red/proxy';
 import { restaurarEntorno, vigilarEntorno } from './entorno';
 import { vigilarProcesos } from './procesos';
+import { crearCarpetaDePrueba } from './carpeta-de-prueba';
+import { cerrarTodo } from './cerrar';
 
 /** La contraseña del usuario del sandbox es el canario: es única y se busca byte a byte. */
 const CANARIO = USUARIOS_APP.admin.clave;
@@ -133,8 +134,9 @@ test.beforeAll(async () => {
   sitio = await iniciarSandbox({ puerto: 0 });
 });
 
+// Cada paso se intenta aunque falle otro; lo que el beforeAll no creó se saltea (cerrar.ts).
 test.afterAll(async () => {
-  await sitio.cerrar();
+  await cerrarTodo([[sitio, () => sitio.cerrar()]]);
 });
 
 test(
@@ -146,11 +148,11 @@ test(
       ServicioProyectos,
       ServicioEjecuciones: Ejecuciones,
     } = await servicios();
-    const raiz = mkdtempSync(path.join(os.tmpdir(), 'qatlas-ts06-'));
+    const raiz = crearCarpetaDePrueba();
     const carpetaBoveda = path.join(raiz, 'boveda');
     // La carpeta de la ejecución, que en la app está en la carpeta de datos (ADR 018). El temporal del
     // proceso apunta ahí también, como en la app, para revisar todo junto.
-    const temporal = mkdtempSync(path.join(raiz, 'tmp-'));
+    const temporal = crearCarpetaDePrueba({ dentro: raiz });
     const entornoAntes = {
       TEMP: process.env.TEMP,
       TMP: process.env.TMP,
@@ -362,7 +364,7 @@ test(
       // Control positivo: el mismo login, con un perfil persistente sin esas preferencias, sí lo ofrece
       // (los contextos de `launch` son de incógnito: ahí el gestor no registra nada). Si la página interna
       // dejara de registrar la decisión, este test fallaría acá.
-      const perfilNormal = mkdtempSync(path.join(os.tmpdir(), 'qatlas-ts06-normal-'));
+      const perfilNormal = crearCarpetaDePrueba();
       try {
         const normal = await chromium.launchPersistentContext(
           perfilNormal,
@@ -379,7 +381,7 @@ test(
         rmSync(perfilNormal, { recursive: true, force: true, maxRetries: 3 });
       }
 
-      const carpetaVentana = mkdtempSync(path.join(os.tmpdir(), 'qatlas-ts06-ventana-'));
+      const carpetaVentana = crearCarpetaDePrueba();
       const visible = await abrirNavegadorVisible(datosProxy, carpetaVentana);
       try {
         const registro = await decisionDelGestor(visible.contexto, origen);

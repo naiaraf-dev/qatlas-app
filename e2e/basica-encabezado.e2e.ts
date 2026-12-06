@@ -22,6 +22,7 @@ import { ponerBasica } from '../packages/runner/src/motor/sesion';
 import { vigilarEntorno } from './entorno';
 import { generarCertificado } from './fixtures/certificado';
 import { vigilarProcesos } from './procesos';
+import { cerrarTodo } from './cerrar';
 
 const USUARIO = 'ana';
 const CLAVE = 'clave-basica-de-prueba-41';
@@ -91,10 +92,13 @@ test.beforeAll(async () => {
   navegador = await chromium.launch(opcionesChromium());
 });
 
+// Cada paso se intenta aunque falle otro; lo que el beforeAll no creó se saltea (cerrar.ts).
 test.afterAll(async () => {
-  await navegador.close();
-  await new Promise((r) => servidorHttps.close(r));
-  await new Promise((r) => servidorHttp.close(r));
+  await cerrarTodo([
+    [navegador, () => navegador.close()],
+    [servidorHttps, () => new Promise((r) => servidorHttps.close(r))],
+    [servidorHttp, () => new Promise((r) => servidorHttp.close(r))],
+  ]);
 });
 
 /** Abre una URL en un contexto con la básica para `origen`, y devuelve lo que vieron los servidores. */

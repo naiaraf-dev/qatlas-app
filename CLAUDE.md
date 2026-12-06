@@ -258,6 +258,9 @@ npm run build && npm run test:e2e:area -- <área> # E2E del área tocada, más e
 - **Un archivo E2E en modo serial cae entero en una parte** (un test lo exige): si un test suyo no es `@lento`
   pero el resto sí, va con `@lento`. Un `describe` que prepara su propio estado puede ir aparte, declarado en
   `GRUPOS_INDEPENDIENTES` (ADR 044). Cada test prepara lo que necesita y se puede correr solo con `--grep`.
+- **La carpeta de datos de un E2E sale solo de `crearCarpetaDePrueba`** (`e2e/carpeta-de-prueba.ts`; un test prohíbe
+  `mkdtemp` en `e2e/`): en Linux, la ruta del socket de Chromium no puede pasar de 107 bytes. Los `afterAll` cierran
+  con `cerrarTodo` (`e2e/cerrar.ts`), que no se cae si el `beforeAll` falló.
 - **Cada test E2E lleva al menos una etiqueta** (`@seguridad`, `@lento`, `@ocr`, `@interfaz`, `@smoke`). Un
   test `@lento` u `@ocr` de un archivo nuevo necesita su parte en `scripts/e2e-partes.mjs` (un test lo
   exige). Cada archivo E2E termina con `vigilarProcesos(test, import.meta.filename)` (ADR 044).
