@@ -288,6 +288,16 @@ function esImagenOVideo(ruta: string): boolean {
   }
 }
 
+/**
+ * Punto 6 (diagnóstico del nocturno, issue #38): mirar el disco en un instante fijo es una carrera, porque lo
+ * que graba en segundo plano escribe cuando quiere. El principal y su control usan **el mismo punto de
+ * sincronización** (la página con el dato ya se dibujó y se registró) y **la misma ventana**: el control
+ * espera hasta `VENTANA_PUNTO_6_MS` a que el dato aparezca en disco, y el principal sigue buscando al menos
+ * ese tiempo después del punto de sincronización (y otra vez al final, con el runner ya cerrado). Así el
+ * control demuestra que en esa ventana el dato estaría en disco si no lo protegiéramos.
+ */
+const VENTANA_PUNTO_6_MS = 15_000;
+
 function archivos(carpeta: string, desde = 0): string[] {
   const salida: string[] = [];
   const recorrer = (actual: string) => {
@@ -350,17 +360,49 @@ test(
       };
       const lanzada = app.ejecuciones.lanzarEscaneo(proyecto, null);
       if (lanzada.resultado !== 'encolada') throw new Error(lanzada.motivo);
+      /**
+       * El punto de sincronización: QAtlas ya registró la captura de `/evidencias/ficha`, la página con el
+       * dato. Para entonces la página se dibujó con el dato a la vista, y lo que fuera a escribirlo en
+       * segundo plano ya empezó.
+       */
+      const fichaRegistrada = (): boolean => {
+        const ficha = app.ejecuciones
+          .detalle(lanzada.ejecucionId)
+          ?.paginas.find((p) => new URL(p.url).pathname === '/evidencias/ficha');
+        return Boolean(
+          ficha &&
+          app.evidencias
+            .listar(lanzada.ejecucionId)
+            .some((e) => e.tipo === 'captura' && e.paginaId === ficha.id),
+        );
+      };
       let vueltas = 0;
+      let sincronizado: number | null = null;
       let terminada = false;
-      while (!terminada) {
+      // Se busca durante toda la corrida y, desde el punto de sincronización, por lo menos la misma ventana
+      // que necesita el control.
+      while (
+        !terminada ||
+        sincronizado === null ||
+        Date.now() - sincronizado < VENTANA_PUNTO_6_MS
+      ) {
+        if (sincronizado === null && fichaRegistrada()) sincronizado = Date.now();
         mirar();
         vueltas += 1;
         const estado = app.ejecuciones
           .listar(proyecto)
           .find((e) => e.id === lanzada.ejecucionId)?.estado;
         terminada = estado === 'finalizada' || estado === 'fallida' || estado === 'cancelada';
+        // Terminó sin llegar al punto de sincronización: no se puede afirmar nada.
+        if (terminada && sincronizado === null && !fichaRegistrada()) break;
         await new Promise((listo) => setTimeout(listo, 100));
       }
+      expect(
+        sincronizado,
+        'no se llegó al punto de sincronización: la captura de /evidencias/ficha no se registró',
+      ).not.toBeNull();
+      // Otra vez al final, con el runner y su navegador ya cerrados: nada sigue escribiendo.
+      await expect.poll(() => app.runnersTerminados(), { timeout: 30_000 }).toBe(true);
       mirar();
       // Se miró de verdad mientras corría, y la ejecución grabó: hay video y capturas cifrados.
       expect(vueltas).toBeGreaterThan(5);
@@ -386,10 +428,20 @@ test(
       await contexto.tracing.start({ snapshots: true }).catch(() => undefined);
       const pagina = await contexto.newPage();
       await pagina.goto(`${sitio.url}/evidencias/ficha`, { timeout: 10_000 });
+      // El mismo punto de sincronización que el principal: la página con el dato, dibujada y registrada
+      // (acá, una captura; en el principal, la captura que guarda QAtlas).
       await expect(pagina.getByText(DATOS.nombre)).toBeVisible({ timeout: 10_000 });
-      // Sin parar la traza: lo que hay en disco mientras graba.
+      await pagina.screenshot({ timeout: 10_000 });
+      // Sin parar la traza: la traza escribe en segundo plano. Se espera, con la misma ventana que usa el
+      // principal, a que el dato aparezca en disco.
+      await expect
+        .poll(() => archivosCon(carpeta, DATOS.nombre).length, {
+          timeout: VENTANA_PUNTO_6_MS,
+          message:
+            'el control no pudo demostrar que la búsqueda funciona: la traza de Playwright no dejó el dato en disco dentro de la ventana',
+        })
+        .toBeGreaterThan(0);
       expect(archivos(carpeta).some(esImagenOVideo)).toBe(true);
-      expect(archivosCon(carpeta, DATOS.nombre).length).toBeGreaterThan(0);
     } finally {
       await navegador.close();
       rmSync(carpeta, { recursive: true, force: true, maxRetries: 3 });
