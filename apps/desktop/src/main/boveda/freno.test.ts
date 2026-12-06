@@ -7,40 +7,20 @@
  * veces. El freno no depende del costo de Argon2id: acá la derivación es rápida y determinista, y además
  * se cuenta. Así se comprueba lo que antes solo se suponía: con la espera vigente no se deriva nada.
  *
- * El mock vale solo para este archivo. Argon2id real lo prueban boveda.test.ts (abrir, rechazar, copias) y
- * el vector de RFC 9106, en Node y en Electron.
+ * La derivación rápida (derivacion-rapida.solo-tests.ts) vale solo para este archivo. Argon2id real lo
+ * prueban boveda-argon2.test.ts (abrir, rechazar, parámetros rebajados), formatos-anteriores.test.ts y el
+ * vector de RFC 9106, en Node y en Electron.
  */
-import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { EntradaArgon2id } from '@qatlas/crypto';
+import { derivaciones } from './derivacion-rapida.solo-tests';
 import { ServicioBoveda } from './servicio';
 
-/** Cuántas veces se derivó una clave desde una contraseña. */
-const derivaciones = vi.hoisted(() => ({ cantidad: 0 }));
-
-vi.mock('@qatlas/crypto', async (importarOriginal) => {
-  const original = await importarOriginal<typeof import('@qatlas/crypto')>();
-  /** Determinista y distinta por contraseña y salt; los parámetros siguen siendo los de producción. */
-  const rapida = (entrada: EntradaArgon2id): Promise<Buffer> => {
-    derivaciones.cantidad += 1;
-    const resumen = createHash('sha512')
-      .update(entrada.salt)
-      .update(entrada.contrasena)
-      .update(`${String(entrada.memoriaKiB)}/${String(entrada.iteraciones)}`)
-      .digest();
-    return Promise.resolve(resumen.subarray(0, entrada.longitud));
-  };
-  return {
-    ...original,
-    crearBoveda: (contrasena: Buffer, opciones = {}) =>
-      original.crearBoveda(contrasena, { ...opciones, implementacion: rapida }),
-    abrirBoveda: (contrasena: Buffer, sellada: Parameters<typeof original.abrirBoveda>[1]) =>
-      original.abrirBoveda(contrasena, sellada, rapida),
-  };
-});
+vi.mock('@qatlas/crypto', async (importarOriginal) =>
+  (await import('./derivacion-rapida.solo-tests')).conDerivacionRapida(importarOriginal),
+);
 
 const CONTRASENA = 'tigre-morado-bajo-la-lluvia-73';
 const OTRA = 'cometa-verde-sobre-el-rio-58';

@@ -6,6 +6,7 @@
  *   arranca (pasó con `@qatlas/importers`).
  * - Nada incrustado bajo la CSP (`assetsInlineLimit: 0`, ADR 037): sin URIs `data:` ni `blob:` en el HTML,
  *   el CSS ni el JS del renderer, sin `<script>` ni `<style>` en línea, y las fuentes como archivos.
+ * - La derivación rápida de los tests de la bóveda (no es Argon2id) no está en ningún archivo de la salida.
  *
  * Cada regla tiene su control con un texto armado que la viola.
  */
@@ -30,6 +31,12 @@ function archivos(
 /** Importaciones de un paquete del monorepo que quedaron externas. */
 const IMPORTA_MONOREPO =
   /(?:\bfrom\s*|\bimport\s*\(\s*|\brequire\s*\(\s*)["'`]@qatlas\/[^"'`]*["'`]/g;
+
+/**
+ * La marca de `derivacion-rapida.solo-tests.ts` (MARCA_DERIVACION_RAPIDA). Escrita acá a mano, sin importar
+ * el módulo: importarlo fuera de Vitest falla, y la salida no tiene por qué parecerse al fuente.
+ */
+const MARCA_DERIVACION_RAPIDA = ['qatlas', 'derivacion-rapida', 'solo-tests'].join(':');
 
 /** Una URI incrustada: `data:` con su tipo MIME, o `blob:`. */
 const INCRUSTADO = /\bdata:[a-z]+\/[a-z0-9.+-]+[;,]|\bblob:/gi;
@@ -104,5 +111,27 @@ test.describe('Salida del build', () => {
     },
   );
 });
+
+test(
+  'la derivación rápida de los tests no está en la salida del build',
+  { tag: ['@smoke', '@seguridad'] },
+  () => {
+    const salida = [
+      ...archivos('main', ['.js', '.mjs', '.cjs']),
+      ...archivos('preload', ['.js', '.mjs', '.cjs']),
+      ...archivos('renderer', ['.html', '.css', '.js']),
+    ];
+    expect(salida.length).toBeGreaterThan(3);
+    const conLaMarca = salida
+      .filter((a) => a.texto.includes(MARCA_DERIVACION_RAPIDA))
+      .map((a) => a.nombre);
+    expect(conLaMarca).toEqual([]);
+    // Control: la marca armada es la del módulo, y se encuentra en un texto que la contiene.
+    expect(MARCA_DERIVACION_RAPIDA).toBe('qatlas:derivacion-rapida:solo-tests');
+    expect(
+      `throw new Error("${MARCA_DERIVACION_RAPIDA}: x")`.includes(MARCA_DERIVACION_RAPIDA),
+    ).toBe(true);
+  },
+);
 
 vigilarProcesos(test, import.meta.filename);
