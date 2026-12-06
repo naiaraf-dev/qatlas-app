@@ -15,6 +15,45 @@ excepción es una urgencia de seguridad: se documenta acá con el motivo.
 Si una actualización trae un paquete así, esa actualización espera. Se revisa el lockfile
 (`npm ls <paquete>` y `npm view <paquete> time.created`) antes de aceptarla.
 
+## cross-spawn < 7.1.1: inyección de comandos y argumentos en Windows (crítica)
+
+- **Estado:** resuelta el 2026-12-06, sin `overrides`. Avisos: GHSA-ghv9-86vm-4v8m (archivos `.bat` y
+  `.cmd`), GHSA-m6qr-m48x-3xhh (barras invertidas antes de una comilla) y GHSA-w3gc-668g-rf8f (un comando
+  que no es un nombre de programa ni una ruta simple). Todos atacan el camino por `cmd.exe` en Windows.
+- **Por dónde llega:** dos caminos, los dos con `cross-spawn` 7.0.6.
+  - `eslint` 10.15.0, solo de desarrollo.
+  - `argon2` 0.45.2 → `cross-env` 10.1.0, que es dependencia de producción de argon2:
+    `npm ls cross-spawn --omit=dev` lo muestra.
+- **Por qué no nos afectaba:**
+  - **argon2** usa `cross-env` solo en su script `install`, que nunca corre: `ignore-scripts=true`, y argon2
+    no está en la lista permitida. Su código (`argon2.cjs`) solo carga `@phc/format` y `node-gyp-build`, y el
+    binario es el precompilado, verificado por hash (ADR 007). El build de la app no incluye `cross-spawn`.
+  - **eslint** lo llama solo con `--init`, `--mcp`, `--inspect-config` y `--env-info`, con argumentos fijos
+    (`npm`, `npx` y versiones). Ningún script nuestro ni el CI usa esas opciones.
+  - Ningún script del repo usa `cross-spawn` ni `cross-env`. Nada le llega desde rutas, nombres de archivo
+    ni texto de un sitio probado.
+- **Qué se hizo:** `npm update cross-spawn minimatch` con el npm fijado (10.9.3), dentro de los rangos que
+  ya piden los padres (`cross-env` y `eslint` piden ^7.0.6): queda `cross-spawn` 7.1.2. No hacía falta
+  subir un padre: ninguna versión nueva exige un mínimo más alto. El lockfile cambia solo en esos dos
+  paquetes, sin paquetes que entren o salgan ni cambios de `hasInstallScript`. El diff del código de 7.0.6
+  a 7.1.2 es el de los avisos: escapado propio para archivos batch, `%` neutralizado, rechazo de saltos de
+  línea y comillas según las reglas de Microsoft. Es un paquete JavaScript, sin binario: no aplica la
+  espera de 30 días.
+- **Semana 10:** al armar el instalador, revisar que `cross-env` y `cross-spawn` no viajen con argon2. Si
+  viajan, que sea en una versión corregida.
+
+## minimatch 11.0.6 a 11.0.9: claves de prototipo en la caché de patrones (baja)
+
+- **Estado:** resuelta el 2026-12-06, sin `overrides`. Aviso GHSA-3924-r96c-gp9w: una clave como
+  `__proto__` esquiva el peso de la caché compartida de patrones.
+- **Por dónde llega:** `eslint` 10.15.0, `@eslint/config-array` 0.23.6 y `typescript-eslint` 8.74.0. Solo
+  desarrollo: `npm ls minimatch --omit=dev` da vacío.
+- **Por qué no nos afectaba:** los patrones son los de `eslint.config.js` y los que arma typescript-eslint,
+  escritos en el repo; ninguno viene de afuera.
+- **Qué se hizo:** la misma actualización, dentro de los rangos (^11.0.5 y ^11.0.1): queda `minimatch`
+  11.0.10. Sus dependencias no cambian (`brace-expansion` y `@isaacs/nonrecursive-glob-match`, que ya
+  estaban).
+
 ## Vite 8.4.0: espera por `napi-windows-process-start-time` (2026-11-26)
 
 - **Qué trae:** Vite 8.4.0 suma `napi-windows-process-start-time` 0.1.0 como `optionalDependency`: un
