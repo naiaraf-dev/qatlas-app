@@ -18,6 +18,9 @@ import {
   ORDEN_SEVERIDAD,
 } from '../hallazgos/textos';
 import { Anotador } from './Anotador';
+import { ImportarPaquete } from './ImportarPaquete';
+import { ReporteEjecucion } from './ReporteEjecucion';
+import { ReporteRecibido } from './ReporteRecibido';
 
 /**
  * Reportes de bug y exportación guiada (3.9, 6.5, CU-05, ADR 048). La interfaz nunca ve ni elige una ruta:
@@ -28,11 +31,15 @@ import { Anotador } from './Anotador';
 type Fila = IpcResponse<'reportes:listar'>[number];
 type Evidencia = ReporteVista['evidencias'][number];
 type Vista = Extract<IpcResponse<'reportes:vistaPrevia'>, { resultado: 'lista' }>;
+type VistaPaquete = Extract<IpcResponse<'paquetes:vistaPrevia'>, { resultado: 'lista' }>;
+/** Los formatos de un archivo, y el paquete cifrado (ADR 050). */
+type Salida = FormatoExportacion | 'paquete';
 
-const FORMATOS: readonly { valor: FormatoExportacion; texto: string }[] = [
+const FORMATOS: readonly { valor: Salida; texto: string }[] = [
   { valor: 'pdf', texto: 'PDF' },
   { valor: 'markdown', texto: 'Markdown (solo texto)' },
   { valor: 'zip', texto: 'ZIP sin cifrar (Markdown con las capturas)' },
+  { valor: 'paquete', texto: 'Paquete cifrado (.qatlas-paquete), con toda la evidencia' },
 ];
 
 const RECHAZOS: Record<string, string> = {
@@ -40,12 +47,20 @@ const RECHAZOS: Record<string, string> = {
   'sin-evidencia':
     'Elegí al menos una evidencia: una captura o el detalle de una aparición (RN-REP-01).',
   'evidencia-ajena': 'Una evidencia elegida no es de este reporte.',
+  'formato-no-admite': 'Una evidencia elegida no va en este formato.',
   'requiere-confirmacion': 'Hay alertas sin revisar: confirmá que las revisaste.',
+  'solo-lectura': 'Un reporte recibido en un paquete no se vuelve a exportar.',
+  'demasiado-grande':
+    'El paquete superaría el tamaño que QAtlas acepta al importar (200 MB). Sacá el video o algo más.',
   'no-se-pudo-generar':
     'No se pudo generar el archivo de forma segura, así que no se exportó nada.',
 };
 
-const NOMBRE_ESTADO_REPORTE = { borrador: 'Borrador', exportado: 'Exportado' } as const;
+const NOMBRE_ESTADO_REPORTE = {
+  borrador: 'Borrador',
+  exportado: 'Exportado',
+  recibido: 'Recibido en un paquete',
+} as const;
 
 function nombreEvidencia(e: Evidencia, hallazgos: ReporteVista['hallazgos']): string {
   const corto = e.id.slice(0, 8);
@@ -108,17 +123,8 @@ function Lista({ alAbrir }: { alAbrir: (id: string) => void }) {
         title="Reportes"
         description="Reportes de bug armados desde los hallazgos. Se guardan cifrados; al exportarlos, revisás exactamente qué sale antes de elegir dónde."
       />
-      <Card title="Reporte de ejecución">
-        <div className="flex flex-col gap-2">
-          <p className="text-[13.5px] text-text-2">
-            El resumen de una ejecución, con sus gráficos, en PDF o HTML.
-          </p>
-          <div>
-            <Button disabled>Crear un reporte de ejecución</Button>
-          </div>
-          <p className="text-[13px] text-muted">Llega en: semana 9b.</p>
-        </div>
-      </Card>
+      <ReporteEjecucion />
+      <ImportarPaquete alImportar={alAbrir} />
       <Card title="Reportes de bug">
         <div className="flex flex-col gap-4">
           <p className="text-[13.5px] text-text-2">
@@ -238,6 +244,8 @@ function Editor({ reporteId, alVolver }: { reporteId: string; alVolver: () => vo
     );
   }
   if (!reporte || !contenido) return <p className="text-muted">Cargando…</p>;
+  if (reporte.estado === 'recibido')
+    return <ReporteRecibido reporte={reporte} alVolver={alVolver} />;
 
   return (
     <div className="flex flex-col gap-6">
@@ -384,12 +392,15 @@ function Exportacion({
   sucio: boolean;
   alExportar: () => void;
 }) {
-  const exportables = reporte.evidencias.filter((e) => e.exportable);
-  const [formato, setFormato] = useState<FormatoExportacion>('pdf');
-  // Por defecto, todo lo que se puede exportar (captura y detalle). Video, traza, HAR y snapshot nunca.
+  const [formato, setFormato] = useState<Salida>('pdf');
+  const [vistaPaquete, setVistaPaquete] = useState<VistaPaquete | null>(null);
+  // Por defecto, captura y detalle. Traza y HAR se eligen a mano; el video nunca va por defecto (EXP-02).
   const [elegidas, setElegidas] = useState<ReadonlySet<string>>(
-    () => new Set(exportables.map((e) => e.id)),
+    () => new Set(reporte.evidencias.filter((e) => e.porDefecto).map((e) => e.id)),
   );
+  const admite = (e: Evidencia) => e.salidas.includes(formato);
+  // Sale solo lo elegido que este formato admite: lo demás se ve deshabilitado y desmarcado.
+  const salen = reporte.evidencias.filter((e) => admite(e) && elegidas.has(e.id)).map((e) => e.id);
   const [vista, setVista] = useState<Vista | null>(null);
   const [revisadas, setRevisadas] = useState(false);
   const [resultado, setResultado] = useState('');
@@ -398,14 +409,33 @@ function Exportacion({
 
   const invalidar = () => {
     setVista(null);
+    setVistaPaquete(null);
     setRevisadas(false);
   };
 
   const pedirVista = async () => {
+    if (formato === 'paquete') {
+      const res = await window.qatlas.paquetes.vistaPrevia({
+        reporteId: reporte.id,
+        evidenciaIds: salen,
+      });
+      if (res.ok && res.data.resultado === 'lista') {
+        setVistaPaquete(res.data);
+        setResultado('');
+      } else {
+        setVistaPaquete(null);
+        setResultado(
+          res.ok && res.data.resultado === 'rechazada'
+            ? (RECHAZOS[res.data.motivo] ?? '')
+            : 'No se pudo armar la vista previa.',
+        );
+      }
+      return;
+    }
     const res = await window.qatlas.reportes.vistaPrevia({
       reporteId: reporte.id,
       formato,
-      evidenciaIds: [...elegidas],
+      evidenciaIds: salen,
     });
     if (res.ok && res.data.resultado === 'lista') {
       setVista(res.data);
@@ -421,12 +451,19 @@ function Exportacion({
   };
 
   const exportar = async () => {
-    const res = await window.qatlas.reportes.exportar({
-      reporteId: reporte.id,
-      formato,
-      evidenciaIds: [...elegidas],
-      confirmaAlertas: revisadas,
-    });
+    const res =
+      formato === 'paquete'
+        ? await window.qatlas.paquetes.exportar({
+            reporteId: reporte.id,
+            evidenciaIds: salen,
+            confirmaAlertas: revisadas,
+          })
+        : await window.qatlas.reportes.exportar({
+            reporteId: reporte.id,
+            formato,
+            evidenciaIds: salen,
+            confirmaAlertas: revisadas,
+          });
     if (!res.ok) {
       setResultado('No se pudo exportar.');
     } else if (res.data.resultado === 'exportado') {
@@ -460,7 +497,7 @@ function Exportacion({
 
         <div className="flex flex-col gap-3">
           <div className="max-w-md">
-            <Selector<FormatoExportacion>
+            <Selector<Salida>
               etiqueta="Formato"
               valor={formato}
               opciones={FORMATOS}
@@ -470,14 +507,12 @@ function Exportacion({
               }}
             />
           </div>
-          <div className="flex flex-col gap-1">
-            <div>
-              <Button disabled>Paquete cifrado (.qatlas-paquete)</Button>
-            </div>
+          {formato === 'paquete' && (
             <p className="text-[13px] text-muted">
-              Con contraseña y toda la evidencia, incluidos video y traza. Llega en: semana 9b.
+              Para otra persona que use QAtlas. Va cifrado con una contraseña nueva, que QAtlas te
+              muestra una sola vez al terminar.
             </p>
-          </div>
+          )}
         </div>
 
         <fieldset className="flex flex-col gap-2.5">
@@ -494,10 +529,16 @@ function Exportacion({
             <div key={e.id} className="flex flex-col gap-1">
               <Casilla
                 etiqueta={nombreEvidencia(e, reporte.hallazgos)}
-                deshabilitada={!e.exportable || sucio}
-                marcada={e.exportable && elegidas.has(e.id)}
+                deshabilitada={!admite(e) || sucio}
+                marcada={admite(e) && elegidas.has(e.id)}
                 ayuda={[
-                  !e.exportable && 'Solo en el paquete cifrado. Llega en: semana 9b.',
+                  !admite(e) &&
+                    (e.salidas.includes('zip')
+                      ? 'Solo en el ZIP y en el paquete cifrado.'
+                      : 'Solo en el paquete cifrado.'),
+                  e.paraDesarrollo && 'Para desarrollo: redactado y sin cuerpos de respuesta.',
+                  e.clase === 'video' &&
+                    'No se puede redactar: lo que estuvo en pantalla quedó grabado.',
                   e.secretosRedactados > 0 &&
                     `Se redactaron ${String(e.secretosRedactados)} secretos.`,
                   e.revisionPendiente && 'Revisión pendiente.',
@@ -548,6 +589,48 @@ function Exportacion({
           </Button>
         </div>
 
+        {vistaPaquete && (
+          <section aria-label="Vista previa del paquete" className="flex flex-col gap-3">
+            <Aviso>
+              <p className="font-semibold">El paquete va cifrado.</p>
+              <p>
+                Al terminar, QAtlas te muestra la contraseña en una ventana aparte, una sola vez:
+                anotala o copiala ahí y mandala por otro canal que el paquete. QAtlas no la guarda.
+              </p>
+            </Aviso>
+            {vistaPaquete.conVideo && (
+              <Aviso tipo="peligro">
+                Incluye video: no se puede redactar. Lo que estuvo en pantalla quedó grabado.
+              </Aviso>
+            )}
+            <p className="text-[13.5px] text-text-2">
+              Archivos: {vistaPaquete.archivos.join(', ')}
+            </p>
+            {vistaPaquete.alertasSinRevisar > 0 && (
+              <div className="flex flex-col gap-2">
+                <Aviso>
+                  Hay {vistaPaquete.alertasSinRevisar} alertas sin revisar: secretos redactados o
+                  evidencias con revisión pendiente.
+                </Aviso>
+                <Casilla
+                  etiqueta="Revisé las redacciones y las alertas, y quiero exportar igual"
+                  marcada={revisadas}
+                  onChange={setRevisadas}
+                />
+              </div>
+            )}
+            <div>
+              <Button
+                variant="primary"
+                disabled={vistaPaquete.alertasSinRevisar > 0 && !revisadas}
+                onClick={() => void exportar()}
+              >
+                Exportar el paquete…
+              </Button>
+            </div>
+          </section>
+        )}
+
         {vista && (
           <section aria-label="Vista previa" className="flex flex-col gap-3">
             <Aviso tipo={formato === 'zip' ? 'peligro' : 'alerta'}>
@@ -555,7 +638,7 @@ function Exportacion({
               <p>
                 Cualquiera que lo tenga lo puede leer.
                 {formato === 'zip' &&
-                  ' Para compartir la evidencia cifrada, usá el paquete cifrado (.qatlas-paquete). Llega en: semana 9b.'}
+                  ' Para compartir la evidencia cifrada, elegí el formato «Paquete cifrado (.qatlas-paquete)».'}
               </p>
             </Aviso>
             <p className="text-[13.5px] text-text-2">

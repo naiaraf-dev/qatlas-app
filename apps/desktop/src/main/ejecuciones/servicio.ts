@@ -143,6 +143,7 @@ export const RESUMEN_VACIO: ResumenEjecucion = {
   videos: 0,
   fotogramasPerdidos: 0,
   topesAlcanzados: [],
+  capturasOmitidas: 0,
 };
 
 /** Un tramo de video abierto al terminar por uno de estos motivos se conserva: es la falla (f2). */
@@ -237,6 +238,9 @@ interface EnCurso {
 type Proceso = 'proxy' | 'navegador' | 'runner';
 
 function aResumen(fila: FilaEjecucion): EjecucionResumen {
+  // La «ejecución» de un paquete recibido solo cuelga sus evidencias: las listas la excluyen (ADR 050).
+  if (fila.tipo === 'paquete')
+    throw new Error('Una ejecución de paquete no se muestra como ejecución');
   return {
     id: fila.id,
     tipo: fila.tipo,
@@ -363,7 +367,7 @@ export class ServicioEjecuciones {
     this.volcarConexiones();
     return this.boveda.conAcceso((base) => {
       const fila = leerEjecucion(base, ejecucionId);
-      if (!fila) return null;
+      if (!fila || fila.tipo === 'paquete') return null;
       const hallazgos = leerHallazgosDeEjecucion(base, ejecucionId);
       const detalles = this.proyectos.descifrarDatos(
         fila.proyectoId,
@@ -1337,6 +1341,7 @@ export class ServicioEjecuciones {
         motivo !== null && ERRORES_DEL_NAVEGADOR.has(motivo),
       );
       enCurso.resumen.capturas = resumen.capturas;
+      enCurso.resumen.capturasOmitidas = resumen.capturasOmitidas;
       enCurso.resumen.videos = resumen.videos;
       enCurso.resumen.fotogramasPerdidos = resumen.fotogramasPerdidos;
       enCurso.resumen.topesAlcanzados = resumen.topesAlcanzados;

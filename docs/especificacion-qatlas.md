@@ -426,9 +426,9 @@ que había en pantalla y en la red. Controles:
 | EVI-01 | **El login nunca se graba.** Se ejecuta en un contexto de navegador separado, sin video ni traza; solo se transfiere el estado de sesión (cifrado) al contexto que se graba. Así la contraseña tipeada no aparece en ninguna evidencia.                                      |
 | EVI-02 | **Enmascarado en capturas:** los campos de contraseña y los selectores que el usuario marque como sensibles se tapan en screenshots (opción mask de Playwright).                                                                                                             |
 | EVI-03 | **Redacción de red:** en los logs de red y archivos HAR se reemplazan por \[REDACTADO\] los headers Authorization, Cookie y Set-Cookie, los parámetros y campos con nombres como password, token, secret o apikey, y el cuerpo de las respuestas (por defecto no se guarda). |
-| EVI-04 | **Detector de secretos:** consola, red, DOM y texto de reportes se analizan con patrones de JWT, claves de API conocidas y claves privadas. Lo detectado se redacta y se avisa al usuario.                                                                                   |
+| EVI-04 | **Detector de secretos:** consola, red, DOM y texto de reportes se analizan con patrones de JWT, claves de API conocidas y claves privadas. Lo detectado se redacta y se avisa al usuario. **Falla cerrado (semana 9b):** antes de una captura, el runner pregunta al proceso principal qué textos tienen un secreto; si la respuesta no llega a tiempo, no se puede leer el texto o la captura con las máscaras falla, la captura no se toma, se registra (`evidencia.captura-omitida`, con el motivo y el ID, sin la URL) y la ejecución la informa como omitida. Cada respuesta lleva el número del pedido: una tardía nunca tapa otra captura. |
 | EVI-05 | **Modo datos sensibles** por proyecto: desactiva video y snapshots de DOM en trazas y aplica enmascarado a todos los campos de formulario. Recomendado para sistemas con datos reales de personas.                                                                           |
-| EVI-06 | **Retención:** las evidencias se eliminan (borrado criptográfico) tras 90 días por defecto, salvo las de hallazgos incluidos en reportes (desde la semana 9a: las de las apariciones de cada hallazgo de un reporte de bug).                                                                                                                                    |
+| EVI-06 | **Retención:** las evidencias se eliminan (borrado criptográfico) tras 90 días por defecto, salvo las de hallazgos incluidos en reportes (desde la semana 9a: las de las apariciones de cada hallazgo de un reporte de bug) y las recibidas en un paquete, mientras exista su proyecto (semana 9b, ADR 050).                                                                                                                                    |
 | EVI-07 | Los videos se graban solo cuando falla una prueba (se descartan los de ejecuciones exitosas).                                                                                                                                                                                |
 
 **Implementado en la semana 7** (ADR 030 a 034). EVI-03 y EVI-04 viven en `packages/redaction`:
@@ -485,9 +485,10 @@ del usuario. Por eso es un proceso guiado:
     nueva por paquete: QAtlas la genera para ese paquete y no la vuelve
     a usar en otro. La extensión es distinta de la de la copia de
     seguridad (\`.qatlas\`). **Semana 9 (ADR 048):** en la 9a, PDF,
-    Markdown, captura anotada y ZIP sin cifrar; el paquete cifrado
-    llega en la 9b, y hasta entonces se ve deshabilitado con «Llega en:
-    semana 9b».
+    Markdown, captura anotada y ZIP sin cifrar; en la 9b, el paquete
+    cifrado (ADR 050): la contraseña la muestra el proceso principal una
+    sola vez, nunca viaja a la interfaz, y lo recibido se abre en un
+    proceso aislado y queda en un proyecto nuevo de solo lectura.
 
 5.  **Destino:** si la carpeta elegida está sincronizada con un servicio
     en la nube (OneDrive, Google Drive, Dropbox, iCloud), se avisa antes
@@ -512,7 +513,7 @@ tiene ese texto; si no se puede leer el portapapeles, se limpia igual.
 | EXP-01 | Excel y CSV     | **Inyección de fórmulas:** toda celda de texto que empiece con =, +, -, @, tabulación o retorno de carro se escapa (prefijo con apóstrofo), porque el contenido puede venir del sitio probado o de un archivo importado. Nunca se generan fórmulas a partir de datos. |
 | EXP-02 | Video y GIF     | No se pueden redactar: si un dato sensible estuvo en pantalla, queda grabado. En modo datos sensibles no se graba video; en la vista previa de exportación el video se marca como "puede contener datos sensibles" y no se incluye por defecto.                       |
 | EXP-03 | PDF, Excel, MP4 | Se generan sin metadatos de autor, rutas locales, nombre del equipo ni software de origen. **Semana 9a (ADR 048):** el PDF sale de `printToPDF` en una ventana oculta y aislada (sesión en memoria, sin JavaScript, todo pedido externo cancelado), con título genérico («Reporte de QAtlas») y solo las fuentes empaquetadas (Inter y JetBrains Mono); los valores de `/Info` (Producer, Creator, Title, fechas) se borran en el lugar y, si el PDF tiene otra forma (XMP, `/ObjStm`, xref en stream) o una fuente que no es la nuestra, no sale (falla cerrado). Los PNG se vuelven a codificar con solo IHDR, IDAT e IEND. MP4, en la fase 3. |
-| EXP-04 | HTML            | Un solo archivo autocontenido, con CSP restrictiva y sin recursos externos: se abre sin conexión y no hace requests al abrirse.                                                                                                                                       |
+| EXP-04 | HTML            | Un solo archivo autocontenido, con CSP restrictiva y sin recursos externos: se abre sin conexión y no hace requests al abrirse. **Semana 9b (ADR 049):** sin JavaScript (`script-src 'none'`), con fuentes incrustadas y las URLs del sitio como texto, nunca como link; un E2E lo abre sin red y verifica que no pide nada. |
 | EXP-05 | Traza y HAR     | Pasan por la redacción de EVI-03 y EVI-04; la traza no incluye el login (EVI-01). Se marcan como "para desarrollo" en la vista previa. **Cambio de la semana 7 (ADR 037):** la traza es propia de QAtlas, no la de Playwright (que escribe en claro en disco mientras graba); qué se exporta y en qué formato se decide en la semana 9: en la 9b, como `.har` y como JSON de QAtlas, marcados «para desarrollo» (ADR 048). |
 | EXP-06 | ZIP             | **Cambio de la semana 9 (ADR 048):** el ZIP es sin cifrar y lo escribe QAtlas (sin dependencias, fechas fijas, sin comentarios ni campos extra). La vista previa dice claramente «Este archivo no está cifrado» y ofrece el paquete cifrado `.qatlas-paquete` (semana 9b) como alternativa: el cifrado con contraseña es el del paquete, no el de ZIP (cuyo cifrado AES no es estándar). Los nombres de archivo internos no revelan datos (se usan IDs). |
 
@@ -608,7 +609,7 @@ sistema probado, paquetes .qatlas-paquete y tests .spec.ts. Todos se tratan como
 | ENT-05 | Todo texto importado se trata como texto plano: nunca se interpreta como HTML ni como código en la interfaz.                                                                                                                                                                                  |
 | ENT-06 | El archivo original no se guarda; solo los datos importados, cifrados en la bóveda, más el hash del archivo para trazabilidad.                                                                                                                                                                |
 | ENT-07 | **Logs del sistema probado:** se leen solo los archivos que el usuario elige con un diálogo, en modo solo lectura y solo durante las ejecuciones; las líneas capturadas pasan por la redacción y el detector de secretos antes de guardarse.                                                  |
-| ENT-08 | Los paquetes .qatlas-paquete se verifican (integridad y versión) antes de descifrarlos y se importan a un proyecto nuevo, nunca sobre uno existente sin confirmación.                                                                                                                                 |
+| ENT-08 | Los paquetes .qatlas-paquete se verifican (integridad y versión) antes de descifrarlos y se importan siempre a un proyecto nuevo, de solo lectura, nunca sobre uno existente (actualizada en la semana 9b, ADR 050).                                                                                                                                 |
 
 ## 3.15 Verificación de la seguridad
 
@@ -617,7 +618,7 @@ seguridad automatizada, obligatoria en CI:
 
 | **ID** | **Test**                        | **Qué verifica**                                                                                                                                                                                                                                                                            |
 |--------|---------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| TS-01  | **Secreto canario**             | Se crea un proyecto con una credencial con un valor único (por ejemplo, CANARIO-8f3a…), se ejecutan escaneos, casos, exportaciones y diagnóstico, y luego se busca ese valor en todos los archivos de la bóveda, temporales, logs y exportaciones. Debe aparecer cero veces en texto plano. |
+| TS-01  | **Secreto canario**             | Se crea un proyecto con una credencial con un valor único (por ejemplo, CANARIO-8f3a…), se ejecutan escaneos, casos, exportaciones y diagnóstico, y luego se busca ese valor en todos los archivos de la bóveda, temporales, logs y exportaciones. Debe aparecer cero veces en texto plano. En el PDF, donde el texto va en glifos, las páginas se dibujan como imágenes y se leen con OCR, con testigo y control positivo (semana 9b, ADR 050). |
 | TS-02  | Base cifrada                    | Abrir el archivo de la base sin clave falla, y el archivo no contiene texto legible de los datos cargados.                                                                                                                                                                                  |
 | TS-03  | Salida de red                   | Con un servidor de prueba que registra conexiones, se verifica que QAtlas no contacta ningún destino fuera de la lista permitida durante el uso completo de la app.                                                                                                                         |
 | TS-04  | Contención del crawler          | La app de prueba incluye links y redirecciones a otros dominios, WebSockets y service workers: ninguno llega a destino.                                                                                                                                                                     |
@@ -1229,7 +1230,7 @@ compartir de forma segura.
 |------------------------|----------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|----------|
 | Reporte de bug         | Desarrollo     | PDF · Markdown · captura anotada (PNG con el elemento resaltado) · ZIP sin cifrar (semana 9a) · paquete cifrado `.qatlas-paquete` con toda la evidencia (semana 9b)                                    | 1        |
 |                        |                | Video MP4 recortado a los segundos previos a la falla, con el nombre de cada paso como subtítulo · GIF corto para incrustar en issues · traza de Playwright · HAR redactado · líneas de log del backend | 3        |
-| Reporte de ejecución   | QA, líder, PM  | PDF ejecutivo con métricas y gráficos · HTML interactivo de un solo archivo                                                                                                                             | 1        |
+| Reporte de ejecución   | QA, líder, PM  | PDF ejecutivo con métricas y gráficos · HTML interactivo sin JavaScript, de un solo archivo (ADR 049)                                                                                                                             | 1        |
 |                        |                | Excel con resultado por caso y paso, y lista de hallazgos                                                                                                                                               | 2        |
 |                        |                | JUnit XML para pipelines de CI                                                                                                                                                                          | 3        |
 | Planilla de casos      | QA, auditoría  | Excel en la plantilla de QAtlas o en el formato original importado (ida y vuelta)                                                                                                                       | 2        |
@@ -2330,7 +2331,8 @@ puedan compartir sin exponer información.
     con los reportes y TS-14 (hecha); 9b, reporte de ejecución en PDF y
     HTML con gráficos propios en SVG (EXP-04), el paquete cifrado
     `.qatlas-paquete` con su importación (ENT-01, ENT-08) y la
-    exportación de la traza y el HAR (EXP-05).
+    exportación de la traza y el HAR (EXP-05), y TS-01 sobre el PDF de
+    verdad, con OCR (hecha, ADR 049 y 050).
 
 10. Semana 10: firma e instaladores, compilación de SQLCipher desde
     fuente para los instaladores (ADR 006), asarUnpack con verificación

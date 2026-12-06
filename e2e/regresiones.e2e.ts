@@ -14,9 +14,7 @@
  *
  * Al final, axe sobre las tres páginas nuevas en los dos modos.
  */
-import { mkdtempSync, rmSync } from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
+import { rmSync } from 'node:fs';
 import {
   _electron as electron,
   expect,
@@ -36,6 +34,8 @@ import { vigilarEntorno } from './entorno';
 import { crearBoveda, ponerTema, revisarAccesibilidad, transicionesTerminadas } from './interfaz';
 import { lanzarApp } from './lanzar';
 import { vigilarProcesos } from './procesos';
+import { crearCarpetaDePrueba } from './carpeta-de-prueba';
+import { cerrarTodo } from './cerrar';
 
 let carpeta: string;
 let app: ElectronApplication;
@@ -145,16 +145,24 @@ const titulo = (nombre: string) => page.getByRole('heading', { name: nombre, lev
 
 test.beforeAll(async () => {
   sitio = await iniciarSandbox({ puerto: 0 });
-  carpeta = mkdtempSync(path.join(os.tmpdir(), 'qatlas-e2e-regresiones-'));
+  carpeta = crearCarpetaDePrueba();
   ({ app, page } = await lanzarApp(electron, carpeta));
   await crearBoveda(page);
   proyectoId = await guardarProyecto('/excepcion-js');
 });
 
+// Cada paso se intenta aunque falle otro; lo que el beforeAll no creó se saltea (cerrar.ts).
 test.afterAll(async () => {
-  await app.close();
-  await sitio.cerrar();
-  rmSync(carpeta, { recursive: true, force: true, maxRetries: 5 });
+  await cerrarTodo([
+    [app, () => app.close()],
+    [sitio, () => sitio.cerrar()],
+    [
+      carpeta,
+      () => {
+        rmSync(carpeta, { recursive: true, force: true, maxRetries: 5 });
+      },
+    ],
+  ]);
 });
 
 test('1. el primer escaneo encuentra la excepción: nuevo', { tag: ['@interfaz'] }, async () => {

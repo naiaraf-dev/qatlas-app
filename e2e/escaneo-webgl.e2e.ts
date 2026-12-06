@@ -32,6 +32,7 @@ import { opcionesChromium } from '../packages/runner/src/motor/opciones-chromium
 import { iniciarProxy, type ProxyActivo } from '../packages/runner/src/red/proxy';
 import { vigilarEntorno } from './entorno';
 import { vigilarProcesos } from './procesos';
+import { cerrarTodo } from './cerrar';
 
 const CREDENCIAL = { usuario: 'ejecucion', clave: 'clave-de-prueba-de-un-solo-uso' };
 
@@ -66,9 +67,12 @@ test.beforeAll(async () => {
   });
 });
 
+// Cada paso se intenta aunque falle otro; lo que el beforeAll no creó se saltea (cerrar.ts).
 test.afterAll(async () => {
-  await proxy.cerrar();
-  await sitio.cerrar();
+  await cerrarTodo([
+    [proxy, () => proxy.cerrar()],
+    [sitio, () => sitio.cerrar()],
+  ]);
 });
 
 /** `sinWebGL`: el equipo sin GPU. Si no, WebGL por software, encendido a propósito. */

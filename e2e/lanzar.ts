@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import type { _electron, ElectronApplication, Page } from '@playwright/test';
 import { chromium } from 'playwright-core';
+import { CARPETA_DE_LA_APP } from './carpeta-de-prueba';
 
 const APP_DIR = path.resolve(import.meta.dirname, '../apps/desktop');
 
@@ -26,7 +27,7 @@ export async function lanzarApp(
 ): Promise<{ app: ElectronApplication; page: Page; diagnostico: string[] }> {
   mkdirSync(carpeta, { recursive: true });
   const app = await electron.launch({
-    args: [APP_DIR, `--user-data-dir=${path.join(carpeta, 'QAtlas')}`],
+    args: [APP_DIR, `--user-data-dir=${path.join(carpeta, CARPETA_DE_LA_APP)}`],
     // En CI Linux sin entorno gráfico se corre con xvfb-run.
     env: {
       ...process.env,

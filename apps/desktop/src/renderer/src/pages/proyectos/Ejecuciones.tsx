@@ -129,6 +129,8 @@ function Cobertura({ resumen }: { resumen: EjecucionResumen['resumen'] }) {
       'Se alcanzó el tope de capturas de una ejecución (200): las páginas siguientes no tienen captura.',
     resumen.topesAlcanzados.includes('video') &&
       'Se alcanzó el tope de video de una ejecución (200 MB): se dejó de grabar.',
+    resumen.capturasOmitidas > 0 &&
+      `Capturas omitidas: ${resumen.capturasOmitidas}. No se supo a tiempo qué tapar, así que no se tomaron: QAtlas nunca guarda una captura sin tapar.`,
     resumen.fotogramasPerdidos > 0 &&
       `Se perdieron ${resumen.fotogramasPerdidos} fotogramas de video: el visor marca dónde.`,
   ].filter((linea): linea is string => typeof linea === 'string');

@@ -34,6 +34,7 @@ import { compararConOraculo, resumenLegible, type Esperado } from './oraculo';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { vigilarProcesos } from './procesos';
+import { cerrarTodo } from './cerrar';
 
 interface Escenario {
   estrategia: DatosAutenticacion['estrategia'];
@@ -222,8 +223,9 @@ test.beforeAll(async () => {
   sitio = await iniciarSandbox({ puerto: 0 });
 });
 
+// Cada paso se intenta aunque falle otro; lo que el beforeAll no creó se saltea (cerrar.ts).
 test.afterAll(async () => {
-  await sitio.cerrar();
+  await cerrarTodo([[sitio, () => sitio.cerrar()]]);
 });
 
 test(
@@ -287,8 +289,9 @@ test.describe('con la sesión que vence a mitad del escaneo', () => {
     });
   });
 
+  // Cada paso se intenta aunque falle otro; lo que el beforeAll no creó se saltea (cerrar.ts).
   test.afterAll(async () => {
-    await vence.cerrar();
+    await cerrarTodo([[vence, () => vence.cerrar()]]);
   });
 
   test(

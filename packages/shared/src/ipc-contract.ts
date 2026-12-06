@@ -359,6 +359,8 @@ export const ResumenEjecucion = z
     videos: Cantidad,
     fotogramasPerdidos: Cantidad,
     topesAlcanzados: z.array(z.enum(['capturas', 'video'])).max(2),
+    // Capturas que no se tomaron porque no se supo a tiempo qué tapar: falla cerrado, nunca una sin tapar.
+    capturasOmitidas: Cantidad,
   })
   .strict();
 export type ResumenEjecucion = z.infer<typeof ResumenEjecucion>;
@@ -531,6 +533,11 @@ export const EvidenciaVista = z
     enmascarados: Cantidad.nullable(),
     entradas: Cantidad.nullable(),
     modoSensible: z.boolean(),
+    // Un video recibido que se redujo al importarlo (ADR 050). Distinto de un fotograma perdido.
+    reducido: z
+      .object({ original: Cantidad, conservados: Cantidad, unoDeCada: Cantidad })
+      .strict()
+      .nullable(),
   })
   .strict();
 export type EvidenciaVista = z.infer<typeof EvidenciaVista>;
@@ -634,9 +641,12 @@ export type FormatoExportacion = z.infer<typeof FormatoExportacion>;
 export const EvidenciaDeReporte = z
   .object({
     id: IdEntidad,
-    // Captura o el detalle redactado de una aparición. Video, traza, HAR y snapshot, con el paquete (9b).
     clase: z.enum(['captura', 'detalle', 'video', 'traza', 'har', 'snapshot-dom']),
-    exportable: z.boolean(),
+    // Captura y detalle, en todo; traza y HAR, en el ZIP y el paquete; video y snapshot, solo en el paquete
+    // (EXP-02, EXP-05, ADR 049).
+    salidas: z.array(z.enum(['pdf', 'markdown', 'zip', 'paquete'])).max(4),
+    porDefecto: z.boolean(),
+    paraDesarrollo: z.boolean(),
     hallazgoId: IdEntidad.nullable(),
     secretosRedactados: Cantidad,
     revisionPendiente: z.boolean(),
@@ -649,7 +659,7 @@ export const ReporteVista = z
     id: IdEntidad,
     proyectoId: IdEntidad,
     severidad: SeveridadHallazgo,
-    estado: z.enum(['borrador', 'exportado']),
+    estado: z.enum(['borrador', 'exportado', 'recibido']),
     contenido: ContenidoReporte,
     alertasDetector: Cantidad,
     hallazgos: z
@@ -667,6 +677,27 @@ export const ReporteVista = z
       )
       .max(50),
     evidencias: z.array(EvidenciaDeReporte).max(500),
+    // Un reporte recibido en un paquete (ADR 050): de solo lectura. Sus detalles van como texto: se muestran
+    // como texto plano, nunca como HTML ni Markdown (ENT-05).
+    recibido: z
+      .object({
+        recibidoEn: z.string().max(40),
+        // Sus evidencias se ven con el visor de siempre, por esta ejecución (que no aparece en las listas).
+        ejecucionId: IdEntidad,
+        detalles: z
+          .array(
+            z
+              .object({
+                id: IdEntidad,
+                texto: z.string().max(MAX_CARACTERES_TEXTO),
+                secretosRedactados: Cantidad,
+              })
+              .strict(),
+          )
+          .max(500),
+      })
+      .strict()
+      .nullable(),
   })
   .strict();
 export type ReporteVista = z.infer<typeof ReporteVista>;
@@ -684,6 +715,10 @@ const RechazoExportacion = z.enum([
   'no-existe',
   'sin-evidencia',
   'evidencia-ajena',
+  // Una evidencia que ese formato no lleva (por ejemplo, el video fuera del paquete).
+  'formato-no-admite',
+  // Un reporte recibido en un paquete no se vuelve a exportar (ADR 050).
+  'solo-lectura',
   'requiere-confirmacion',
   'no-se-pudo-generar',
 ]);
@@ -1004,7 +1039,7 @@ export const ipcContract = {
             proyectoNombre: z.string().max(120),
             titulo: z.string().max(300),
             severidad: SeveridadHallazgo,
-            estado: z.enum(['borrador', 'exportado']),
+            estado: z.enum(['borrador', 'exportado', 'recibido']),
             hallazgos: Cantidad,
             exportaciones: Cantidad,
             actualizadoEn: z.string().max(40),
@@ -1079,6 +1114,126 @@ export const ipcContract = {
         .object({
           resultado: z.literal('rechazada'),
           motivo: z.enum(['no-existe', 'evidencia-ajena', 'imagen-invalida']),
+        })
+        .strict(),
+    ]),
+  },
+  // Semana 9b: el paquete cifrado (ADR 050). La contraseña la muestra el proceso principal, una sola vez:
+  // ninguna respuesta la trae. El destino y el archivo a importar los elige el principal.
+  'paquetes:exportar': {
+    request: z
+      .object({
+        reporteId: IdEntidad,
+        evidenciaIds: z.array(IdEntidad).max(500),
+        confirmaAlertas: z.boolean(),
+      })
+      .strict(),
+    response: z.discriminatedUnion('resultado', [
+      z.object({ resultado: z.literal('exportado') }).strict(),
+      z.object({ resultado: z.literal('cancelado') }).strict(),
+      z
+        .object({
+          resultado: z.literal('rechazada'),
+          motivo: z.enum([
+            'no-existe',
+            'sin-evidencia',
+            'evidencia-ajena',
+            'formato-no-admite',
+            'solo-lectura',
+            'requiere-confirmacion',
+            'no-se-pudo-generar',
+            'demasiado-grande',
+          ]),
+        })
+        .strict(),
+    ]),
+  },
+  // Lo que va en el paquete: los archivos, por nombre (IDs). Va cifrado; la contraseña no viaja.
+  'paquetes:vistaPrevia': {
+    request: z.object({ reporteId: IdEntidad, evidenciaIds: z.array(IdEntidad).max(500) }).strict(),
+    response: z.discriminatedUnion('resultado', [
+      z
+        .object({
+          resultado: z.literal('lista'),
+          archivos: z.array(z.string().max(200)).max(600),
+          cifrado: z.literal(true),
+          conVideo: z.boolean(),
+          alertasSinRevisar: Cantidad,
+        })
+        .strict(),
+      z.object({ resultado: z.literal('rechazada'), motivo: RechazoExportacion }).strict(),
+    ]),
+  },
+  // La contraseña va de la interfaz al principal, como la de la bóveda. Nunca vuelve.
+  'paquetes:importar': {
+    request: z.object({ contrasena: z.string().min(1).max(64) }).strict(),
+    response: z.discriminatedUnion('resultado', [
+      z
+        .object({ resultado: z.literal('importado'), proyectoId: IdEntidad, reporteId: IdEntidad })
+        .strict(),
+      z.object({ resultado: z.literal('cancelado') }).strict(),
+      z
+        .object({
+          resultado: z.literal('rechazada'),
+          motivo: z.enum([
+            'contrasena-invalida',
+            'demasiado-grande',
+            'tamano',
+            'version',
+            'formato',
+            'contrasena-o-alterado',
+            'limite',
+            'manifiesto',
+            'archivo-invalido',
+            'tiempo-agotado',
+            'memoria-agotada',
+            'proceso-fallo',
+            'no-se-pudo-guardar',
+          ]),
+        })
+        .strict(),
+    ]),
+  },
+  // Semana 9b: el reporte de ejecución (EXP-04, ADR 049). Ninguna ruta: el destino lo elige el principal.
+  'informes:vistaPrevia': {
+    request: z.object({ ejecucionId: IdEntidad }).strict(),
+    response: z.discriminatedUnion('resultado', [
+      z
+        .object({
+          resultado: z.literal('lista'),
+          contenido: z.array(z.string().max(500)).max(20),
+          cifrado: z.literal(false),
+          alertasSinRevisar: Cantidad,
+        })
+        .strict(),
+      z
+        .object({
+          resultado: z.literal('rechazada'),
+          motivo: z.enum(['no-existe', 'no-terminada']),
+        })
+        .strict(),
+    ]),
+  },
+  'informes:exportar': {
+    request: z
+      .object({
+        ejecucionId: IdEntidad,
+        formato: z.enum(['pdf', 'html']),
+        confirmaAlertas: z.boolean(),
+      })
+      .strict(),
+    response: z.discriminatedUnion('resultado', [
+      z.object({ resultado: z.literal('exportado') }).strict(),
+      z.object({ resultado: z.literal('cancelado') }).strict(),
+      z
+        .object({
+          resultado: z.literal('rechazada'),
+          motivo: z.enum([
+            'no-existe',
+            'no-terminada',
+            'requiere-confirmacion',
+            'no-se-pudo-generar',
+          ]),
         })
         .strict(),
     ]),

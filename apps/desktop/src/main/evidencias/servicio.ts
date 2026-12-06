@@ -32,6 +32,7 @@ import {
 } from '@qatlas/shared';
 import type { ServicioBoveda } from '../boveda/servicio';
 import { REDACTOR, type Redactor } from '../ejecuciones/redaccion';
+import { registrar } from '../registro';
 import type { ServicioProyectos } from '../proyectos/servicio';
 import {
   borrarArchivo,
@@ -85,12 +86,26 @@ const SEVERIDADES_QUE_CONSERVAN: ReadonlySet<SeveridadHallazgo> = new Set([
 
 type MensajeDeEvidencia = Extract<
   MensajeDelRunner,
-  { tipo: 'tramo-inicio' | 'tramo-fin' | 'fotograma' | 'captura' | 'traza' | 'textos-de-captura' }
+  {
+    tipo:
+      | 'tramo-inicio'
+      | 'tramo-fin'
+      | 'fotograma'
+      | 'captura'
+      | 'traza'
+      | 'textos-de-captura'
+      | 'captura-omitida';
+  }
 >;
 
 export type ResumenEvidencias = Pick<
   ResumenEjecucion,
-  'capturas' | 'videos' | 'fotogramasPerdidos' | 'topesAlcanzados' | 'secretosRedactados'
+  | 'capturas'
+  | 'capturasOmitidas'
+  | 'videos'
+  | 'fotogramasPerdidos'
+  | 'topesAlcanzados'
+  | 'secretosRedactados'
 >;
 
 const TIPOS_DE_MENSAJE: ReadonlySet<string> = new Set([
@@ -100,6 +115,7 @@ const TIPOS_DE_MENSAJE: ReadonlySet<string> = new Set([
   'captura',
   'traza',
   'textos-de-captura',
+  'captura-omitida',
 ]);
 export const esMensajeDeEvidencia = (mensaje: MensajeDelRunner): mensaje is MensajeDeEvidencia =>
   TIPOS_DE_MENSAJE.has(mensaje.tipo);
@@ -159,6 +175,8 @@ export class EvidenciasDeEjecucion {
   private har: (ArchivoEnCurso & { entradas: number; secretos: number }) | null = null;
   private readonly inicio: number;
   private capturas = 0;
+  /** Capturas que el runner no tomó por no saber a tiempo qué tapar (falla cerrado). */
+  private capturasOmitidas = 0;
   private videos = 0;
   private perdidos = 0;
   private bytesVideo = 0;
@@ -186,7 +204,16 @@ export class EvidenciasDeEjecucion {
   recibir(mensaje: MensajeDeEvidencia): void {
     if (mensaje.tipo === 'textos-de-captura') {
       // Fuera de la cola: el runner espera esto para tomar la captura, y no escribe nada.
-      this.responderMascaras(mensaje.textos);
+      this.responderMascaras(mensaje.solicitud, mensaje.textos);
+      return;
+    }
+    if (mensaje.tipo === 'captura-omitida') {
+      // Falla cerrado del runner: no se sabía a tiempo qué tapar. Al log, el motivo y el ID; nunca la URL.
+      this.capturasOmitidas += 1;
+      registrar('evidencia.captura-omitida', {
+        ejecucion: this.p.ejecucionId,
+        motivo: mensaje.motivo,
+      });
       return;
     }
     if (mensaje.tipo === 'fotograma') {
@@ -207,14 +234,14 @@ export class EvidenciasDeEjecucion {
    * Qué textos visibles tienen un secreto, con la misma redacción de todo lo demás (patrones y las
    * credenciales del proyecto). El runner tapa esos elementos en la captura. Nada de esto se guarda.
    */
-  private responderMascaras(textos: readonly string[]): void {
+  private responderMascaras(solicitud: number, textos: readonly string[]): void {
     const opciones = { comparador: this.p.comparador() };
     const indices: number[] = [];
     textos.forEach((texto, indice) => {
       if (this.servicio.redactor.texto(texto, opciones).registros.length > 0) indices.push(indice);
     });
     try {
-      this.p.enviarAlRunner({ tipo: 'tapar-en-captura', indices });
+      this.p.enviarAlRunner({ tipo: 'tapar-en-captura', solicitud, indices });
     } catch {
       // El runner ya salió: no hay captura que tomar.
     }
@@ -527,6 +554,7 @@ export class EvidenciasDeEjecucion {
   resumen(): ResumenEvidencias {
     return {
       capturas: this.capturas,
+      capturasOmitidas: this.capturasOmitidas,
       videos: this.videos,
       fotogramasPerdidos: this.perdidos,
       topesAlcanzados: [...this.topes].sort(),
@@ -615,6 +643,7 @@ export class ServicioEvidencias {
         enmascarados: fila.metadatos.enmascarados ?? null,
         entradas: fila.metadatos.entradas ?? null,
         modoSensible: fila.metadatos.modoSensible ?? false,
+        reducido: fila.metadatos.reducido ?? null,
       })),
     );
   }
@@ -691,6 +720,52 @@ export class ServicioEvidencias {
       const descifrada = await this.descifrar(evidenciaId, MAX_BYTES_IMAGEN);
       if (!descifrada || !esPng(descifrada.datos)) return null;
       return descifrada.datos;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * La traza o el HAR, descifrados y ya redactados (se guardaron así, ADR 037), para incluirlos en un ZIP o
+   * en un paquete (EXP-05, ADR 049). Nunca llegan a la interfaz por acá. Null si es otro tipo o no se lee.
+   */
+  async archivoDeDesarrollo(
+    evidenciaId: string,
+  ): Promise<{ tipo: 'traza' | 'har'; datos: Buffer } | null> {
+    const tipo = this.boveda.conAcceso(
+      (base) => leerEvidenciaParaDescifrar(base, evidenciaId)?.tipo ?? null,
+    );
+    if (tipo !== 'traza' && tipo !== 'har') return null;
+    try {
+      const descifrada = await this.descifrar(evidenciaId, MAX_CARACTERES_TEXTO);
+      if (!descifrada) return null;
+      // Tiene que ser JSON: la traza es nuestro formato y el HAR es HAR 1.2.
+      JSON.parse(descifrada.datos.toString('utf8'));
+      return { tipo, datos: descifrada.datos };
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * El video (el contenedor propio, ya validado) o el snapshot del DOM como texto, para un paquete cifrado
+   * (ADR 050). Solo salen ahí: el video no se puede redactar (EXP-02). Null si es otro tipo o no se lee.
+   */
+  async contenidoParaPaquete(
+    evidenciaId: string,
+  ): Promise<{ tipo: 'video' | 'snapshot-dom'; datos: Buffer } | null> {
+    const tipo = this.boveda.conAcceso(
+      (base) => leerEvidenciaParaDescifrar(base, evidenciaId)?.tipo ?? null,
+    );
+    if (tipo !== 'video' && tipo !== 'snapshot-dom') return null;
+    try {
+      const descifrada = await this.descifrar(
+        evidenciaId,
+        tipo === 'video' ? LIMITES_EVIDENCIAS.bytesVideoVista : MAX_CARACTERES_TEXTO,
+      );
+      if (!descifrada) return null;
+      if (tipo === 'video') indexarVideo(descifrada.datos);
+      return { tipo, datos: descifrada.datos };
     } catch {
       return null;
     }

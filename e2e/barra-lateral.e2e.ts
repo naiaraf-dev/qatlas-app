@@ -5,9 +5,7 @@
  * aprovecha el ancho, axe (roles, nombres y contraste) y capturas en los dos modos, sin violaciones de
  * la CSP.
  */
-import { mkdtempSync, rmSync } from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
+import { rmSync } from 'node:fs';
 import {
   _electron as electron,
   expect,
@@ -26,6 +24,8 @@ import {
 } from './interfaz';
 import { lanzarApp } from './lanzar';
 import { vigilarProcesos } from './procesos';
+import { crearCarpetaDePrueba } from './carpeta-de-prueba';
+import { cerrarTodo } from './cerrar';
 
 let app: ElectronApplication;
 let page: Page;
@@ -35,15 +35,23 @@ let csp: string[];
 test.describe.configure({ mode: 'serial' });
 
 test.beforeAll(async () => {
-  carpeta = mkdtempSync(path.join(os.tmpdir(), 'qatlas-e2e-barra-'));
+  carpeta = crearCarpetaDePrueba();
   ({ app, page } = await lanzarApp(electron, carpeta));
   csp = vigilarCsp(page);
   await crearBoveda(page);
 });
 
+// Cada paso se intenta aunque falle otro; lo que el beforeAll no creó se saltea (cerrar.ts).
 test.afterAll(async () => {
-  await app.close();
-  rmSync(carpeta, { recursive: true, force: true });
+  await cerrarTodo([
+    [app, () => app.close()],
+    [
+      carpeta,
+      () => {
+        rmSync(carpeta, { recursive: true, force: true });
+      },
+    ],
+  ]);
 });
 
 const barra = () => page.getByRole('complementary', { name: 'Barra lateral' });

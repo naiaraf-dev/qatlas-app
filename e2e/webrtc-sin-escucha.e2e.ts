@@ -33,6 +33,7 @@ import { descendientes, procesos } from './arbol-procesos';
 import { vigilarEntorno } from './entorno';
 import { vigilarProcesos } from './procesos';
 import { describir, detallar, fueraDeLoopback, socketsDe, type Socket } from './sockets';
+import { cerrarTodo } from './cerrar';
 
 test.describe.configure({ mode: 'serial', timeout: 120_000 });
 vigilarEntorno(test);
@@ -48,8 +49,9 @@ test.beforeAll(async () => {
   sitio = await iniciarSandbox({ puerto: 0 });
 });
 
+// Cada paso se intenta aunque falle otro; lo que el beforeAll no creó se saltea (cerrar.ts).
 test.afterAll(async () => {
-  await sitio.cerrar();
+  await cerrarTodo([[sitio, () => sitio.cerrar()]]);
 });
 
 /** Abre `/webrtc` con estas opciones y devuelve todos los sockets que vio en los procesos de Chromium. */

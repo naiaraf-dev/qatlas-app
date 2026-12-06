@@ -21,6 +21,8 @@ const { status, error } = spawnSync(
     vitest,
     'run',
     'packages/crypto',
+    // El importador descifra los paquetes con el formato de archivo (ADR 050).
+    'packages/importers',
     'packages/db',
     'security-tests/ts-01',
     'security-tests/ts-02',

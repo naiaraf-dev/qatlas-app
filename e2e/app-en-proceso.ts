@@ -128,7 +128,18 @@ export interface OpcionesProyecto {
  * Todo lo necesario para correr la app sin Electron en una carpeta del test. `redactor` solo lo cambia el
  * control positivo de TS-01.
  */
-export async function armar(raiz: string, sitio: SandboxActivo, redactor?: Redactor) {
+/**
+ * Para probar que una captura falla cerrado: la respuesta del principal sobre qué tapar se corta, o llega
+ * tarde (después del límite del runner).
+ */
+export type RespuestaDeMascaras = 'normal' | 'cortar' | { demoraMs: number };
+
+export async function armar(
+  raiz: string,
+  sitio: SandboxActivo,
+  redactor?: Redactor,
+  respuestaDeMascaras: RespuestaDeMascaras = 'normal',
+) {
   const s = await servicios();
   const datos = path.join(raiz, 'datos');
   const temporal = path.join(raiz, 'tmp');
@@ -190,7 +201,15 @@ export async function armar(raiz: string, sitio: SandboxActivo, redactor?: Redac
       });
       const proceso: ProcesoRunner = {
         enviar: (mensaje: MensajeAlRunner) => {
-          runner.recibir(structuredClone(mensaje));
+          const copia = structuredClone(mensaje);
+          if (copia.tipo === 'tapar-en-captura' && respuestaDeMascaras !== 'normal') {
+            if (respuestaDeMascaras === 'cortar') return;
+            setTimeout(() => {
+              runner.recibir(copia);
+            }, respuestaDeMascaras.demoraMs);
+            return;
+          }
+          runner.recibir(copia);
         },
         alMensaje: (oyente) => eventos.on('mensaje', oyente),
         alSalir: (oyente) => {

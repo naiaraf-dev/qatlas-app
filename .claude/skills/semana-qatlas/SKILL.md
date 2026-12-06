@@ -23,6 +23,7 @@ Este es el proceso con el que se construye QAtlas. Las reglas de `CLAUDE.md` sig
 
 - Prototipos y pruebas sueltas van en `.artefactos/` (ignorada por git). Se borran solo con `node scripts/borrar-temporal.mjs <ruta>`.
 - Medí lo que puedas antes de proponer: una propuesta con datos vale más que una suposición.
+- Un script de medición que corre en Electron se lanza con `node_modules/.bin/electron scripts/medir-en-electron.mjs .artefactos/<carpeta>/<script>.cjs`: el error va a la terminal y sale con código 1, sin el cartel de Electron (que queda abierto esperando un clic). Al terminar, confirmá por PID que no quedó ningún proceso de la medición.
 - Presentá las decisiones como a), b), c)…, con tu recomendación en la primera línea de cada una y sus alternativas.
 - Agregá siempre "Lo que no cierra en la especificación": huecos, contradicciones y riesgos que viste.
 - Por cada dependencia nueva: para qué, licencia, alternativas, tamaño, script de instalación, mantenimiento y fecha de publicación (ver la skill `revision-dependencias`).

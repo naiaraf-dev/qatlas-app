@@ -24,6 +24,7 @@ import { vigilarEntorno } from './entorno';
 import { generarCertificado } from './fixtures/certificado';
 import { compararConOraculo, manifiesto, resumenLegible } from './oraculo';
 import { vigilarProcesos } from './procesos';
+import { cerrarTodo } from './cerrar';
 
 const CREDENCIAL = { usuario: 'ejecucion', clave: 'clave-de-prueba-de-un-solo-uso' };
 
@@ -94,10 +95,13 @@ test.beforeAll(async () => {
   );
 });
 
+// Cada paso se intenta aunque falle otro; lo que el beforeAll no creó se saltea (cerrar.ts).
 test.afterAll(async () => {
-  await navegador.close();
-  await proxy.cerrar();
-  await sitio.cerrar();
+  await cerrarTodo([
+    [navegador, () => navegador.close()],
+    [proxy, () => proxy.cerrar()],
+    [sitio, () => sitio.cerrar()],
+  ]);
 });
 
 test(

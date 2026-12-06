@@ -3,9 +3,7 @@
  * esperas reales de más de un minuto: van en su propia parte del CI, con su bóveda, sin depender del
  * orden de otro archivo.
  */
-import { mkdtempSync, rmSync } from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
+import { rmSync } from 'node:fs';
 import {
   _electron as electron,
   expect,
@@ -17,6 +15,8 @@ import { vigilarEntorno } from './entorno';
 import { CONTRASENA, crearBoveda } from './interfaz';
 import { lanzarApp } from './lanzar';
 import { vigilarProcesos } from './procesos';
+import { crearCarpetaDePrueba } from './carpeta-de-prueba';
+import { cerrarTodo } from './cerrar';
 
 let carpeta: string;
 let app: ElectronApplication;
@@ -26,15 +26,23 @@ test.describe.configure({ mode: 'serial' });
 vigilarEntorno(test);
 
 test.beforeAll(async () => {
-  carpeta = mkdtempSync(path.join(os.tmpdir(), 'qatlas-e2e-inactividad-'));
+  carpeta = crearCarpetaDePrueba();
   ({ app, page } = await lanzarApp(electron, carpeta));
   await crearBoveda(page);
   await page.getByRole('button', { name: 'Bóveda', exact: true }).click();
 });
 
+// Cada paso se intenta aunque falle otro; lo que el beforeAll no creó se saltea (cerrar.ts).
 test.afterAll(async () => {
-  await app.close();
-  rmSync(carpeta, { recursive: true, force: true });
+  await cerrarTodo([
+    [app, () => app.close()],
+    [
+      carpeta,
+      () => {
+        rmSync(carpeta, { recursive: true, force: true });
+      },
+    ],
+  ]);
 });
 
 const titulo = (nombre: string) => page.getByRole('heading', { name: nombre, level: 1 });

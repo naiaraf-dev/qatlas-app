@@ -13,10 +13,12 @@
  *   perfil ni del temporal tiene contenido de la página en claro, ni hay imágenes o videos sin cifrar.
  */
 import { randomInt } from 'node:crypto';
-import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { readdir, readFile, stat } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
+import type { ResumenEjecucion } from '@qatlas/shared';
 import { chromium } from 'playwright-core';
 import { opcionesChromium } from '../packages/runner/src/motor/opciones-chromium';
 import {
@@ -28,10 +30,19 @@ import {
   valorDeCampo,
   type SandboxActivo,
 } from '../apps/sandbox-site/src/servidor.mjs';
-import { archivosCon, armar, conTemporal, enTexto, type AppEnProceso } from './app-en-proceso';
+import {
+  archivosCon,
+  armar,
+  conTemporal,
+  enTexto,
+  type AppEnProceso,
+  type RespuestaDeMascaras,
+} from './app-en-proceso';
 import { vigilarEntorno } from './entorno';
 import { contiene, crearOcr, esperarSinSecretos, leerTodas, type Ocr } from './ocr';
 import { vigilarProcesos } from './procesos';
+import { crearCarpetaDePrueba } from './carpeta-de-prueba';
+import { cerrarTodo } from './cerrar';
 
 /** Único en cada corrida y fácil de leer con OCR: letras y números grandes. */
 const CANARIO = `CANARIO-TS06-${String(randomInt(100000, 999999))}`;
@@ -48,18 +59,24 @@ test.beforeAll(async () => {
   ocr = await crearOcr();
 });
 
+// Cada paso se intenta aunque falle otro; lo que el beforeAll no creó se saltea (cerrar.ts).
 test.afterAll(async () => {
-  await ocr.cerrar();
-  await sitio.cerrar();
+  await cerrarTodo([
+    [ocr, () => ocr.cerrar()],
+    [sitio, () => sitio.cerrar()],
+  ]);
 });
 
 /** Corre `cuerpo` con una app nueva en una carpeta propia, y la cierra y la borra al final. */
-async function conApp(cuerpo: (app: AppEnProceso, raiz: string) => Promise<void>): Promise<void> {
-  const raiz = mkdtempSync(path.join(temporalDelSistema, 'qatlas-evidencias-'));
+async function conApp(
+  cuerpo: (app: AppEnProceso, raiz: string) => Promise<void>,
+  respuestaDeMascaras: RespuestaDeMascaras = 'normal',
+): Promise<void> {
+  const raiz = crearCarpetaDePrueba();
   let abierta: AppEnProceso | undefined;
   try {
     await conTemporal(path.join(raiz, 'tmp'), async () => {
-      const app = await armar(raiz, sitio);
+      const app = await armar(raiz, sitio, undefined, respuestaDeMascaras);
       abierta = app;
       await cuerpo(app, raiz);
       expect(app.runnersTerminados()).toBe(true);
@@ -283,6 +300,147 @@ function esImagenOVideo(ruta: string): boolean {
   }
 }
 
+/**
+ * EVI-04, falla cerrado: antes de una captura, el runner pregunta al principal qué textos tienen un secreto.
+ * Si la respuesta no llega a tiempo (una máquina lenta o cargada), la captura no se toma: nunca una sin tapar.
+ * La página `/evidencias/visible` muestra el canario, que es el secreto de una credencial del proyecto: solo
+ * se tapa si llega la respuesta. Lo que se mira son las capturas; el video no se tapa nunca, por diseño
+ * (EXP-02: se marca «puede contener datos sensibles» y el modo datos sensibles lo apaga).
+ */
+async function escanearLaPaginaConElCanario(
+  app: AppEnProceso,
+): Promise<{ id: string; resumen: () => ResumenEjecucion | undefined }> {
+  const proyecto = app.crearProyecto('Canario a la vista', '/evidencias/visible', [], {
+    maxPaginas: 1,
+  });
+  app.credencial(proyecto, 'admin', 'formulario', `${app.origen}/app/login`, CANARIO);
+  const id = await app.escanear(proyecto, null);
+  return { id, resumen: () => app.ejecuciones.listar(proyecto).find((e) => e.id === id)?.resumen };
+}
+
+const capturasDe = async (app: AppEnProceso, ejecucionId: string): Promise<Buffer[]> => {
+  const capturas: Buffer[] = [];
+  for (const e of app.evidencias.listar(ejecucionId).filter((x) => x.tipo === 'captura')) {
+    const vista = await app.evidencias.vista(e.id);
+    if (vista?.tipo === 'imagen') capturas.push(Buffer.from(vista.datos));
+  }
+  return capturas;
+};
+
+/** Lo que registró el log técnico de la app de prueba. */
+const registroDe = (app: AppEnProceso): string =>
+  readdirSync(path.join(app.datos, 'logs'))
+    .map((n) => readFileSync(path.join(app.datos, 'logs', n), 'utf8'))
+    .join('\n');
+
+for (const [caso, respuesta] of [
+  ['cortada', 'cortar'],
+  ['tardía (después del límite del runner)', { demoraMs: 7_000 }],
+] as const) {
+  test(
+    `EVI-04: con la respuesta sobre qué tapar ${caso}, la captura se omite, se registra y se informa`,
+    { tag: ['@seguridad', '@ocr', '@lento'] },
+    async () => {
+      await conApp(async (app) => {
+        const { id, resumen: leerResumen } = await escanearLaPaginaConElCanario(app);
+        // Falla cerrado: ninguna captura, así que ninguna puede mostrar el canario sin tapar.
+        expect(await capturasDe(app, id)).toEqual([]);
+        const resumen = leerResumen();
+        expect(resumen?.capturasOmitidas).toBe(1);
+        expect(resumen?.capturas).toBe(0);
+        // El log dice qué pasó, con el ID y el motivo, nunca la URL.
+        const registro = registroDe(app);
+        expect(registro).toContain('evidencia.captura-omitida');
+        expect(registro).toContain('mascaras-sin-respuesta');
+        expect(registro).toContain(id);
+        expect(registro).not.toContain('/evidencias/visible');
+        // Una respuesta tardía no se usa después: sigue sin haber captura.
+        expect(app.evidencias.listar(id).some((e) => e.tipo === 'captura')).toBe(false);
+      }, respuesta);
+    },
+  );
+}
+
+test(
+  'control de EVI-04: con la respuesta a tiempo, la captura se guarda con el canario tapado y el testigo se lee',
+  { tag: ['@seguridad', '@ocr', '@lento'] },
+  async () => {
+    await conApp(async (app) => {
+      const { id, resumen: leerResumen } = await escanearLaPaginaConElCanario(app);
+      const capturas = await capturasDe(app, id);
+      expect(capturas).toHaveLength(1);
+      // Cada captura muestra el testigo del sandbox y no el canario: estaba a la vista y se tapó.
+      await esperarSinSecretos(ocr, capturas, [CANARIO], 'evi04-a-tiempo');
+      expect(leerResumen()?.capturasOmitidas).toBe(0);
+    });
+  },
+);
+
+/**
+ * Punto 6 (diagnóstico del nocturno, issue #38): mirar el disco en un instante fijo es una carrera, porque lo
+ * que graba en segundo plano escribe cuando quiere. El principal y su control usan **el mismo punto de
+ * sincronización** (la página con el dato ya se dibujó y se registró) y **la misma ventana**: el control
+ * espera hasta `VENTANA_PUNTO_6_MS` a que el dato aparezca en disco, y el principal sigue buscando al menos
+ * ese tiempo después del punto de sincronización (y otra vez al final, con el runner ya cerrado). Así el
+ * control demuestra que en esa ventana el dato estaría en disco si no lo protegiéramos.
+ */
+const VENTANA_PUNTO_6_MS = 15_000;
+
+/**
+ * Busca las marcas, y las imágenes o videos, en una carpeta, **sin bloquear**: en este archivo la app y el
+ * runner corren en el mismo proceso que el test, y una búsqueda sincrónica los frena (medido: recorrer el
+ * temporal del sistema llevaba unos 3,7 s por vuelta, la corrida pasaba a unos 2 minutos, y el runner llegaba
+ * a quedarse sin la respuesta para tapar la captura). Cada archivo se lee una sola vez.
+ */
+async function buscarSinBloquear(
+  carpeta: string,
+  marcas: readonly string[],
+  hallado: Set<string>,
+  opciones: { desde?: number; saltear?: string; nombre: (ruta: string) => string },
+): Promise<void> {
+  const buscadas = marcas.map((m) => [m, Buffer.from(m)] as const);
+  const recorrer = async (actual: string): Promise<void> => {
+    let nombres: string[];
+    try {
+      nombres = await readdir(actual);
+    } catch {
+      return;
+    }
+    for (const nombre of nombres) {
+      const ruta = path.join(actual, nombre);
+      if (opciones.saltear && ruta.startsWith(opciones.saltear)) continue;
+      try {
+        const info = await stat(ruta);
+        if (info.isDirectory()) {
+          await recorrer(ruta);
+          continue;
+        }
+        if (info.mtimeMs < (opciones.desde ?? 0)) continue;
+        const contenido = await readFile(ruta);
+        if (esImagenOVideoPorContenido(ruta, contenido)) {
+          hallado.add(`imagen o video: ${opciones.nombre(ruta)}`);
+        }
+        for (const [marca, bytes] of buscadas) {
+          if (contenido.includes(bytes)) hallado.add(`${marca} en ${opciones.nombre(ruta)}`);
+        }
+      } catch {
+        // Se borró mientras se miraba, o es de otro proceso y está abierto.
+      }
+    }
+  };
+  await recorrer(carpeta);
+}
+
+function esImagenOVideoPorContenido(ruta: string, contenido: Buffer): boolean {
+  if (IMAGEN_O_VIDEO.test(ruta)) return true;
+  const inicio = contenido.subarray(0, 8);
+  return (
+    (inicio[0] === 0xff && inicio[1] === 0xd8 && inicio[2] === 0xff) ||
+    inicio.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47])) ||
+    inicio.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]))
+  );
+}
+
 function archivos(carpeta: string, desde = 0): string[] {
   const salida: string[] = [];
   const recorrer = (actual: string) => {
@@ -319,44 +477,81 @@ test(
       const inicio = Date.now() - 1000;
       const marcas = [DATOS.nombre, DATOS.nota, DATOS.documento, valorDeCampo(7)];
       const hallado = new Set<string>();
-      // Lo que sea del sistema y no del test: del temporal del sistema solo se mira lo nuevo, y solo
-      // contenido de la página o restos de la grabación de Playwright.
-      const mirar = () => {
+      // Mientras corre, solo donde escribe QAtlas: la carpeta de datos y el perfil de la ejecución (su
+      // TEMP, `conTemporal`). Chromium escribe sus temporales ahí, así que el temporal del sistema no recibe
+      // nada de la ejecución mientras corre; se recorre una vez al final, con el runner cerrado.
+      const mirar = async () => {
         for (const carpeta of [app.datos, app.temporal]) {
-          for (const ruta of archivos(carpeta)) {
-            if (esImagenOVideo(ruta)) hallado.add(`imagen o video: ${path.relative(raiz, ruta)}`);
-          }
-          for (const marca of marcas) {
-            for (const ruta of archivosCon(carpeta, marca)) hallado.add(`${marca} en ${ruta}`);
-          }
+          await buscarSinBloquear(carpeta, marcas, hallado, {
+            nombre: (ruta) => path.relative(raiz, ruta),
+          });
+        }
+      };
+      // Del temporal del sistema, solo lo nuevo y lo que no es del test: el contenido de la página o restos
+      // de la grabación de Playwright. Una imagen cualquiera de otro programa no es de la prueba.
+      const mirarElSistema = async () => {
+        const delSistema = new Set<string>();
+        await buscarSinBloquear(temporalDelSistema, marcas, delSistema, {
+          desde: inicio,
+          saltear: raiz,
+          nombre: () => 'el temporal del sistema',
+        });
+        for (const encontrado of delSistema) {
+          if (!encontrado.startsWith('imagen o video')) hallado.add(encontrado);
         }
         for (const ruta of archivos(temporalDelSistema, inicio)) {
-          if (ruta.startsWith(raiz)) continue;
-          if (/playwright-artifacts|\.webm$|\.trace$/.test(ruta)) hallado.add(`temporal: ${ruta}`);
-          try {
-            const contenido = readFileSync(ruta);
-            for (const marca of marcas) {
-              if (contenido.includes(Buffer.from(marca))) hallado.add(`temporal con ${marca}`);
-            }
-          } catch {
-            // Un archivo de otro proceso, abierto o ya borrado.
+          if (!ruta.startsWith(raiz) && /playwright-artifacts|\.webm$|\.trace$/.test(ruta)) {
+            hallado.add('restos de la grabación de Playwright en el temporal del sistema');
           }
         }
       };
       const lanzada = app.ejecuciones.lanzarEscaneo(proyecto, null);
       if (lanzada.resultado !== 'encolada') throw new Error(lanzada.motivo);
+      /**
+       * El punto de sincronización: QAtlas ya registró la captura de `/evidencias/ficha`, la página con el
+       * dato. Para entonces la página se dibujó con el dato a la vista, y lo que fuera a escribirlo en
+       * segundo plano ya empezó.
+       */
+      const fichaRegistrada = (): boolean => {
+        const ficha = app.ejecuciones
+          .detalle(lanzada.ejecucionId)
+          ?.paginas.find((p) => new URL(p.url).pathname === '/evidencias/ficha');
+        return Boolean(
+          ficha &&
+          app.evidencias
+            .listar(lanzada.ejecucionId)
+            .some((e) => e.tipo === 'captura' && e.paginaId === ficha.id),
+        );
+      };
       let vueltas = 0;
+      let sincronizado: number | null = null;
       let terminada = false;
-      while (!terminada) {
-        mirar();
+      // Se busca durante toda la corrida y, desde el punto de sincronización, por lo menos la misma ventana
+      // que necesita el control.
+      while (
+        !terminada ||
+        sincronizado === null ||
+        Date.now() - sincronizado < VENTANA_PUNTO_6_MS
+      ) {
+        if (sincronizado === null && fichaRegistrada()) sincronizado = Date.now();
+        await mirar();
         vueltas += 1;
         const estado = app.ejecuciones
           .listar(proyecto)
           .find((e) => e.id === lanzada.ejecucionId)?.estado;
         terminada = estado === 'finalizada' || estado === 'fallida' || estado === 'cancelada';
-        await new Promise((listo) => setTimeout(listo, 100));
+        // Terminó sin llegar al punto de sincronización: no se puede afirmar nada.
+        if (terminada && sincronizado === null && !fichaRegistrada()) break;
+        await new Promise((listo) => setTimeout(listo, 250));
       }
-      mirar();
+      expect(
+        sincronizado,
+        'no se llegó al punto de sincronización: la captura de /evidencias/ficha no se registró',
+      ).not.toBeNull();
+      // Otra vez al final, con el runner y su navegador ya cerrados: nada sigue escribiendo.
+      await expect.poll(() => app.runnersTerminados(), { timeout: 30_000 }).toBe(true);
+      await mirar();
+      await mirarElSistema();
       // Se miró de verdad mientras corría, y la ejecución grabó: hay video y capturas cifrados.
       expect(vueltas).toBeGreaterThan(5);
       const { lista } = await app.evidenciasDe(lanzada.ejecucionId);
@@ -373,7 +568,7 @@ test(
   { tag: ['@seguridad', '@ocr', '@lento'] },
   async () => {
     // Lo que QAtlas no usa: la grabación de Playwright escribe mientras graba (ADR 036 y 037).
-    const carpeta = mkdtempSync(path.join(temporalDelSistema, 'qatlas-control-traza-'));
+    const carpeta = crearCarpetaDePrueba();
     const navegador = await chromium.launch({ ...opcionesChromium(), tracesDir: carpeta });
     try {
       const contexto = await navegador.newContext();
@@ -381,10 +576,20 @@ test(
       await contexto.tracing.start({ snapshots: true }).catch(() => undefined);
       const pagina = await contexto.newPage();
       await pagina.goto(`${sitio.url}/evidencias/ficha`, { timeout: 10_000 });
+      // El mismo punto de sincronización que el principal: la página con el dato, dibujada y registrada
+      // (acá, una captura; en el principal, la captura que guarda QAtlas).
       await expect(pagina.getByText(DATOS.nombre)).toBeVisible({ timeout: 10_000 });
-      // Sin parar la traza: lo que hay en disco mientras graba.
+      await pagina.screenshot({ timeout: 10_000 });
+      // Sin parar la traza: la traza escribe en segundo plano. Se espera, con la misma ventana que usa el
+      // principal, a que el dato aparezca en disco.
+      await expect
+        .poll(() => archivosCon(carpeta, DATOS.nombre).length, {
+          timeout: VENTANA_PUNTO_6_MS,
+          message:
+            'el control no pudo demostrar que la búsqueda funciona: la traza de Playwright no dejó el dato en disco dentro de la ventana',
+        })
+        .toBeGreaterThan(0);
       expect(archivos(carpeta).some(esImagenOVideo)).toBe(true);
-      expect(archivosCon(carpeta, DATOS.nombre).length).toBeGreaterThan(0);
     } finally {
       await navegador.close();
       rmSync(carpeta, { recursive: true, force: true, maxRetries: 3 });

@@ -17,8 +17,8 @@ const LARGO_MAXIMO_DETALLE = 300;
  * Chromium crea su socket de instancia única en `TMPDIR`, y el runner lo apunta al perfil. En Linux y
  * macOS, la ruta de un socket Unix no puede pasar de 107 bytes.
  */
-const LARGO_MAXIMO_SOCKET = 107;
-const SUFIJO_SOCKET = '/.org.chromium.Chromium.XXXXXX/SingletonSocket';
+export const LARGO_MAXIMO_SOCKET = 107;
+export const SUFIJO_SOCKET = '/.org.chromium.Chromium.XXXXXX/SingletonSocket';
 
 export function perfilDemasiadoLargo(carpetaTemporal: string, plataforma: string): boolean {
   if (plataforma === 'win32') return false;

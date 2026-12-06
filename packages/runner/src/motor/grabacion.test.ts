@@ -74,7 +74,7 @@ function grabar(opciones = OPCIONES, responder: number[] | null = [1]) {
       enviados.push(m);
       if (m.tipo === 'textos-de-captura' && responder) {
         queueMicrotask(() => {
-          grabacion.mascaras(responder);
+          grabacion.mascaras(m.solicitud, responder);
         });
       }
     },
@@ -163,7 +163,7 @@ describe('Capturas (EVI-02 y EVI-05)', () => {
           enviados.push(m);
           if (m.tipo === 'textos-de-captura') {
             queueMicrotask(() => {
-              grabacion.mascaras([1]);
+              grabacion.mascaras(m.solicitud, [1]);
             });
           }
         },
@@ -186,14 +186,77 @@ describe('Capturas (EVI-02 y EVI-05)', () => {
     expect(EXPRESION_ESPERAR_PINTADO.match(/requestAnimationFrame/g)).toHaveLength(2);
   });
 
-  it('sin respuesta del principal sobre qué tapar, no hay captura (falla cerrado)', async () => {
+  it('sin respuesta del principal sobre qué tapar, no hay captura (falla cerrado), y se informa', async () => {
     const { grabacion, enviados } = grabar(OPCIONES, null);
     const { pagina } = paginaFalsa();
     await grabacion.vincular(pagina);
     grabacion.iniciarTramo('http://app.example.test/');
     await grabacion.terminarTramo(pagina, cdp, { hallazgos: 1, errorNavegacion: false });
     expect(enviados.filter((m) => m.tipo === 'captura')).toEqual([]);
+    expect(enviados.filter((m) => m.tipo === 'captura-omitida')).toEqual([
+      { tipo: 'captura-omitida', tramo: 1, motivo: 'mascaras-sin-respuesta' },
+    ]);
   }, 15_000);
+
+  it('una respuesta tardía de una captura omitida nunca tapa la siguiente con otra lista de textos', async () => {
+    // La primera página no recibe respuesta a tiempo. En la segunda, antes de su respuesta llega la
+    // tardía de la primera, con «nada que tapar»: si se usara, el secreto de la segunda quedaría a la vista.
+    const enviados: MensajeDelRunner[] = [];
+    const grabacion: Grabacion = new Grabacion(
+      OPCIONES,
+      (m) => {
+        enviados.push(m);
+        if (m.tipo === 'textos-de-captura' && m.solicitud === 2) {
+          queueMicrotask(() => {
+            grabacion.mascaras(1, []);
+            grabacion.mascaras(2, [1]);
+          });
+        }
+      },
+      mundo,
+    );
+    const { pagina, mascaras } = paginaFalsa();
+    await grabacion.vincular(pagina);
+    grabacion.iniciarTramo('http://app.example.test/uno');
+    await grabacion.terminarTramo(pagina, cdp, { hallazgos: 1, errorNavegacion: false });
+    grabacion.iniciarTramo('http://app.example.test/dos');
+    await grabacion.terminarTramo(pagina, cdp, { hallazgos: 1, errorNavegacion: false });
+    expect(enviados.filter((m) => m.tipo === 'captura')).toHaveLength(1);
+    // La captura de la segunda página tapa el elemento con el secreto: la tardía no se usó.
+    expect(mascaras).toHaveLength(1);
+    expect(mascaras[0]).toContain(`xpath=${TEXTOS[1]?.xpath ?? ''}`);
+    expect(enviados.find((m) => m.tipo === 'captura-omitida')).toEqual({
+      tipo: 'captura-omitida',
+      tramo: 1,
+      motivo: 'mascaras-sin-respuesta',
+    });
+  }, 15_000);
+
+  it('sin poder leer los textos, o si la captura falla, se omite e informa el motivo', async () => {
+    const sinLectura = (() =>
+      Promise.reject(new Error('sin mundo'))) as unknown as ConstructorParameters<
+      typeof Grabacion
+    >[2];
+    const enviadosA: MensajeDelRunner[] = [];
+    const a = new Grabacion(OPCIONES, (m) => enviadosA.push(m), sinLectura);
+    const paginaA = paginaFalsa().pagina;
+    await a.vincular(paginaA);
+    a.iniciarTramo('http://app.example.test/');
+    await a.terminarTramo(paginaA, cdp, { hallazgos: 1, errorNavegacion: false });
+    expect(enviadosA.find((m) => m.tipo === 'captura-omitida')).toMatchObject({
+      motivo: 'mascaras-sin-lectura',
+    });
+
+    const { grabacion, enviados } = grabar();
+    const { pagina } = paginaFalsa({ capturaFalla: true });
+    await grabacion.vincular(pagina);
+    grabacion.iniciarTramo('http://app.example.test/');
+    await grabacion.terminarTramo(pagina, cdp, { hallazgos: 1, errorNavegacion: false });
+    expect(enviados.find((m) => m.tipo === 'captura-omitida')).toMatchObject({
+      motivo: 'captura-error',
+    });
+    expect(enviados.filter((m) => m.tipo === 'captura')).toEqual([]);
+  });
 
   it('tapan las contraseñas y los selectores sensibles; solo de páginas con hallazgos', async () => {
     const { grabacion, enviados } = grabar();
@@ -208,6 +271,7 @@ describe('Capturas (EVI-02 y EVI-05)', () => {
     expect(enviados.find((m) => m.tipo === 'textos-de-captura')).toEqual({
       tipo: 'textos-de-captura',
       tramo: 2,
+      solicitud: 1,
       textos: ['Hola', 'clave de soporte'],
     });
     expect(enviados.find((m) => m.tipo === 'captura')).toMatchObject({ tramo: 2, enmascarados: 3 });

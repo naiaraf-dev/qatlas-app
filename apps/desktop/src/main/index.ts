@@ -10,6 +10,7 @@ import {
   nativeTheme,
   powerMonitor,
   protocol,
+  utilityProcess,
 } from 'electron';
 import { conectarActividad, DetectorInactividad } from './boveda/inactividad';
 import type { ServicioBoveda } from './boveda/servicio';
@@ -17,6 +18,8 @@ import type { ServicioEjecuciones } from './ejecuciones/servicio';
 import type { ServicioEvidencias } from './evidencias/servicio';
 import type { ServicioHallazgos } from './hallazgos/servicio';
 import type { ServicioReportes } from './reportes/servicio';
+import type { ServicioInformes } from './reportes/informes';
+import type { ServicioPaquetes } from './paquetes/servicio';
 import type { CopiaSegura } from './reportes/portapapeles';
 import { limpiarPerfilesHuerfanos } from './ejecuciones/perfiles';
 import { crearLanzador } from './ejecuciones/procesos';
@@ -201,6 +204,8 @@ async function cargarServicios(): Promise<{
   evidencias: ServicioEvidencias;
   hallazgos: ServicioHallazgos;
   reportes: ServicioReportes;
+  informes: ServicioInformes;
+  paquetes: ServicioPaquetes;
   copia: CopiaSegura;
   copiar: (texto: string, sensible: boolean) => Promise<{ limpiaEnMs: number | null }>;
 } | null> {
@@ -216,6 +221,7 @@ async function cargarServicios(): Promise<{
   const { ServicioEvidencias: Evidencias } = await import('./evidencias/servicio');
   const { ServicioHallazgos: Hallazgos } = await import('./hallazgos/servicio');
   const { ServicioReportes: Reportes } = await import('./reportes/servicio');
+  const { ServicioInformes: Informes } = await import('./reportes/informes');
   const { CopiaSegura: Copia } = await import('./reportes/portapapeles');
   const { destinosNativos } = await import('./reportes/destino');
   const { fuentesEmpaquetadas, renderizarPdf } = await import('./reportes/pdf');
@@ -286,10 +292,16 @@ async function cargarServicios(): Promise<{
   );
   dependientes.ejecuciones = ejecuciones;
   const hallazgos = new Hallazgos(boveda, proyectos);
+  const { mostrarContrasenaNativa } = await import('./paquetes/dialogos');
   const reportes = new Reportes({
     boveda,
     proyectos,
     evidencias,
+    // La contraseña del paquete se copia tal cual: pasarla por la redacción la taparía.
+    mostrarContrasena: mostrarContrasenaNativa(
+      () => mainWindow,
+      (texto) => copia.copiar(texto, true),
+    ),
     destinos: destinosNativos(() => mainWindow),
     renderizarPdf,
     fuentes: fuentesEmpaquetadas,
@@ -300,7 +312,50 @@ async function cargarServicios(): Promise<{
     const { texto: redactado, registros } = REDACTOR.texto(texto);
     return copia.copiar(redactado, sensible || registros.length > 0);
   };
-  return { boveda, proyectos, ejecuciones, evidencias, hallazgos, reportes, copia, copiar };
+  const informes = new Informes({
+    boveda,
+    detalle: (id) => ejecuciones.detalle(id),
+    comparar: (anterior, posterior) => hallazgos.comparar(anterior, posterior),
+    destinos: destinosNativos(() => mainWindow),
+    renderizarPdf,
+    fuentes: fuentesEmpaquetadas,
+  });
+  const { ServicioPaquetes: Paquetes } = await import('./paquetes/servicio');
+  const { elegirPaqueteNativo } = await import('./paquetes/dialogos');
+  const { LIMITES_IMPORTADOR, supervisar } = await import('./paquetes/aislado');
+  const { entornoMinimo } = await import('./ejecuciones/perfiles');
+  const paquetes = new Paquetes({
+    boveda,
+    proyectos,
+    evidencias,
+    elegirPaquete: elegirPaqueteNativo(() => mainWindow),
+    // ENT-01: un proceso aparte, con el entorno vacío y un tope de memoria de V8; el principal lo corta si
+    // se pasa del tiempo o de la memoria (ADR 050).
+    abrirAislado: (paquete, clave) =>
+      supervisar(
+        utilityProcess.fork(path.join(import.meta.dirname, 'proceso-importador.js'), [], {
+          serviceName: 'qatlas-importador',
+          stdio: 'ignore',
+          env: entornoMinimo(process.env, {}),
+          execArgv: ['--max-old-space-size=512'],
+        }),
+        { paquete, clave },
+        LIMITES_IMPORTADOR,
+        (pid) => app.getAppMetrics().find((m) => m.pid === pid)?.memory.workingSetSize ?? null,
+      ),
+  });
+  return {
+    boveda,
+    proyectos,
+    ejecuciones,
+    evidencias,
+    hallazgos,
+    reportes,
+    informes,
+    paquetes,
+    copia,
+    copiar,
+  };
 }
 
 function vigilarBloqueo(boveda: ServicioBoveda): void {
@@ -335,7 +390,17 @@ void app.whenReady().then(async () => {
     app.exit(1);
     return;
   }
-  const { boveda, proyectos, ejecuciones, evidencias, hallazgos, reportes, copiar } = servicios;
+  const {
+    boveda,
+    proyectos,
+    ejecuciones,
+    evidencias,
+    hallazgos,
+    reportes,
+    informes,
+    paquetes,
+    copiar,
+  } = servicios;
   vigilarBloqueo(boveda);
   limpiarPerfilesHuerfanos(dataDirectory);
 
@@ -358,6 +423,8 @@ void app.whenReady().then(async () => {
       evidencias,
       hallazgos,
       reportes,
+      informes,
+      paquetes,
       copiar,
       alCambiarBloqueoMinutos: (minutos) => {
         inactividad.cambiarLimite(minutos * MS_POR_MINUTO);

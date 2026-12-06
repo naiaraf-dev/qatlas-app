@@ -8,7 +8,7 @@
  * que solo pide el segundo factor, y el test lo aprueba cuando el sandbox lo pidió. Lo que se escribe en
  * esa ventana está en `ts-06-login-asistido.e2e.ts`.
  */
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { readdirSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
@@ -27,6 +27,8 @@ import { vigilarEntorno } from './entorno';
 import { lanzarApp } from './lanzar';
 import { elegirOpcion, listaDesplegable, NOMBRE_DE_ESTRATEGIA } from './controles';
 import { vigilarProcesos } from './procesos';
+import { crearCarpetaDePrueba } from './carpeta-de-prueba';
+import { cerrarTodo } from './cerrar';
 
 const CONTRASENA = 'tigre-morado-bajo-la-lluvia-73';
 
@@ -74,7 +76,7 @@ test.beforeAll(async () => {
     puerto: 0,
     hosts: { app: '127.0.0.1', idp: 'localhost', portal: 'localhost' },
   });
-  carpeta = mkdtempSync(path.join(os.tmpdir(), 'qatlas-e2e-autenticado-'));
+  carpeta = crearCarpetaDePrueba();
   ({ app, page } = await lanzarApp(electron, carpeta));
   await entrada('Contraseña maestra').fill(CONTRASENA);
   await entrada('Repetí la contraseña').fill(CONTRASENA);
@@ -96,10 +98,18 @@ test.beforeAll(async () => {
   await expect(titulo('App del sandbox')).toBeVisible();
 });
 
+// Cada paso se intenta aunque falle otro; lo que el beforeAll no creó se saltea (cerrar.ts).
 test.afterAll(async () => {
-  await app.close();
-  await sitio.cerrar();
-  rmSync(carpeta, { recursive: true, force: true, maxRetries: 5 });
+  await cerrarTodo([
+    [app, () => app.close()],
+    [sitio, () => sitio.cerrar()],
+    [
+      carpeta,
+      () => {
+        rmSync(carpeta, { recursive: true, force: true, maxRetries: 5 });
+      },
+    ],
+  ]);
 });
 
 test(

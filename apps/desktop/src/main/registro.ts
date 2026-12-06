@@ -28,6 +28,10 @@ export const CODIGOS_PERMITIDOS: ReadonlySet<string> = new Set([
   'dependencias',
   'pantalla',
   'otra',
+  // Por qué se omitió una captura (MotivoCapturaOmitida del runner).
+  'mascaras-sin-respuesta',
+  'mascaras-sin-lectura',
+  'captura-error',
   // Procesos.
   'proxy',
   'runner',
