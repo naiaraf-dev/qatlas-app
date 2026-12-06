@@ -35,3 +35,9 @@ export function verificarBinariosDeInstalacion(
   destino?: string,
   registro?: RegistroNativos,
 ): string[];
+export const BINARIOS_DE_BUILD: Record<string, Record<string, string>>;
+export function verificarBinariosDeBuild(
+  raiz: string,
+  destino?: string,
+  registro?: RegistroNativos,
+): string[];

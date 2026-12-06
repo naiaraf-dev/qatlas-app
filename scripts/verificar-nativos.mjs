@@ -1,7 +1,10 @@
 /**
  * Verifica que cada módulo nativo instalado esté en `scripts/nativos-hashes.json` (ADR 007): la versión
- * registrada y el SHA-256 de cada `.node`, de todas las plataformas que trae el paquete. Corre en el CI
- * después de `npm ci` y dentro de `npm run check`. Si algo no coincide, sale con 1.
+ * registrada y el SHA-256 de cada `.node`, de todas las plataformas que trae el paquete. También los
+ * binarios de build (rolldown, Tailwind oxide y Lightning CSS) y los de instalación (extract-zip) de este
+ * destino: registrados solo para win32-x64 y linux-x64 (glibc); en otro destino falla. Corre en el CI
+ * después de `npm ci`, dentro de `npm run check` y antes de cada build (apps/desktop). Si algo no
+ * coincide, sale con 1.
  *
  *   node scripts/verificar-nativos.mjs              verifica
  *   node scripts/verificar-nativos.mjs --calcular   imprime los hashes de lo instalado, para registrar
@@ -10,7 +13,13 @@
  */
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { calcularRegistro, verificarInstalados } from './nativos.mjs';
+import {
+  calcularRegistro,
+  destinoActual,
+  verificarBinariosDeBuild,
+  verificarBinariosDeInstalacion,
+  verificarInstalados,
+} from './nativos.mjs';
 
 const argumentos = process.argv.slice(2);
 const indiceRaiz = argumentos.indexOf('--raiz');
@@ -24,7 +33,17 @@ if (argumentos.includes('--calcular')) {
   process.exit(0);
 }
 
-const problemas = verificarInstalados(raiz);
+let problemas;
+try {
+  const destino = destinoActual();
+  problemas = [
+    ...verificarInstalados(raiz),
+    ...verificarBinariosDeBuild(raiz, destino),
+    ...verificarBinariosDeInstalacion(raiz, destino),
+  ];
+} catch (error) {
+  problemas = [`no se pudo verificar: ${error instanceof Error ? error.message : String(error)}`];
+}
 if (problemas.length > 0) {
   console.error('[nativos] No coinciden con el registro (ADR 007):');
   for (const problema of problemas) console.error(`[nativos] - ${problema}`);

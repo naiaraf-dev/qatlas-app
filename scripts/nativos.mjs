@@ -232,3 +232,82 @@ export function verificarBinariosDeInstalacion(
   }
   return problemas;
 }
+
+/**
+ * Binarios que corren al construir (Vite, electron-vite y Tailwind): familia → paquete que se carga en cada
+ * destino. No van en la app, pero un binario alterado puede cambiar lo que se empaqueta.
+ */
+export const BINARIOS_DE_BUILD = {
+  rolldown: {
+    'win32-x64': '@rolldown/binding-win32-x64-msvc',
+    'linux-x64-gnu': '@rolldown/binding-linux-x64-gnu',
+  },
+  '@tailwindcss/oxide': {
+    'win32-x64': '@tailwindcss/oxide-win32-x64-msvc',
+    'linux-x64-gnu': '@tailwindcss/oxide-linux-x64-gnu',
+  },
+  lightningcss: {
+    'win32-x64': 'lightningcss-win32-x64-msvc',
+    'linux-x64-gnu': 'lightningcss-linux-x64-gnu',
+  },
+};
+
+/** Los binarios de una carpeta de paquete, relativos y con barras normales (sin node_modules anidados). */
+function binariosDelPaquete(carpeta) {
+  const encontrados = [];
+  const recorrer = (actual) => {
+    for (const entrada of readdirSync(actual, { withFileTypes: true })) {
+      const ruta = path.join(actual, entrada.name);
+      if (entrada.isDirectory()) {
+        if (entrada.name !== 'node_modules') recorrer(ruta);
+      } else if (/\.(node|exe|dll|so|dylib)$/i.test(entrada.name)) {
+        encontrados.push(path.relative(carpeta, ruta).split(path.sep).join('/'));
+      }
+    }
+  };
+  recorrer(carpeta);
+  return encontrados.sort();
+}
+
+/**
+ * Los binarios de build de este destino, antes de construir. Falla cerrado: un destino sin hash registrado,
+ * el paquete de este destino que no está, una versión sin registrar (una actualización), un binario de más,
+ * uno registrado que falta o un hash distinto.
+ */
+export function verificarBinariosDeBuild(
+  raiz,
+  destino = destinoActual(),
+  registro = leerRegistro(raiz),
+) {
+  const problemas = [];
+  for (const [familia, porDestino] of Object.entries(BINARIOS_DE_BUILD)) {
+    const paquete = porDestino[destino];
+    if (!paquete) {
+      problemas.push(`${familia}: no hay binario registrado para ${destino}`);
+      continue;
+    }
+    const copias = copiasInstaladas(raiz, paquete);
+    if (copias.length === 0) problemas.push(`${paquete}: no está instalado`);
+    for (const carpeta of copias) {
+      const { version } = JSON.parse(readFileSync(path.join(carpeta, 'package.json'), 'utf8'));
+      const registrados = registro[paquete]?.[version];
+      if (!registrados) {
+        problemas.push(
+          `${paquete} ${version}: versión no registrada en scripts/nativos-hashes.json`,
+        );
+        continue;
+      }
+      const instalados = binariosDelPaquete(carpeta);
+      for (const archivo of instalados) {
+        if (!registrados[archivo]) {
+          problemas.push(`${paquete} ${version}: ${archivo} no está en el registro`);
+        }
+      }
+      for (const [archivo, esperado] of Object.entries(registrados)) {
+        const problema = problemaDeArchivo(paquete, version, carpeta, archivo, esperado);
+        if (problema) problemas.push(problema);
+      }
+    }
+  }
+  return problemas;
+}
