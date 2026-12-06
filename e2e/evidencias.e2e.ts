@@ -14,6 +14,7 @@
  */
 import { randomInt } from 'node:crypto';
 import { readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { readdir, readFile, stat } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
@@ -298,6 +299,61 @@ function esImagenOVideo(ruta: string): boolean {
  */
 const VENTANA_PUNTO_6_MS = 15_000;
 
+/**
+ * Busca las marcas, y las imágenes o videos, en una carpeta, **sin bloquear**: en este archivo la app y el
+ * runner corren en el mismo proceso que el test, y una búsqueda sincrónica los frena (medido: recorrer el
+ * temporal del sistema llevaba unos 3,7 s por vuelta, la corrida pasaba a unos 2 minutos, y el runner llegaba
+ * a quedarse sin la respuesta para tapar la captura). Cada archivo se lee una sola vez.
+ */
+async function buscarSinBloquear(
+  carpeta: string,
+  marcas: readonly string[],
+  hallado: Set<string>,
+  opciones: { desde?: number; saltear?: string; nombre: (ruta: string) => string },
+): Promise<void> {
+  const buscadas = marcas.map((m) => [m, Buffer.from(m)] as const);
+  const recorrer = async (actual: string): Promise<void> => {
+    let nombres: string[];
+    try {
+      nombres = await readdir(actual);
+    } catch {
+      return;
+    }
+    for (const nombre of nombres) {
+      const ruta = path.join(actual, nombre);
+      if (opciones.saltear && ruta.startsWith(opciones.saltear)) continue;
+      try {
+        const info = await stat(ruta);
+        if (info.isDirectory()) {
+          await recorrer(ruta);
+          continue;
+        }
+        if (info.mtimeMs < (opciones.desde ?? 0)) continue;
+        const contenido = await readFile(ruta);
+        if (esImagenOVideoPorContenido(ruta, contenido)) {
+          hallado.add(`imagen o video: ${opciones.nombre(ruta)}`);
+        }
+        for (const [marca, bytes] of buscadas) {
+          if (contenido.includes(bytes)) hallado.add(`${marca} en ${opciones.nombre(ruta)}`);
+        }
+      } catch {
+        // Se borró mientras se miraba, o es de otro proceso y está abierto.
+      }
+    }
+  };
+  await recorrer(carpeta);
+}
+
+function esImagenOVideoPorContenido(ruta: string, contenido: Buffer): boolean {
+  if (IMAGEN_O_VIDEO.test(ruta)) return true;
+  const inicio = contenido.subarray(0, 8);
+  return (
+    (inicio[0] === 0xff && inicio[1] === 0xd8 && inicio[2] === 0xff) ||
+    inicio.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47])) ||
+    inicio.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]))
+  );
+}
+
 function archivos(carpeta: string, desde = 0): string[] {
   const salida: string[] = [];
   const recorrer = (actual: string) => {
@@ -334,27 +390,31 @@ test(
       const inicio = Date.now() - 1000;
       const marcas = [DATOS.nombre, DATOS.nota, DATOS.documento, valorDeCampo(7)];
       const hallado = new Set<string>();
-      // Lo que sea del sistema y no del test: del temporal del sistema solo se mira lo nuevo, y solo
-      // contenido de la página o restos de la grabación de Playwright.
-      const mirar = () => {
+      // Mientras corre, solo donde escribe QAtlas: la carpeta de datos y el perfil de la ejecución (su
+      // TEMP, `conTemporal`). Chromium escribe sus temporales ahí, así que el temporal del sistema no recibe
+      // nada de la ejecución mientras corre; se recorre una vez al final, con el runner cerrado.
+      const mirar = async () => {
         for (const carpeta of [app.datos, app.temporal]) {
-          for (const ruta of archivos(carpeta)) {
-            if (esImagenOVideo(ruta)) hallado.add(`imagen o video: ${path.relative(raiz, ruta)}`);
-          }
-          for (const marca of marcas) {
-            for (const ruta of archivosCon(carpeta, marca)) hallado.add(`${marca} en ${ruta}`);
-          }
+          await buscarSinBloquear(carpeta, marcas, hallado, {
+            nombre: (ruta) => path.relative(raiz, ruta),
+          });
+        }
+      };
+      // Del temporal del sistema, solo lo nuevo y lo que no es del test: el contenido de la página o restos
+      // de la grabación de Playwright. Una imagen cualquiera de otro programa no es de la prueba.
+      const mirarElSistema = async () => {
+        const delSistema = new Set<string>();
+        await buscarSinBloquear(temporalDelSistema, marcas, delSistema, {
+          desde: inicio,
+          saltear: raiz,
+          nombre: () => 'el temporal del sistema',
+        });
+        for (const encontrado of delSistema) {
+          if (!encontrado.startsWith('imagen o video')) hallado.add(encontrado);
         }
         for (const ruta of archivos(temporalDelSistema, inicio)) {
-          if (ruta.startsWith(raiz)) continue;
-          if (/playwright-artifacts|\.webm$|\.trace$/.test(ruta)) hallado.add(`temporal: ${ruta}`);
-          try {
-            const contenido = readFileSync(ruta);
-            for (const marca of marcas) {
-              if (contenido.includes(Buffer.from(marca))) hallado.add(`temporal con ${marca}`);
-            }
-          } catch {
-            // Un archivo de otro proceso, abierto o ya borrado.
+          if (!ruta.startsWith(raiz) && /playwright-artifacts|\.webm$|\.trace$/.test(ruta)) {
+            hallado.add('restos de la grabación de Playwright en el temporal del sistema');
           }
         }
       };
@@ -387,7 +447,7 @@ test(
         Date.now() - sincronizado < VENTANA_PUNTO_6_MS
       ) {
         if (sincronizado === null && fichaRegistrada()) sincronizado = Date.now();
-        mirar();
+        await mirar();
         vueltas += 1;
         const estado = app.ejecuciones
           .listar(proyecto)
@@ -395,7 +455,7 @@ test(
         terminada = estado === 'finalizada' || estado === 'fallida' || estado === 'cancelada';
         // Terminó sin llegar al punto de sincronización: no se puede afirmar nada.
         if (terminada && sincronizado === null && !fichaRegistrada()) break;
-        await new Promise((listo) => setTimeout(listo, 100));
+        await new Promise((listo) => setTimeout(listo, 250));
       }
       expect(
         sincronizado,
@@ -403,7 +463,8 @@ test(
       ).not.toBeNull();
       // Otra vez al final, con el runner y su navegador ya cerrados: nada sigue escribiendo.
       await expect.poll(() => app.runnersTerminados(), { timeout: 30_000 }).toBe(true);
-      mirar();
+      await mirar();
+      await mirarElSistema();
       // Se miró de verdad mientras corría, y la ejecución grabó: hay video y capturas cifrados.
       expect(vueltas).toBeGreaterThan(5);
       const { lista } = await app.evidenciasDe(lanzada.ejecucionId);
