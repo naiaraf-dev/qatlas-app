@@ -299,7 +299,7 @@ export function crearRunner({
         grabacion?.procesados(recibido.fotogramas);
         return;
       case 'tapar-en-captura':
-        grabacion?.mascaras(recibido.indices);
+        grabacion?.mascaras(recibido.solicitud, recibido.indices);
         return;
       default:
         ejecutar(recibido).then(

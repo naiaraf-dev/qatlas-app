@@ -51,6 +51,7 @@ const RESUMEN = {
   videos: 0,
   fotogramasPerdidos: 0,
   topesAlcanzados: [],
+  capturasOmitidas: 0,
 } satisfies ResumenEjecucion;
 
 const destinos: Destinos = {

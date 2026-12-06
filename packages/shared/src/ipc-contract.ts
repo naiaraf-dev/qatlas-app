@@ -359,6 +359,8 @@ export const ResumenEjecucion = z
     videos: Cantidad,
     fotogramasPerdidos: Cantidad,
     topesAlcanzados: z.array(z.enum(['capturas', 'video'])).max(2),
+    // Capturas que no se tomaron porque no se supo a tiempo qué tapar: falla cerrado, nunca una sin tapar.
+    capturasOmitidas: Cantidad,
   })
   .strict();
 export type ResumenEjecucion = z.infer<typeof ResumenEjecucion>;

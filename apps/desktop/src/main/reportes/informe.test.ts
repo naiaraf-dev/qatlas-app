@@ -32,6 +32,7 @@ const RESUMEN: ResumenEjecucion = {
   videos: 0,
   fotogramasPerdidos: 0,
   topesAlcanzados: [],
+  capturasOmitidas: 0,
 };
 
 const DATOS: DatosInforme = {

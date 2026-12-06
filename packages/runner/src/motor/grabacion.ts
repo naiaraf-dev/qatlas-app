@@ -1,5 +1,10 @@
 import type { CDPSession, Page, Request } from 'playwright-core';
-import type { EventoTraza, MensajeDelRunner, OpcionesEvidencias } from '../protocolo';
+import type {
+  EventoTraza,
+  MensajeDelRunner,
+  MotivoCapturaOmitida,
+  OpcionesEvidencias,
+} from '../protocolo';
 
 /**
  * Las evidencias de un escaneo, del lado del runner (semana 7b, ADR 035 a 038). Nada se escribe en
@@ -177,8 +182,16 @@ export class Grabacion {
   private readonly tramoDe = new WeakMap<Request, number | null>();
   private readonly pendientes = new Set<Promise<unknown>>();
   private readonly inicio: number;
-  /** Quien espera la respuesta del principal sobre qué tapar en la captura. Hay una a la vez. */
-  private esperaDeMascaras: ((indices: readonly number[] | null) => void) | null = null;
+  /**
+   * Quien espera la respuesta del principal sobre qué tapar en la captura, con el número del pedido. Hay una
+   * a la vez, y solo la resuelve la respuesta a ese pedido: una tardía (de una captura que ya se omitió) se
+   * descarta, nunca tapa otra página con los índices de otra lista de textos.
+   */
+  private esperaDeMascaras: {
+    solicitud: number;
+    listo: (indices: readonly number[] | null) => void;
+  } | null = null;
+  private solicitudes = 0;
 
   constructor(
     private readonly opciones: OpcionesEvidencias,
@@ -199,35 +212,50 @@ export class Grabacion {
   }
 
   /** La respuesta del principal: qué textos tienen un secreto y hay que tapar (EVI-04). */
-  mascaras(indices: readonly number[]): void {
+  mascaras(solicitud: number, indices: readonly number[]): void {
     const espera = this.esperaDeMascaras;
+    // Una respuesta a otro pedido (tardía, o repetida) no se usa.
+    if (espera?.solicitud !== solicitud) return;
     this.esperaDeMascaras = null;
-    espera?.(indices);
+    espera.listo(indices);
   }
 
   /**
    * Los elementos con un secreto a la vista: el principal pasa su texto por la redacción, con las
    * credenciales del proyecto, y dice cuáles tapar. Sin respuesta a tiempo, null: no hay captura.
    */
-  private async secretosALaVista(cdp: CDPSession, tramo: number): Promise<string[] | null> {
+  private async secretosALaVista(
+    cdp: CDPSession,
+    tramo: number,
+  ): Promise<{ xpaths: string[] } | { omitida: MotivoCapturaOmitida }> {
     const elementos =
       (await conLimite(
         this.enMundoAislado<{ xpath: string; texto: string }[]>(cdp, EXPRESION_TEXTOS_VISIBLES),
         LIMITE_LECTURA_MS,
       ).catch(() => null)) ?? null;
-    if (!elementos) return null;
-    if (elementos.length === 0) return [];
+    if (!elementos) return { omitida: 'mascaras-sin-lectura' };
+    if (elementos.length === 0) return { xpaths: [] };
+    this.solicitudes += 1;
+    const solicitud = this.solicitudes;
     const respuesta = new Promise<readonly number[] | null>((listo) => {
-      this.esperaDeMascaras = listo;
+      this.esperaDeMascaras = { solicitud, listo };
     });
-    this.enviar({ tipo: 'textos-de-captura', tramo, textos: elementos.map((e) => e.texto) });
+    this.enviar({
+      tipo: 'textos-de-captura',
+      tramo,
+      solicitud,
+      textos: elementos.map((e) => e.texto),
+    });
     const indices = await conLimite(respuesta, LIMITE_MASCARAS_MS).catch(() => null);
-    this.esperaDeMascaras = null;
-    if (!indices) return null;
-    return indices.flatMap((i) => {
-      const elemento = elementos[i];
-      return elemento ? [elemento.xpath] : [];
-    });
+    // Sin respuesta a tiempo, este pedido se da por perdido: lo que llegue después se descarta.
+    if (this.esperaDeMascaras?.solicitud === solicitud) this.esperaDeMascaras = null;
+    if (!indices) return { omitida: 'mascaras-sin-respuesta' };
+    return {
+      xpaths: indices.flatMap((i) => {
+        const elemento = elementos[i];
+        return elemento ? [elemento.xpath] : [];
+      }),
+    };
   }
 
   /** Cada página nueva del crawler. El screencast, solo si hay video. */
@@ -330,13 +358,16 @@ export class Grabacion {
         LIMITE_LECTURA_MS,
       ).catch(() => null);
       const conSecretos = await this.secretosALaVista(cdp, tramo);
-      // Sin saber qué tiene secretos, la captura podría mostrar uno: no se toma.
-      if (!conSecretos) return;
+      // Sin saber qué tiene secretos, la captura podría mostrar uno: no se toma, y se informa.
+      if ('omitida' in conSecretos) {
+        this.enviar({ tipo: 'captura-omitida', tramo, motivo: conSecretos.omitida });
+        return;
+      }
       const selectores = [
         SELECTOR_CONTRASENAS,
         ...this.opciones.selectoresSensibles,
         ...(this.opciones.enmascararFormularios ? [SELECTOR_CAMPOS] : []),
-        ...conSecretos.map((xpath) => `xpath=${xpath}`),
+        ...conSecretos.xpaths.map((xpath) => `xpath=${xpath}`),
       ];
       const mascaras = selectores.map((s) => pagina.locator(s));
       let enmascarados = 0;
@@ -360,6 +391,7 @@ export class Grabacion {
       });
     } catch {
       // Un selector inválido o una página que no responde: sin captura, nunca una sin tapar.
+      this.enviar({ tipo: 'captura-omitida', tramo, motivo: 'captura-error' });
     }
   }
 

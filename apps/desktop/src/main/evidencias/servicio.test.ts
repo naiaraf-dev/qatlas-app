@@ -3,7 +3,7 @@
  * (f5), los topes, la retención (EVI-06) y el modo datos sensibles (f6). Sin runner: los mensajes se
  * entregan como los mandaría.
  */
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -12,6 +12,7 @@ import type { MensajeAlRunner, MensajeDelRunner } from '@qatlas/runner';
 import { EXCLUSIONES_POR_DEFECTO, PROYECTO_POR_DEFECTO } from '@qatlas/shared';
 import { ServicioBoveda } from '../boveda/servicio';
 import { ServicioProyectos } from '../proyectos/servicio';
+import { iniciarRegistro } from '../registro';
 import { carpetaEvidencias } from './almacen';
 import { LIMITES_EVIDENCIAS, ServicioEvidencias, type EvidenciasDeEjecucion } from './servicio';
 
@@ -419,6 +420,18 @@ describe('Modo datos sensibles sobre lo que ya existe (f6)', () => {
   });
 });
 
+/** El log técnico del proceso principal, en una carpeta de esta prueba, para leer lo que se registró. */
+function conRegistro() {
+  const logs = path.join(carpeta, 'logs');
+  mkdirSync(logs, { recursive: true });
+  iniciarRegistro({ carpeta: logs, consola: false });
+  return {
+    lineas: () =>
+      readdirSync(logs).flatMap((n) => readFileSync(path.join(logs, n), 'utf8').split('\n')),
+    cerrar: () => undefined,
+  };
+}
+
 describe('Secretos a la vista en la captura (EVI-04)', () => {
   it('dice qué textos visibles tienen un secreto, sin guardar nada', async () => {
     const { id, ev } = ejecucion(crearProyecto());
@@ -426,10 +439,30 @@ describe('Secretos a la vista en la captura (EVI-04)', () => {
     ev.recibir({
       tipo: 'textos-de-captura',
       tramo: 1,
+      solicitud: 7,
       textos: ['Hola', `token ${token}`, 'Ficha de cliente'],
     });
-    expect(alRunner).toEqual([{ tipo: 'tapar-en-captura', indices: [1] }]);
+    // Responde al mismo pedido: el runner descarta una respuesta a otro.
+    expect(alRunner).toEqual([{ tipo: 'tapar-en-captura', solicitud: 7, indices: [1] }]);
     await ev.terminar(false);
     expect(evidencias.listar(id)).toEqual([]);
+  });
+
+  it('una captura omitida (falla cerrado del runner) se cuenta y se registra, sin la URL', async () => {
+    const { id, ev } = ejecucion(crearProyecto());
+    const registrado = conRegistro();
+    ev.recibir({ tipo: 'captura-omitida', tramo: 1, motivo: 'mascaras-sin-respuesta' });
+    const resumen = await ev.terminar(false);
+    expect(resumen.capturasOmitidas).toBe(1);
+    expect(resumen.capturas).toBe(0);
+    expect(evidencias.listar(id)).toEqual([]);
+    const lineas = registrado.lineas();
+    expect(
+      lineas.some(
+        (l) => l.includes('evidencia.captura-omitida') && l.includes('mascaras-sin-respuesta'),
+      ),
+    ).toBe(true);
+    expect(lineas.join('\n')).not.toMatch(/https?:/);
+    registrado.cerrar();
   });
 });

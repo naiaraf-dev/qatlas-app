@@ -32,6 +32,7 @@ import {
 } from '@qatlas/shared';
 import type { ServicioBoveda } from '../boveda/servicio';
 import { REDACTOR, type Redactor } from '../ejecuciones/redaccion';
+import { registrar } from '../registro';
 import type { ServicioProyectos } from '../proyectos/servicio';
 import {
   borrarArchivo,
@@ -85,12 +86,26 @@ const SEVERIDADES_QUE_CONSERVAN: ReadonlySet<SeveridadHallazgo> = new Set([
 
 type MensajeDeEvidencia = Extract<
   MensajeDelRunner,
-  { tipo: 'tramo-inicio' | 'tramo-fin' | 'fotograma' | 'captura' | 'traza' | 'textos-de-captura' }
+  {
+    tipo:
+      | 'tramo-inicio'
+      | 'tramo-fin'
+      | 'fotograma'
+      | 'captura'
+      | 'traza'
+      | 'textos-de-captura'
+      | 'captura-omitida';
+  }
 >;
 
 export type ResumenEvidencias = Pick<
   ResumenEjecucion,
-  'capturas' | 'videos' | 'fotogramasPerdidos' | 'topesAlcanzados' | 'secretosRedactados'
+  | 'capturas'
+  | 'capturasOmitidas'
+  | 'videos'
+  | 'fotogramasPerdidos'
+  | 'topesAlcanzados'
+  | 'secretosRedactados'
 >;
 
 const TIPOS_DE_MENSAJE: ReadonlySet<string> = new Set([
@@ -100,6 +115,7 @@ const TIPOS_DE_MENSAJE: ReadonlySet<string> = new Set([
   'captura',
   'traza',
   'textos-de-captura',
+  'captura-omitida',
 ]);
 export const esMensajeDeEvidencia = (mensaje: MensajeDelRunner): mensaje is MensajeDeEvidencia =>
   TIPOS_DE_MENSAJE.has(mensaje.tipo);
@@ -159,6 +175,8 @@ export class EvidenciasDeEjecucion {
   private har: (ArchivoEnCurso & { entradas: number; secretos: number }) | null = null;
   private readonly inicio: number;
   private capturas = 0;
+  /** Capturas que el runner no tomó por no saber a tiempo qué tapar (falla cerrado). */
+  private capturasOmitidas = 0;
   private videos = 0;
   private perdidos = 0;
   private bytesVideo = 0;
@@ -186,7 +204,16 @@ export class EvidenciasDeEjecucion {
   recibir(mensaje: MensajeDeEvidencia): void {
     if (mensaje.tipo === 'textos-de-captura') {
       // Fuera de la cola: el runner espera esto para tomar la captura, y no escribe nada.
-      this.responderMascaras(mensaje.textos);
+      this.responderMascaras(mensaje.solicitud, mensaje.textos);
+      return;
+    }
+    if (mensaje.tipo === 'captura-omitida') {
+      // Falla cerrado del runner: no se sabía a tiempo qué tapar. Al log, el motivo y el ID; nunca la URL.
+      this.capturasOmitidas += 1;
+      registrar('evidencia.captura-omitida', {
+        ejecucion: this.p.ejecucionId,
+        motivo: mensaje.motivo,
+      });
       return;
     }
     if (mensaje.tipo === 'fotograma') {
@@ -207,14 +234,14 @@ export class EvidenciasDeEjecucion {
    * Qué textos visibles tienen un secreto, con la misma redacción de todo lo demás (patrones y las
    * credenciales del proyecto). El runner tapa esos elementos en la captura. Nada de esto se guarda.
    */
-  private responderMascaras(textos: readonly string[]): void {
+  private responderMascaras(solicitud: number, textos: readonly string[]): void {
     const opciones = { comparador: this.p.comparador() };
     const indices: number[] = [];
     textos.forEach((texto, indice) => {
       if (this.servicio.redactor.texto(texto, opciones).registros.length > 0) indices.push(indice);
     });
     try {
-      this.p.enviarAlRunner({ tipo: 'tapar-en-captura', indices });
+      this.p.enviarAlRunner({ tipo: 'tapar-en-captura', solicitud, indices });
     } catch {
       // El runner ya salió: no hay captura que tomar.
     }
@@ -527,6 +554,7 @@ export class EvidenciasDeEjecucion {
   resumen(): ResumenEvidencias {
     return {
       capturas: this.capturas,
+      capturasOmitidas: this.capturasOmitidas,
       videos: this.videos,
       fotogramasPerdidos: this.perdidos,
       topesAlcanzados: [...this.topes].sort(),

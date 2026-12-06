@@ -749,6 +749,7 @@ describe('TS-08 · Ejecuciones y prueba de login', () => {
         videos: 0,
         fotogramasPerdidos: 0,
         topesAlcanzados: [],
+        capturasOmitidas: 0,
       },
       rol: null,
     };

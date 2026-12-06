@@ -18,6 +18,7 @@ import { readdir, readFile, stat } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
+import type { ResumenEjecucion } from '@qatlas/shared';
 import { chromium } from 'playwright-core';
 import { opcionesChromium } from '../packages/runner/src/motor/opciones-chromium';
 import {
@@ -29,7 +30,14 @@ import {
   valorDeCampo,
   type SandboxActivo,
 } from '../apps/sandbox-site/src/servidor.mjs';
-import { archivosCon, armar, conTemporal, enTexto, type AppEnProceso } from './app-en-proceso';
+import {
+  archivosCon,
+  armar,
+  conTemporal,
+  enTexto,
+  type AppEnProceso,
+  type RespuestaDeMascaras,
+} from './app-en-proceso';
 import { vigilarEntorno } from './entorno';
 import { contiene, crearOcr, esperarSinSecretos, leerTodas, type Ocr } from './ocr';
 import { vigilarProcesos } from './procesos';
@@ -60,12 +68,15 @@ test.afterAll(async () => {
 });
 
 /** Corre `cuerpo` con una app nueva en una carpeta propia, y la cierra y la borra al final. */
-async function conApp(cuerpo: (app: AppEnProceso, raiz: string) => Promise<void>): Promise<void> {
+async function conApp(
+  cuerpo: (app: AppEnProceso, raiz: string) => Promise<void>,
+  respuestaDeMascaras: RespuestaDeMascaras = 'normal',
+): Promise<void> {
   const raiz = crearCarpetaDePrueba();
   let abierta: AppEnProceso | undefined;
   try {
     await conTemporal(path.join(raiz, 'tmp'), async () => {
-      const app = await armar(raiz, sitio);
+      const app = await armar(raiz, sitio, undefined, respuestaDeMascaras);
       abierta = app;
       await cuerpo(app, raiz);
       expect(app.runnersTerminados()).toBe(true);
@@ -288,6 +299,82 @@ function esImagenOVideo(ruta: string): boolean {
     return false;
   }
 }
+
+/**
+ * EVI-04, falla cerrado: antes de una captura, el runner pregunta al principal qué textos tienen un secreto.
+ * Si la respuesta no llega a tiempo (una máquina lenta o cargada), la captura no se toma: nunca una sin tapar.
+ * La página `/evidencias/visible` muestra el canario, que es el secreto de una credencial del proyecto: solo
+ * se tapa si llega la respuesta. Lo que se mira son las capturas; el video no se tapa nunca, por diseño
+ * (EXP-02: se marca «puede contener datos sensibles» y el modo datos sensibles lo apaga).
+ */
+async function escanearLaPaginaConElCanario(
+  app: AppEnProceso,
+): Promise<{ id: string; resumen: () => ResumenEjecucion | undefined }> {
+  const proyecto = app.crearProyecto('Canario a la vista', '/evidencias/visible', [], {
+    maxPaginas: 1,
+  });
+  app.credencial(proyecto, 'admin', 'formulario', `${app.origen}/app/login`, CANARIO);
+  const id = await app.escanear(proyecto, null);
+  return { id, resumen: () => app.ejecuciones.listar(proyecto).find((e) => e.id === id)?.resumen };
+}
+
+const capturasDe = async (app: AppEnProceso, ejecucionId: string): Promise<Buffer[]> => {
+  const capturas: Buffer[] = [];
+  for (const e of app.evidencias.listar(ejecucionId).filter((x) => x.tipo === 'captura')) {
+    const vista = await app.evidencias.vista(e.id);
+    if (vista?.tipo === 'imagen') capturas.push(Buffer.from(vista.datos));
+  }
+  return capturas;
+};
+
+/** Lo que registró el log técnico de la app de prueba. */
+const registroDe = (app: AppEnProceso): string =>
+  readdirSync(path.join(app.datos, 'logs'))
+    .map((n) => readFileSync(path.join(app.datos, 'logs', n), 'utf8'))
+    .join('\n');
+
+for (const [caso, respuesta] of [
+  ['cortada', 'cortar'],
+  ['tardía (después del límite del runner)', { demoraMs: 7_000 }],
+] as const) {
+  test(
+    `EVI-04: con la respuesta sobre qué tapar ${caso}, la captura se omite, se registra y se informa`,
+    { tag: ['@seguridad', '@ocr', '@lento'] },
+    async () => {
+      await conApp(async (app) => {
+        const { id, resumen: leerResumen } = await escanearLaPaginaConElCanario(app);
+        // Falla cerrado: ninguna captura, así que ninguna puede mostrar el canario sin tapar.
+        expect(await capturasDe(app, id)).toEqual([]);
+        const resumen = leerResumen();
+        expect(resumen?.capturasOmitidas).toBe(1);
+        expect(resumen?.capturas).toBe(0);
+        // El log dice qué pasó, con el ID y el motivo, nunca la URL.
+        const registro = registroDe(app);
+        expect(registro).toContain('evidencia.captura-omitida');
+        expect(registro).toContain('mascaras-sin-respuesta');
+        expect(registro).toContain(id);
+        expect(registro).not.toContain('/evidencias/visible');
+        // Una respuesta tardía no se usa después: sigue sin haber captura.
+        expect(app.evidencias.listar(id).some((e) => e.tipo === 'captura')).toBe(false);
+      }, respuesta);
+    },
+  );
+}
+
+test(
+  'control de EVI-04: con la respuesta a tiempo, la captura se guarda con el canario tapado y el testigo se lee',
+  { tag: ['@seguridad', '@ocr', '@lento'] },
+  async () => {
+    await conApp(async (app) => {
+      const { id, resumen: leerResumen } = await escanearLaPaginaConElCanario(app);
+      const capturas = await capturasDe(app, id);
+      expect(capturas).toHaveLength(1);
+      // Cada captura muestra el testigo del sandbox y no el canario: estaba a la vista y se tapó.
+      await esperarSinSecretos(ocr, capturas, [CANARIO], 'evi04-a-tiempo');
+      expect(leerResumen()?.capturasOmitidas).toBe(0);
+    });
+  },
+);
 
 /**
  * Punto 6 (diagnóstico del nocturno, issue #38): mirar el disco en un instante fijo es una carrera, porque lo

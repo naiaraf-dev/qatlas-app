@@ -143,6 +143,7 @@ export const RESUMEN_VACIO: ResumenEjecucion = {
   videos: 0,
   fotogramasPerdidos: 0,
   topesAlcanzados: [],
+  capturasOmitidas: 0,
 };
 
 /** Un tramo de video abierto al terminar por uno de estos motivos se conserva: es la falla (f2). */
@@ -1340,6 +1341,7 @@ export class ServicioEjecuciones {
         motivo !== null && ERRORES_DEL_NAVEGADOR.has(motivo),
       );
       enCurso.resumen.capturas = resumen.capturas;
+      enCurso.resumen.capturasOmitidas = resumen.capturasOmitidas;
       enCurso.resumen.videos = resumen.videos;
       enCurso.resumen.fotogramasPerdidos = resumen.fotogramasPerdidos;
       enCurso.resumen.topesAlcanzados = resumen.topesAlcanzados;

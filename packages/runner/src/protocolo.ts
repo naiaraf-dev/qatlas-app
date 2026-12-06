@@ -163,10 +163,12 @@ export const MensajeAlRunner = z.discriminatedUnion('tipo', [
   // No hay login: límite, login fallido o pausa cancelada. El proceso principal sabe por qué.
   z.object({ tipo: z.literal('login-denegado') }).strict(),
   z.object({ tipo: z.literal('cancelar') }).strict(),
-  // Qué textos de la página tienen un secreto: esos elementos se tapan en la captura (EVI-04).
+  // Qué textos de la página tienen un secreto: esos elementos se tapan en la captura (EVI-04). `solicitud`
+  // dice a qué pedido responde: una respuesta tardía nunca se aplica a otra captura.
   z
     .object({
       tipo: z.literal('tapar-en-captura'),
+      solicitud: z.number().int().nonnegative(),
       indices: z.array(z.number().int().nonnegative()).max(2000),
     })
     .strict(),
@@ -254,6 +256,17 @@ export type EventoTraza = z.infer<typeof EventoTraza>;
 /** Tamaños máximos de lo que llega en bytes. Lo que pasa de esto se rechaza. */
 export const MAX_BYTES_FOTOGRAMA = 2 * 1024 * 1024;
 export const MAX_BYTES_CAPTURA = 15 * 1024 * 1024;
+
+/** Por qué no se tomó una captura: siempre falla cerrado, nunca una captura sin tapar. */
+export const MotivoCapturaOmitida = z.enum([
+  // El principal no dijo a tiempo qué tapar (máquina lenta o cargada).
+  'mascaras-sin-respuesta',
+  // No se pudo leer el texto visible de la página para preguntarlo.
+  'mascaras-sin-lectura',
+  // La captura con las máscaras falló (un selector inválido, una página que no responde).
+  'captura-error',
+]);
+export type MotivoCapturaOmitida = z.infer<typeof MotivoCapturaOmitida>;
 
 export const MensajeDelRunner = z.discriminatedUnion('tipo', [
   z
@@ -393,7 +406,17 @@ export const MensajeDelRunner = z.discriminatedUnion('tipo', [
     .object({
       tipo: z.literal('textos-de-captura'),
       tramo: Tramo,
+      solicitud: z.number().int().nonnegative(),
       textos: z.array(z.string().max(5000)).max(2000),
+    })
+    .strict(),
+  // Una captura que no se tomó porque no se pudo saber a tiempo qué tapar (falla cerrado): el principal lo
+  // registra y la interfaz la muestra como omitida.
+  z
+    .object({
+      tipo: z.literal('captura-omitida'),
+      tramo: Tramo,
+      motivo: MotivoCapturaOmitida,
     })
     .strict(),
 ]);
