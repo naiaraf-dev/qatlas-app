@@ -41,7 +41,7 @@
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
-    "@playwright/test": "1.65.1",
+    "@playwright/test": "1.65.2",
     "@tesseract.js-data/eng": "1.0.0",
     "@types/node": "22.20.7",
     "@vitest/coverage-v8": "5.1.2",

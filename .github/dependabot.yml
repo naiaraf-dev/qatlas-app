@@ -9,6 +9,14 @@ updates:
       interval: weekly
     open-pull-requests-limit: 5
     groups:
+      # Playwright va junto: una mitad sola deja dos copias de playwright-core con tipos que chocan
+      # (security-tests/playwright-una-version.test.ts, ADR 020). Va antes de «desarrollo» porque
+      # Dependabot asigna cada paquete al primer grupo que coincide.
+      playwright:
+        patterns:
+          - 'playwright-core'
+          - 'playwright'
+          - '@playwright/test'
       desarrollo:
         dependency-type: development
     ignore:
