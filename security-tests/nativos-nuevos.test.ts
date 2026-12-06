@@ -14,17 +14,20 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   CAMPOS_REQUERIDOS,
+  datosDe,
   deOtroRegistro,
   fechaDeCreacion,
   fechasDe,
   nativosDelLock,
   nativosEnDisco,
+  problemasDeAtestacion,
   problemasDeFecha,
   problemasDelRegistro,
   scriptsPermitidos,
   sinRegistrar,
   unir,
   type Consulta,
+  type DatosNpm,
   type Lock,
   type RegistroNativos,
 } from '../scripts/nativos-nuevos.mjs';
@@ -412,5 +415,78 @@ describe('Paquetes nativos: el resumen de cambios del registro en el CI', () => 
     const claude = readFileSync(path.join(RAIZ, 'CLAUDE.md'), 'utf8');
     expect(claude).toContain('nativos-revisados.json');
     expect(claude).toMatch(/consentimiento\s+explícito de la autora/);
+  });
+});
+
+describe('Paquetes nativos: la atestación de procedencia que dice el registro, en npm', () => {
+  const VERSION = LOCK.packages?.['node_modules/argon2']?.version ?? '';
+  const argon2 = new Map([['argon2', { claves: ['node_modules/argon2'], motivo: 'x' }]]);
+  const SLSA = { predicateType: 'https://slsa.dev/provenance/v1' };
+  /** El documento de npm de argon2 con la versión del lockfile, con o sin atestación. */
+  const documento = (attestations: unknown) => ({
+    status: 200,
+    cuerpo: {
+      time: { created: '2015-12-19T00:00:00.000Z' },
+      versions: { [VERSION]: { dist: attestations === undefined ? {} : { attestations } } },
+    },
+  });
+  const consultar = async (respuesta: Parameters<typeof registroFalso>[0][string]) =>
+    datosDe(['argon2'], registroFalso({ argon2: respuesta }).consultar);
+
+  it('argon2 está marcado con-atestacion, y con la atestación en npm pasa', async () => {
+    expect(REGISTRO.paquetes?.['argon2']?.procedencia).toBe('con-atestacion');
+    const datos = await consultar(
+      documento({ url: 'https://registry.npmjs.org/-/npm/v1/attestations/x', provenance: SLSA }),
+    );
+    expect(problemasDeAtestacion(argon2, datos, REGISTRO, LOCK)).toEqual([]);
+  });
+
+  it('control: la versión del lockfile sin atestación en npm falla', async () => {
+    const datos = await consultar(documento(undefined));
+    expect(problemasDeAtestacion(argon2, datos, REGISTRO, LOCK)).toEqual([
+      `argon2 ${VERSION}: no tiene atestación de procedencia en npm, y nativos-revisados.json dice con-atestacion`,
+    ]);
+  });
+
+  it('una atestación que no es de procedencia SLSA no cuenta', async () => {
+    const datos = await consultar(
+      documento({ provenance: { predicateType: 'https://example.com/otra' } }),
+    );
+    expect(problemasDeAtestacion(argon2, datos, REGISTRO, LOCK)).toHaveLength(1);
+  });
+
+  it('falla cerrado: sin respuesta, un error, sin versions, o una versión que npm no tiene', async () => {
+    const casos = [
+      await consultar(new Error('sin red')),
+      await consultar({ status: 500, cuerpo: {} }),
+      await consultar({ status: 200, cuerpo: { time: { created: '2015-12-19T00:00:00.000Z' } } }),
+      await consultar({
+        status: 200,
+        cuerpo: { time: { created: '2015-12-19T00:00:00.000Z' }, versions: { '0.0.1': {} } },
+      }),
+      new Map<string, DatosNpm | Error>(),
+    ];
+    for (const datos of casos) {
+      expect(problemasDeAtestacion(argon2, datos, REGISTRO, LOCK)).toHaveLength(1);
+    }
+  });
+
+  it('un paquete marcado sin-atestacion no se exige', async () => {
+    expect(REGISTRO.paquetes?.['electron']?.procedencia).toBe('sin-atestacion');
+    const electron = new Map([['electron', { claves: ['node_modules/electron'], motivo: 'x' }]]);
+    const datos = await datosDe(
+      ['electron'],
+      registroFalso({
+        electron: { status: 200, cuerpo: { time: { created: '2012-05-18' }, versions: {} } },
+      }).consultar,
+    );
+    expect(problemasDeAtestacion(electron, datos, REGISTRO, LOCK)).toEqual([]);
+  });
+
+  it('el control con red del CI lo corre', () => {
+    const fuente = readFileSync(path.join(RAIZ, 'scripts/nativos-nuevos.mjs'), 'utf8');
+    expect(fuente).toContain(
+      'problemas.push(...problemasDeAtestacion(nativos, datos, registro, lock));',
+    );
   });
 });

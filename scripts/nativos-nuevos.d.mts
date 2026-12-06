@@ -73,3 +73,21 @@ export function fechasDe(
   nombres: string[],
   consultar?: Consulta,
 ): Promise<Map<string, string | Error>>;
+
+export interface DatosNpm {
+  creado: string;
+  versiones: string[];
+  atestadas: string[];
+}
+export function datosDeNpm(nombre: string, consultar?: Consulta): Promise<DatosNpm>;
+export function datosDe(
+  nombres: string[],
+  consultar?: Consulta,
+): Promise<Map<string, DatosNpm | Error>>;
+export function fechasDesde(datos: Map<string, DatosNpm | Error>): Map<string, string | Error>;
+export function problemasDeAtestacion(
+  nativos: Nativos,
+  datos: Map<string, DatosNpm | Error>,
+  registro: RegistroNativos,
+  lock: Lock,
+): string[];

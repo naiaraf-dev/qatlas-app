@@ -22,6 +22,9 @@
  *   node scripts/nativos-nuevos.mjs              registro y fechas (CI)
  *   node scripts/nativos-nuevos.mjs --sin-red    solo el registro (lo usa la suite de seguridad)
  *
+ * Además, cada uno marcado `con-atestacion` tiene que tenerla en npm (`dist.attestations`, procedencia
+ * SLSA) en la versión del lockfile. La firma de la atestación la verifica `npm audit signatures` en el CI.
+ *
  * Los mensajes no llevan rutas: el log del CI es público.
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -275,6 +278,17 @@ export function deOtroRegistro(nativos, lock) {
 
 /** La fecha de creación de un paquete en el registro de npm. Lanza si no se puede obtener. */
 export async function fechaDeCreacion(nombre, consultar = fetch) {
+  return (await datosDeNpm(nombre, consultar)).creado;
+}
+
+/** Una atestación de procedencia SLSA, como la publica npm en `dist.attestations` de cada versión. */
+const PROCEDENCIA_SLSA = /^https:\/\/slsa\.dev\/provenance\//;
+
+/**
+ * Lo que se consulta de un paquete en el registro público de npm: su fecha de creación, sus versiones y las
+ * que tienen atestación de procedencia. Falla si la respuesta no es válida.
+ */
+export async function datosDeNpm(nombre, consultar = fetch) {
   const url = `${REGISTRO_NPM}${nombre.replace('/', '%2f')}`;
   const respuesta = await consultar(url, {
     headers: { accept: 'application/json' },
@@ -284,24 +298,78 @@ export async function fechaDeCreacion(nombre, consultar = fetch) {
   const documento = await respuesta.json();
   const creado = documento?.time?.created;
   if (typeof creado !== 'string') throw new Error('la respuesta no trae time.created');
-  return creado;
+  // Sin versions, la fecha sirve igual; para la atestación, ninguna versión existe y falla cerrado.
+  const versiones =
+    typeof documento?.versions === 'object' && documento.versions !== null
+      ? documento.versions
+      : {};
+  const atestadas = Object.entries(versiones)
+    .filter(([, datos]) => {
+      const tipo = datos?.dist?.attestations?.provenance?.predicateType;
+      return typeof tipo === 'string' && PROCEDENCIA_SLSA.test(tipo);
+    })
+    .map(([version]) => version);
+  return { creado, versiones: Object.keys(versiones), atestadas };
 }
 
-/** Las fechas de todos, de a pocos a la vez. Un error queda como Error en el mapa, nunca se omite. */
-export async function fechasDe(nombres, consultar = fetch) {
-  const fechas = new Map();
+/** Los datos de npm de todos, de a pocos a la vez. Un error queda como Error en el mapa, nunca se omite. */
+export async function datosDe(nombres, consultar = fetch) {
+  const datos = new Map();
   const cola = [...nombres];
   const trabajar = async () => {
     for (let nombre = cola.shift(); nombre !== undefined; nombre = cola.shift()) {
       try {
-        fechas.set(nombre, await fechaDeCreacion(nombre, consultar));
+        datos.set(nombre, await datosDeNpm(nombre, consultar));
       } catch (error) {
-        fechas.set(nombre, error instanceof Error ? error : new Error(String(error)));
+        datos.set(nombre, error instanceof Error ? error : new Error(String(error)));
       }
     }
   };
   await Promise.all(Array.from({ length: 6 }, trabajar));
-  return fechas;
+  return datos;
+}
+
+/** Las fechas de creación, desde los datos de npm (o el Error de la consulta). */
+export const fechasDesde = (datos) =>
+  new Map([...datos].map(([nombre, d]) => [nombre, d instanceof Error ? d : d.creado]));
+
+/** Las fechas de todos, de a pocos a la vez. Un error queda como Error en el mapa, nunca se omite. */
+export async function fechasDe(nombres, consultar = fetch) {
+  return fechasDesde(await datosDe(nombres, consultar));
+}
+
+/**
+ * Los marcados `con-atestacion` en el registro tienen que tenerla en cada versión del lockfile: una versión
+ * publicada sin atestación (por ejemplo, desde fuera del CI del proyecto) falla. Falla cerrado: sin datos de
+ * npm, o una versión que npm no conoce, es un problema. Los `sin-atestacion` no se consultan acá.
+ */
+export function problemasDeAtestacion(nativos, datos, registro, lock) {
+  const problemas = [];
+  for (const [nombre] of nativos) {
+    if (registro.paquetes?.[nombre]?.procedencia !== 'con-atestacion') continue;
+    const deNpm = datos.get(nombre);
+    if (deNpm === undefined || deNpm instanceof Error) {
+      problemas.push(
+        `${nombre}: no se pudo consultar su atestación en npm (${deNpm?.message ?? 'sin respuesta'}); no se puede comprobar`,
+      );
+      continue;
+    }
+    const versiones = new Set(
+      Object.entries(lock.packages ?? {})
+        .filter(([clave]) => nombreDe(clave) === nombre)
+        .map(([, entrada]) => entrada.version),
+    );
+    for (const version of versiones) {
+      if (typeof version !== 'string' || !deNpm.versiones.includes(version)) {
+        problemas.push(`${nombre} ${String(version)}: npm no tiene esa versión`);
+      } else if (!deNpm.atestadas.includes(version)) {
+        problemas.push(
+          `${nombre} ${version}: no tiene atestación de procedencia en npm, y nativos-revisados.json dice con-atestacion`,
+        );
+      }
+    }
+  }
+  return problemas;
 }
 
 async function principal() {
@@ -321,8 +389,9 @@ async function principal() {
   ];
   const sinRed = process.argv.includes('--sin-red');
   if (!sinRed) {
-    const fechas = await fechasDe([...nativos.keys()]);
-    problemas.push(...problemasDeFecha(nativos, fechas, registro, Date.now()));
+    const datos = await datosDe([...nativos.keys()]);
+    problemas.push(...problemasDeFecha(nativos, fechasDesde(datos), registro, Date.now()));
+    problemas.push(...problemasDeAtestacion(nativos, datos, registro, lock));
   }
   if (problemas.length > 0) {
     console.error('[nativos-nuevos] La regla de los paquetes nativos no se cumple:');
@@ -332,7 +401,7 @@ async function principal() {
   console.log(
     sinRed
       ? `[nativos-nuevos] ${String(nativos.size)} paquetes nativos, todos revisados (sin consultar las fechas).`
-      : `[nativos-nuevos] ${String(nativos.size)} paquetes nativos, todos revisados y con más de ${String(DIAS_MINIMOS)} días.`,
+      : `[nativos-nuevos] ${String(nativos.size)} paquetes nativos, todos revisados, con más de ${String(DIAS_MINIMOS)} días y con la atestación que dice el registro.`,
   );
 }
 
