@@ -25,6 +25,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # En un PR, HEAD es el merge con la base, y HEAD^1 es la base: lo usa el resumen de los nativos.
+          fetch-depth: 2
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
@@ -47,6 +49,18 @@ jobs:
       # plataformas, y consulta la fecha de creación en el registro de npm. Si no la puede consultar, falla.
       - name: Paquetes nativos nuevos (registro y 30 días)
         run: npm run nativos:nuevos
+      # Qué entradas de nativos-revisados.json agrega, saca o modifica el PR, en el resumen del job y como
+      # avisos. Si no encuentra la base, falla: nunca dice «sin cambios» sin haber comparado.
+      - name: Cambios en el registro de nativos (resumen del job)
+        if: github.event_name == 'pull_request'
+        run: |
+          git cat-file -e 'HEAD^1^{commit}'
+          if git cat-file -e 'HEAD^1:scripts/nativos-revisados.json' 2>/dev/null; then
+            git show 'HEAD^1:scripts/nativos-revisados.json' > "$RUNNER_TEMP/nativos-base.json"
+            node scripts/nativos-resumen.mjs "$RUNNER_TEMP/nativos-base.json" scripts/nativos-revisados.json
+          else
+            node scripts/nativos-resumen.mjs --sin-base scripts/nativos-revisados.json
+          fi
       - run: npm run format:check
       - run: npm run lint
       - run: npm run typecheck

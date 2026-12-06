@@ -1,220 +1,505 @@
 {
-  "comentario": "Paquetes con binarios nativos revisados (docs/seguridad/dependencias.md). Uno nuevo se agrega a mano, con al menos 30 días desde su creación en npm, o con «excepcion» y el motivo. Lo controla scripts/nativos-nuevos.mjs en el CI.",
+  "comentario": "Paquetes con binarios nativos revisados (docs/seguridad/dependencias.md). Solo la autora agrega o modifica entradas (CLAUDE.md). Uno nuevo necesita 30 días desde su creación en npm, o «excepcion» con el motivo. Lo controla scripts/nativos-nuevos.mjs en el CI, que exige todos los campos.",
   "paquetes": {
     "@electron-internal/extract-zip": {
-      "uso": "desarrollo",
+      "porQueNativo": ["binario-incluido"],
+      "traidoPor": ["@qatlas/desktop > electron > @electron-internal/extract-zip"],
+      "alcance": "desarrollo",
+      "scriptDeInstalacion": "no-tiene",
+      "repositorio": "https://github.com/electron/extract-zip",
+      "procedencia": "con-atestacion",
       "revisado": "2026-12-06",
-      "motivo": "Lo usa el install.js de Electron para descomprimir su binario. Trae .node de todas las plataformas."
+      "motivo": "Lo usa install.js de Electron (que corremos a mano, setup:native) para descomprimir el binario de Electron: su .node se ejecuta en esa instalación. Trae los .node de todas las plataformas en el mismo paquete. No va en la app."
     },
     "@rolldown/binding-android-arm-eabi": {
-      "uso": "desarrollo",
+      "porQueNativo": ["os-cpu", "binario-incluido"],
+      "traidoPor": [
+        "@qatlas/desktop > electron-vite > rolldown > @rolldown/binding-android-arm-eabi",
+        "@qatlas/desktop > vite > rolldown > @rolldown/binding-android-arm-eabi"
+      ],
+      "alcance": "build",
+      "scriptDeInstalacion": "no-tiene",
+      "repositorio": "https://github.com/rolldown/rolldown",
+      "procedencia": "con-atestacion",
       "revisado": "2026-12-06",
-      "motivo": "Binario de rolldown, el empaquetador de Vite, uno por plataforma (opcional). Solo build."
+      "motivo": "Binario de rolldown, el empaquetador de Vite y de electron-vite, uno por plataforma (dependencia opcional). Solo arma el bundle: no va en la app."
     },
     "@rolldown/binding-android-arm64": {
-      "uso": "desarrollo",
+      "porQueNativo": ["os-cpu", "binario-incluido"],
+      "traidoPor": [
+        "@qatlas/desktop > electron-vite > rolldown > @rolldown/binding-android-arm64",
+        "@qatlas/desktop > vite > rolldown > @rolldown/binding-android-arm64"
+      ],
+      "alcance": "build",
+      "scriptDeInstalacion": "no-tiene",
+      "repositorio": "https://github.com/rolldown/rolldown",
+      "procedencia": "con-atestacion",
       "revisado": "2026-12-06",
-      "motivo": "Binario de rolldown, el empaquetador de Vite, uno por plataforma (opcional). Solo build."
+      "motivo": "Binario de rolldown, el empaquetador de Vite y de electron-vite, uno por plataforma (dependencia opcional). Solo arma el bundle: no va en la app."
     },
     "@rolldown/binding-darwin-arm64": {
-      "uso": "desarrollo",
+      "porQueNativo": ["os-cpu", "binario-incluido"],
+      "traidoPor": [
+        "@qatlas/desktop > electron-vite > rolldown > @rolldown/binding-darwin-arm64",
+        "@qatlas/desktop > vite > rolldown > @rolldown/binding-darwin-arm64"
+      ],
+      "alcance": "build",
+      "scriptDeInstalacion": "no-tiene",
+      "repositorio": "https://github.com/rolldown/rolldown",
+      "procedencia": "con-atestacion",
       "revisado": "2026-12-06",
-      "motivo": "Binario de rolldown, el empaquetador de Vite, uno por plataforma (opcional). Solo build."
+      "motivo": "Binario de rolldown, el empaquetador de Vite y de electron-vite, uno por plataforma (dependencia opcional). Solo arma el bundle: no va en la app."
     },
     "@rolldown/binding-darwin-x64": {
-      "uso": "desarrollo",
+      "porQueNativo": ["os-cpu", "binario-incluido"],
+      "traidoPor": [
+        "@qatlas/desktop > electron-vite > rolldown > @rolldown/binding-darwin-x64",
+        "@qatlas/desktop > vite > rolldown > @rolldown/binding-darwin-x64"
+      ],
+      "alcance": "build",
+      "scriptDeInstalacion": "no-tiene",
+      "repositorio": "https://github.com/rolldown/rolldown",
+      "procedencia": "con-atestacion",
       "revisado": "2026-12-06",
-      "motivo": "Binario de rolldown, el empaquetador de Vite, uno por plataforma (opcional). Solo build."
+      "motivo": "Binario de rolldown, el empaquetador de Vite y de electron-vite, uno por plataforma (dependencia opcional). Solo arma el bundle: no va en la app."
     },
     "@rolldown/binding-freebsd-x64": {
-      "uso": "desarrollo",
+      "porQueNativo": ["os-cpu", "binario-incluido"],
+      "traidoPor": [
+        "@qatlas/desktop > electron-vite > rolldown > @rolldown/binding-freebsd-x64",
+        "@qatlas/desktop > vite > rolldown > @rolldown/binding-freebsd-x64"
+      ],
+      "alcance": "build",
+      "scriptDeInstalacion": "no-tiene",
+      "repositorio": "https://github.com/rolldown/rolldown",
+      "procedencia": "con-atestacion",
       "revisado": "2026-12-06",
-      "motivo": "Binario de rolldown, el empaquetador de Vite, uno por plataforma (opcional). Solo build."
+      "motivo": "Binario de rolldown, el empaquetador de Vite y de electron-vite, uno por plataforma (dependencia opcional). Solo arma el bundle: no va en la app."
     },
     "@rolldown/binding-linux-arm-gnueabihf": {
-      "uso": "desarrollo",
+      "porQueNativo": ["os-cpu", "binario-incluido"],
+      "traidoPor": [
+        "@qatlas/desktop > electron-vite > rolldown > @rolldown/binding-linux-arm-gnueabihf",
+        "@qatlas/desktop > vite > rolldown > @rolldown/binding-linux-arm-gnueabihf"
+      ],
+      "alcance": "build",
+      "scriptDeInstalacion": "no-tiene",
+      "repositorio": "https://github.com/rolldown/rolldown",
+      "procedencia": "con-atestacion",
       "revisado": "2026-12-06",
-      "motivo": "Binario de rolldown, el empaquetador de Vite, uno por plataforma (opcional). Solo build."
+      "motivo": "Binario de rolldown, el empaquetador de Vite y de electron-vite, uno por plataforma (dependencia opcional). Solo arma el bundle: no va en la app."
     },
     "@rolldown/binding-linux-arm64-gnu": {
-      "uso": "desarrollo",
+      "porQueNativo": ["os-cpu", "binario-incluido"],
+      "traidoPor": [
+        "@qatlas/desktop > electron-vite > rolldown > @rolldown/binding-linux-arm64-gnu",
+        "@qatlas/desktop > vite > rolldown > @rolldown/binding-linux-arm64-gnu"
+      ],
+      "alcance": "build",
+      "scriptDeInstalacion": "no-tiene",
+      "repositorio": "https://github.com/rolldown/rolldown",
+      "procedencia": "con-atestacion",
       "revisado": "2026-12-06",
-      "motivo": "Binario de rolldown, el empaquetador de Vite, uno por plataforma (opcional). Solo build."
+      "motivo": "Binario de rolldown, el empaquetador de Vite y de electron-vite, uno por plataforma (dependencia opcional). Solo arma el bundle: no va en la app."
     },
     "@rolldown/binding-linux-arm64-musl": {
-      "uso": "desarrollo",
+      "porQueNativo": ["os-cpu", "binario-incluido"],
+      "traidoPor": [
+        "@qatlas/desktop > electron-vite > rolldown > @rolldown/binding-linux-arm64-musl",
+        "@qatlas/desktop > vite > rolldown > @rolldown/binding-linux-arm64-musl"
+      ],
+      "alcance": "build",
+      "scriptDeInstalacion": "no-tiene",
+      "repositorio": "https://github.com/rolldown/rolldown",
+      "procedencia": "con-atestacion",
       "revisado": "2026-12-06",
-      "motivo": "Binario de rolldown, el empaquetador de Vite, uno por plataforma (opcional). Solo build."
+      "motivo": "Binario de rolldown, el empaquetador de Vite y de electron-vite, uno por plataforma (dependencia opcional). Solo arma el bundle: no va en la app."
     },
     "@rolldown/binding-linux-ppc64-gnu": {
-      "uso": "desarrollo",
+      "porQueNativo": ["os-cpu", "binario-incluido"],
+      "traidoPor": [
+        "@qatlas/desktop > electron-vite > rolldown > @rolldown/binding-linux-ppc64-gnu",
+        "@qatlas/desktop > vite > rolldown > @rolldown/binding-linux-ppc64-gnu"
+      ],
+      "alcance": "build",
+      "scriptDeInstalacion": "no-tiene",
+      "repositorio": "https://github.com/rolldown/rolldown",
+      "procedencia": "con-atestacion",
       "revisado": "2026-12-06",
-      "motivo": "Binario de rolldown, el empaquetador de Vite, uno por plataforma (opcional). Solo build."
+      "motivo": "Binario de rolldown, el empaquetador de Vite y de electron-vite, uno por plataforma (dependencia opcional). Solo arma el bundle: no va en la app."
     },
     "@rolldown/binding-linux-s390x-gnu": {
-      "uso": "desarrollo",
+      "porQueNativo": ["os-cpu", "binario-incluido"],
+      "traidoPor": [
+        "@qatlas/desktop > electron-vite > rolldown > @rolldown/binding-linux-s390x-gnu",
+        "@qatlas/desktop > vite > rolldown > @rolldown/binding-linux-s390x-gnu"
+      ],
+      "alcance": "build",
+      "scriptDeInstalacion": "no-tiene",
+      "repositorio": "https://github.com/rolldown/rolldown",
+      "procedencia": "con-atestacion",
       "revisado": "2026-12-06",
-      "motivo": "Binario de rolldown, el empaquetador de Vite, uno por plataforma (opcional). Solo build."
+      "motivo": "Binario de rolldown, el empaquetador de Vite y de electron-vite, uno por plataforma (dependencia opcional). Solo arma el bundle: no va en la app."
     },
     "@rolldown/binding-linux-x64-gnu": {
-      "uso": "desarrollo",
+      "porQueNativo": ["os-cpu", "binario-incluido"],
+      "traidoPor": [
+        "@qatlas/desktop > electron-vite > rolldown > @rolldown/binding-linux-x64-gnu",
+        "@qatlas/desktop > vite > rolldown > @rolldown/binding-linux-x64-gnu"
+      ],
+      "alcance": "build",
+      "scriptDeInstalacion": "no-tiene",
+      "repositorio": "https://github.com/rolldown/rolldown",
+      "procedencia": "con-atestacion",
       "revisado": "2026-12-06",
-      "motivo": "Binario de rolldown, el empaquetador de Vite, uno por plataforma (opcional). Solo build."
+      "motivo": "Binario de rolldown, el empaquetador de Vite y de electron-vite, uno por plataforma (dependencia opcional). Solo arma el bundle: no va en la app."
     },
     "@rolldown/binding-linux-x64-musl": {
-      "uso": "desarrollo",
+      "porQueNativo": ["os-cpu", "binario-incluido"],
+      "traidoPor": [
+        "@qatlas/desktop > electron-vite > rolldown > @rolldown/binding-linux-x64-musl",
+        "@qatlas/desktop > vite > rolldown > @rolldown/binding-linux-x64-musl"
+      ],
+      "alcance": "build",
+      "scriptDeInstalacion": "no-tiene",
+      "repositorio": "https://github.com/rolldown/rolldown",
+      "procedencia": "con-atestacion",
       "revisado": "2026-12-06",
-      "motivo": "Binario de rolldown, el empaquetador de Vite, uno por plataforma (opcional). Solo build."
+      "motivo": "Binario de rolldown, el empaquetador de Vite y de electron-vite, uno por plataforma (dependencia opcional). Solo arma el bundle: no va en la app."
     },
     "@rolldown/binding-openharmony-arm64": {
-      "uso": "desarrollo",
+      "porQueNativo": ["os-cpu", "binario-incluido"],
+      "traidoPor": [
+        "@qatlas/desktop > electron-vite > rolldown > @rolldown/binding-openharmony-arm64",
+        "@qatlas/desktop > vite > rolldown > @rolldown/binding-openharmony-arm64"
+      ],
+      "alcance": "build",
+      "scriptDeInstalacion": "no-tiene",
+      "repositorio": "https://github.com/rolldown/rolldown",
+      "procedencia": "con-atestacion",
       "revisado": "2026-12-06",
-      "motivo": "Binario de rolldown, el empaquetador de Vite, uno por plataforma (opcional). Solo build."
+      "motivo": "Binario de rolldown, el empaquetador de Vite y de electron-vite, uno por plataforma (dependencia opcional). Solo arma el bundle: no va en la app."
     },
     "@rolldown/binding-win32-arm64-msvc": {
-      "uso": "desarrollo",
+      "porQueNativo": ["os-cpu", "binario-incluido"],
+      "traidoPor": [
+        "@qatlas/desktop > electron-vite > rolldown > @rolldown/binding-win32-arm64-msvc",
+        "@qatlas/desktop > vite > rolldown > @rolldown/binding-win32-arm64-msvc"
+      ],
+      "alcance": "build",
+      "scriptDeInstalacion": "no-tiene",
+      "repositorio": "https://github.com/rolldown/rolldown",
+      "procedencia": "con-atestacion",
       "revisado": "2026-12-06",
-      "motivo": "Binario de rolldown, el empaquetador de Vite, uno por plataforma (opcional). Solo build."
+      "motivo": "Binario de rolldown, el empaquetador de Vite y de electron-vite, uno por plataforma (dependencia opcional). Solo arma el bundle: no va en la app."
     },
     "@rolldown/binding-win32-x64-msvc": {
-      "uso": "desarrollo",
+      "porQueNativo": ["os-cpu", "binario-incluido"],
+      "traidoPor": [
+        "@qatlas/desktop > electron-vite > rolldown > @rolldown/binding-win32-x64-msvc",
+        "@qatlas/desktop > vite > rolldown > @rolldown/binding-win32-x64-msvc"
+      ],
+      "alcance": "build",
+      "scriptDeInstalacion": "no-tiene",
+      "repositorio": "https://github.com/rolldown/rolldown",
+      "procedencia": "con-atestacion",
       "revisado": "2026-12-06",
-      "motivo": "Binario de rolldown, el empaquetador de Vite, uno por plataforma (opcional). Solo build."
+      "motivo": "Binario de rolldown, el empaquetador de Vite y de electron-vite, uno por plataforma (dependencia opcional). Solo arma el bundle: no va en la app."
     },
     "@tailwindcss/oxide-android-arm64": {
-      "uso": "desarrollo",
+      "porQueNativo": ["os-cpu", "binario-incluido"],
+      "traidoPor": [
+        "@qatlas/desktop > @tailwindcss/vite > @tailwindcss/oxide > @tailwindcss/oxide-android-arm64"
+      ],
+      "alcance": "build",
+      "scriptDeInstalacion": "no-tiene",
+      "repositorio": "https://github.com/tailwindlabs/tailwindcss",
+      "procedencia": "con-atestacion",
       "revisado": "2026-12-06",
-      "motivo": "Motor de Tailwind 4 (oxide), uno por plataforma (opcional). Solo build."
+      "motivo": "Binario de oxide, el motor de Tailwind 4, uno por plataforma (dependencia opcional). Solo arma el CSS: no va en la app."
     },
     "@tailwindcss/oxide-darwin-arm64": {
-      "uso": "desarrollo",
+      "porQueNativo": ["os-cpu", "binario-incluido"],
+      "traidoPor": [
+        "@qatlas/desktop > @tailwindcss/vite > @tailwindcss/oxide > @tailwindcss/oxide-darwin-arm64"
+      ],
+      "alcance": "build",
+      "scriptDeInstalacion": "no-tiene",
+      "repositorio": "https://github.com/tailwindlabs/tailwindcss",
+      "procedencia": "con-atestacion",
       "revisado": "2026-12-06",
-      "motivo": "Motor de Tailwind 4 (oxide), uno por plataforma (opcional). Solo build."
+      "motivo": "Binario de oxide, el motor de Tailwind 4, uno por plataforma (dependencia opcional). Solo arma el CSS: no va en la app."
     },
     "@tailwindcss/oxide-darwin-x64": {
-      "uso": "desarrollo",
+      "porQueNativo": ["os-cpu", "binario-incluido"],
+      "traidoPor": [
+        "@qatlas/desktop > @tailwindcss/vite > @tailwindcss/oxide > @tailwindcss/oxide-darwin-x64"
+      ],
+      "alcance": "build",
+      "scriptDeInstalacion": "no-tiene",
+      "repositorio": "https://github.com/tailwindlabs/tailwindcss",
+      "procedencia": "con-atestacion",
       "revisado": "2026-12-06",
-      "motivo": "Motor de Tailwind 4 (oxide), uno por plataforma (opcional). Solo build."
+      "motivo": "Binario de oxide, el motor de Tailwind 4, uno por plataforma (dependencia opcional). Solo arma el CSS: no va en la app."
     },
     "@tailwindcss/oxide-freebsd-x64": {
-      "uso": "desarrollo",
+      "porQueNativo": ["os-cpu", "binario-incluido"],
+      "traidoPor": [
+        "@qatlas/desktop > @tailwindcss/vite > @tailwindcss/oxide > @tailwindcss/oxide-freebsd-x64"
+      ],
+      "alcance": "build",
+      "scriptDeInstalacion": "no-tiene",
+      "repositorio": "https://github.com/tailwindlabs/tailwindcss",
+      "procedencia": "con-atestacion",
       "revisado": "2026-12-06",
-      "motivo": "Motor de Tailwind 4 (oxide), uno por plataforma (opcional). Solo build."
+      "motivo": "Binario de oxide, el motor de Tailwind 4, uno por plataforma (dependencia opcional). Solo arma el CSS: no va en la app."
     },
     "@tailwindcss/oxide-linux-arm-gnueabihf": {
-      "uso": "desarrollo",
+      "porQueNativo": ["os-cpu", "binario-incluido"],
+      "traidoPor": [
+        "@qatlas/desktop > @tailwindcss/vite > @tailwindcss/oxide > @tailwindcss/oxide-linux-arm-gnueabihf"
+      ],
+      "alcance": "build",
+      "scriptDeInstalacion": "no-tiene",
+      "repositorio": "https://github.com/tailwindlabs/tailwindcss",
+      "procedencia": "con-atestacion",
       "revisado": "2026-12-06",
-      "motivo": "Motor de Tailwind 4 (oxide), uno por plataforma (opcional). Solo build."
+      "motivo": "Binario de oxide, el motor de Tailwind 4, uno por plataforma (dependencia opcional). Solo arma el CSS: no va en la app."
     },
     "@tailwindcss/oxide-linux-arm64-gnu": {
-      "uso": "desarrollo",
+      "porQueNativo": ["os-cpu", "binario-incluido"],
+      "traidoPor": [
+        "@qatlas/desktop > @tailwindcss/vite > @tailwindcss/oxide > @tailwindcss/oxide-linux-arm64-gnu"
+      ],
+      "alcance": "build",
+      "scriptDeInstalacion": "no-tiene",
+      "repositorio": "https://github.com/tailwindlabs/tailwindcss",
+      "procedencia": "con-atestacion",
       "revisado": "2026-12-06",
-      "motivo": "Motor de Tailwind 4 (oxide), uno por plataforma (opcional). Solo build."
+      "motivo": "Binario de oxide, el motor de Tailwind 4, uno por plataforma (dependencia opcional). Solo arma el CSS: no va en la app."
     },
     "@tailwindcss/oxide-linux-arm64-musl": {
-      "uso": "desarrollo",
+      "porQueNativo": ["os-cpu", "binario-incluido"],
+      "traidoPor": [
+        "@qatlas/desktop > @tailwindcss/vite > @tailwindcss/oxide > @tailwindcss/oxide-linux-arm64-musl"
+      ],
+      "alcance": "build",
+      "scriptDeInstalacion": "no-tiene",
+      "repositorio": "https://github.com/tailwindlabs/tailwindcss",
+      "procedencia": "con-atestacion",
       "revisado": "2026-12-06",
-      "motivo": "Motor de Tailwind 4 (oxide), uno por plataforma (opcional). Solo build."
+      "motivo": "Binario de oxide, el motor de Tailwind 4, uno por plataforma (dependencia opcional). Solo arma el CSS: no va en la app."
     },
     "@tailwindcss/oxide-linux-x64-gnu": {
-      "uso": "desarrollo",
+      "porQueNativo": ["os-cpu", "binario-incluido"],
+      "traidoPor": [
+        "@qatlas/desktop > @tailwindcss/vite > @tailwindcss/oxide > @tailwindcss/oxide-linux-x64-gnu"
+      ],
+      "alcance": "build",
+      "scriptDeInstalacion": "no-tiene",
+      "repositorio": "https://github.com/tailwindlabs/tailwindcss",
+      "procedencia": "con-atestacion",
       "revisado": "2026-12-06",
-      "motivo": "Motor de Tailwind 4 (oxide), uno por plataforma (opcional). Solo build."
+      "motivo": "Binario de oxide, el motor de Tailwind 4, uno por plataforma (dependencia opcional). Solo arma el CSS: no va en la app."
     },
     "@tailwindcss/oxide-linux-x64-musl": {
-      "uso": "desarrollo",
+      "porQueNativo": ["os-cpu", "binario-incluido"],
+      "traidoPor": [
+        "@qatlas/desktop > @tailwindcss/vite > @tailwindcss/oxide > @tailwindcss/oxide-linux-x64-musl"
+      ],
+      "alcance": "build",
+      "scriptDeInstalacion": "no-tiene",
+      "repositorio": "https://github.com/tailwindlabs/tailwindcss",
+      "procedencia": "con-atestacion",
       "revisado": "2026-12-06",
-      "motivo": "Motor de Tailwind 4 (oxide), uno por plataforma (opcional). Solo build."
+      "motivo": "Binario de oxide, el motor de Tailwind 4, uno por plataforma (dependencia opcional). Solo arma el CSS: no va en la app."
     },
     "@tailwindcss/oxide-win32-arm64-msvc": {
-      "uso": "desarrollo",
+      "porQueNativo": ["os-cpu", "binario-incluido"],
+      "traidoPor": [
+        "@qatlas/desktop > @tailwindcss/vite > @tailwindcss/oxide > @tailwindcss/oxide-win32-arm64-msvc"
+      ],
+      "alcance": "build",
+      "scriptDeInstalacion": "no-tiene",
+      "repositorio": "https://github.com/tailwindlabs/tailwindcss",
+      "procedencia": "con-atestacion",
       "revisado": "2026-12-06",
-      "motivo": "Motor de Tailwind 4 (oxide), uno por plataforma (opcional). Solo build."
+      "motivo": "Binario de oxide, el motor de Tailwind 4, uno por plataforma (dependencia opcional). Solo arma el CSS: no va en la app."
     },
     "@tailwindcss/oxide-win32-x64-msvc": {
-      "uso": "desarrollo",
+      "porQueNativo": ["os-cpu", "binario-incluido"],
+      "traidoPor": [
+        "@qatlas/desktop > @tailwindcss/vite > @tailwindcss/oxide > @tailwindcss/oxide-win32-x64-msvc"
+      ],
+      "alcance": "build",
+      "scriptDeInstalacion": "no-tiene",
+      "repositorio": "https://github.com/tailwindlabs/tailwindcss",
+      "procedencia": "con-atestacion",
       "revisado": "2026-12-06",
-      "motivo": "Motor de Tailwind 4 (oxide), uno por plataforma (opcional). Solo build."
+      "motivo": "Binario de oxide, el motor de Tailwind 4, uno por plataforma (dependencia opcional). Solo arma el CSS: no va en la app."
     },
     "argon2": {
-      "uso": "app",
+      "porQueNativo": ["script-de-instalacion", "binario-incluido"],
+      "traidoPor": ["@qatlas/crypto > argon2", "@qatlas/desktop > argon2"],
+      "alcance": "app",
+      "scriptDeInstalacion": "no-corre",
+      "repositorio": "https://github.com/ranisalt/node-argon2",
+      "procedencia": "con-atestacion",
       "revisado": "2026-12-06",
-      "motivo": "Argon2id de la bóveda (ADR 005). Binarios de prebuilds/ verificados por hash (ADR 007)."
+      "motivo": "Argon2id para derivar la clave de la bóveda (ADR 005). Usa los .node precompilados del paquete, verificados por hash (scripts/nativos-hashes.json, ADR 007); su script install (node-gyp-build) no corre."
     },
     "better-sqlite3-multiple-ciphers": {
-      "uso": "app",
+      "porQueNativo": ["script-de-instalacion", "binario-incluido"],
+      "traidoPor": [
+        "@qatlas/db > better-sqlite3-multiple-ciphers",
+        "@qatlas/desktop > better-sqlite3-multiple-ciphers"
+      ],
+      "alcance": "app",
+      "scriptDeInstalacion": "no-corre",
+      "repositorio": "https://github.com/m4heshd/better-sqlite3-multiple-ciphers",
+      "procedencia": "con-atestacion",
       "revisado": "2026-12-06",
-      "motivo": "SQLCipher (ADR 006). Binarios de prebuilds/ verificados por hash (ADR 007)."
+      "motivo": "SQLite con SQLCipher para la bóveda (ADR 006). Usa los .node precompilados del paquete, verificados por hash (ADR 007); su binding.gyp no se compila. Semana 10: compilar SQLCipher desde fuente para los instaladores."
     },
     "electron": {
-      "uso": "desarrollo",
+      "porQueNativo": ["binario-descargado"],
+      "traidoPor": ["@qatlas/desktop > electron"],
+      "alcance": "app",
+      "scriptDeInstalacion": "corre",
+      "repositorio": "https://github.com/electron/electron",
+      "procedencia": "sin-atestacion",
       "revisado": "2026-12-06",
-      "motivo": "El runtime de la app. Descarga su binario con install.js (lista permitida) y verifica el checksum; la caché se verifica aparte (ADR 044)."
+      "motivo": "El runtime de la app. Su binario lo descarga install.js, que corremos a mano (setup:native, scripts/allowed-install-scripts.mjs) y verifica el SHA-256 contra los checksums de la versión. El instalador (semana 10) empaqueta ese runtime."
     },
     "fsevents": {
-      "uso": "desarrollo",
+      "porQueNativo": ["os-cpu", "script-de-instalacion", "binario-incluido"],
+      "traidoPor": ["@qatlas/desktop > vite > fsevents"],
+      "alcance": "build",
+      "scriptDeInstalacion": "no-corre",
+      "repositorio": "https://github.com/fsevents/fsevents",
+      "procedencia": "sin-atestacion",
       "revisado": "2026-12-06",
-      "motivo": "Opcional, solo macOS. No se instala en Windows ni en el CI de Linux."
+      "motivo": "Vigilancia de archivos de Vite en macOS (dependencia opcional, solo darwin): no se instala en Windows ni en el CI de Linux. Su install compila con node-gyp y no corre."
     },
     "lightningcss-android-arm64": {
-      "uso": "desarrollo",
+      "porQueNativo": ["os-cpu", "binario-incluido"],
+      "traidoPor": ["@qatlas/desktop > vite > lightningcss > lightningcss-android-arm64"],
+      "alcance": "build",
+      "scriptDeInstalacion": "no-tiene",
+      "repositorio": "https://github.com/parcel-bundler/lightningcss",
+      "procedencia": "sin-atestacion",
       "revisado": "2026-12-06",
-      "motivo": "Procesador de CSS que usa Vite, uno por plataforma (opcional). Solo build."
+      "motivo": "Binario de Lightning CSS, que usan Vite y Tailwind para procesar el CSS, uno por plataforma (dependencia opcional). Solo build: no va en la app."
     },
     "lightningcss-darwin-arm64": {
-      "uso": "desarrollo",
+      "porQueNativo": ["os-cpu", "binario-incluido"],
+      "traidoPor": ["@qatlas/desktop > vite > lightningcss > lightningcss-darwin-arm64"],
+      "alcance": "build",
+      "scriptDeInstalacion": "no-tiene",
+      "repositorio": "https://github.com/parcel-bundler/lightningcss",
+      "procedencia": "sin-atestacion",
       "revisado": "2026-12-06",
-      "motivo": "Procesador de CSS que usa Vite, uno por plataforma (opcional). Solo build."
+      "motivo": "Binario de Lightning CSS, que usan Vite y Tailwind para procesar el CSS, uno por plataforma (dependencia opcional). Solo build: no va en la app."
     },
     "lightningcss-darwin-x64": {
-      "uso": "desarrollo",
+      "porQueNativo": ["os-cpu", "binario-incluido"],
+      "traidoPor": ["@qatlas/desktop > vite > lightningcss > lightningcss-darwin-x64"],
+      "alcance": "build",
+      "scriptDeInstalacion": "no-tiene",
+      "repositorio": "https://github.com/parcel-bundler/lightningcss",
+      "procedencia": "sin-atestacion",
       "revisado": "2026-12-06",
-      "motivo": "Procesador de CSS que usa Vite, uno por plataforma (opcional). Solo build."
+      "motivo": "Binario de Lightning CSS, que usan Vite y Tailwind para procesar el CSS, uno por plataforma (dependencia opcional). Solo build: no va en la app."
     },
     "lightningcss-freebsd-x64": {
-      "uso": "desarrollo",
+      "porQueNativo": ["os-cpu", "binario-incluido"],
+      "traidoPor": ["@qatlas/desktop > vite > lightningcss > lightningcss-freebsd-x64"],
+      "alcance": "build",
+      "scriptDeInstalacion": "no-tiene",
+      "repositorio": "https://github.com/parcel-bundler/lightningcss",
+      "procedencia": "sin-atestacion",
       "revisado": "2026-12-06",
-      "motivo": "Procesador de CSS que usa Vite, uno por plataforma (opcional). Solo build."
+      "motivo": "Binario de Lightning CSS, que usan Vite y Tailwind para procesar el CSS, uno por plataforma (dependencia opcional). Solo build: no va en la app."
     },
     "lightningcss-linux-arm-gnueabihf": {
-      "uso": "desarrollo",
+      "porQueNativo": ["os-cpu", "binario-incluido"],
+      "traidoPor": ["@qatlas/desktop > vite > lightningcss > lightningcss-linux-arm-gnueabihf"],
+      "alcance": "build",
+      "scriptDeInstalacion": "no-tiene",
+      "repositorio": "https://github.com/parcel-bundler/lightningcss",
+      "procedencia": "sin-atestacion",
       "revisado": "2026-12-06",
-      "motivo": "Procesador de CSS que usa Vite, uno por plataforma (opcional). Solo build."
+      "motivo": "Binario de Lightning CSS, que usan Vite y Tailwind para procesar el CSS, uno por plataforma (dependencia opcional). Solo build: no va en la app."
     },
     "lightningcss-linux-arm64-gnu": {
-      "uso": "desarrollo",
+      "porQueNativo": ["os-cpu", "binario-incluido"],
+      "traidoPor": ["@qatlas/desktop > vite > lightningcss > lightningcss-linux-arm64-gnu"],
+      "alcance": "build",
+      "scriptDeInstalacion": "no-tiene",
+      "repositorio": "https://github.com/parcel-bundler/lightningcss",
+      "procedencia": "sin-atestacion",
       "revisado": "2026-12-06",
-      "motivo": "Procesador de CSS que usa Vite, uno por plataforma (opcional). Solo build."
+      "motivo": "Binario de Lightning CSS, que usan Vite y Tailwind para procesar el CSS, uno por plataforma (dependencia opcional). Solo build: no va en la app."
     },
     "lightningcss-linux-arm64-musl": {
-      "uso": "desarrollo",
+      "porQueNativo": ["os-cpu", "binario-incluido"],
+      "traidoPor": ["@qatlas/desktop > vite > lightningcss > lightningcss-linux-arm64-musl"],
+      "alcance": "build",
+      "scriptDeInstalacion": "no-tiene",
+      "repositorio": "https://github.com/parcel-bundler/lightningcss",
+      "procedencia": "sin-atestacion",
       "revisado": "2026-12-06",
-      "motivo": "Procesador de CSS que usa Vite, uno por plataforma (opcional). Solo build."
+      "motivo": "Binario de Lightning CSS, que usan Vite y Tailwind para procesar el CSS, uno por plataforma (dependencia opcional). Solo build: no va en la app."
     },
     "lightningcss-linux-x64-gnu": {
-      "uso": "desarrollo",
+      "porQueNativo": ["os-cpu", "binario-incluido"],
+      "traidoPor": ["@qatlas/desktop > vite > lightningcss > lightningcss-linux-x64-gnu"],
+      "alcance": "build",
+      "scriptDeInstalacion": "no-tiene",
+      "repositorio": "https://github.com/parcel-bundler/lightningcss",
+      "procedencia": "sin-atestacion",
       "revisado": "2026-12-06",
-      "motivo": "Procesador de CSS que usa Vite, uno por plataforma (opcional). Solo build."
+      "motivo": "Binario de Lightning CSS, que usan Vite y Tailwind para procesar el CSS, uno por plataforma (dependencia opcional). Solo build: no va en la app."
     },
     "lightningcss-linux-x64-musl": {
-      "uso": "desarrollo",
+      "porQueNativo": ["os-cpu", "binario-incluido"],
+      "traidoPor": ["@qatlas/desktop > vite > lightningcss > lightningcss-linux-x64-musl"],
+      "alcance": "build",
+      "scriptDeInstalacion": "no-tiene",
+      "repositorio": "https://github.com/parcel-bundler/lightningcss",
+      "procedencia": "sin-atestacion",
       "revisado": "2026-12-06",
-      "motivo": "Procesador de CSS que usa Vite, uno por plataforma (opcional). Solo build."
+      "motivo": "Binario de Lightning CSS, que usan Vite y Tailwind para procesar el CSS, uno por plataforma (dependencia opcional). Solo build: no va en la app."
     },
     "lightningcss-win32-arm64-msvc": {
-      "uso": "desarrollo",
+      "porQueNativo": ["os-cpu", "binario-incluido"],
+      "traidoPor": ["@qatlas/desktop > vite > lightningcss > lightningcss-win32-arm64-msvc"],
+      "alcance": "build",
+      "scriptDeInstalacion": "no-tiene",
+      "repositorio": "https://github.com/parcel-bundler/lightningcss",
+      "procedencia": "sin-atestacion",
       "revisado": "2026-12-06",
-      "motivo": "Procesador de CSS que usa Vite, uno por plataforma (opcional). Solo build."
+      "motivo": "Binario de Lightning CSS, que usan Vite y Tailwind para procesar el CSS, uno por plataforma (dependencia opcional). Solo build: no va en la app."
     },
     "lightningcss-win32-x64-msvc": {
-      "uso": "desarrollo",
+      "porQueNativo": ["os-cpu", "binario-incluido"],
+      "traidoPor": ["@qatlas/desktop > vite > lightningcss > lightningcss-win32-x64-msvc"],
+      "alcance": "build",
+      "scriptDeInstalacion": "no-tiene",
+      "repositorio": "https://github.com/parcel-bundler/lightningcss",
+      "procedencia": "sin-atestacion",
       "revisado": "2026-12-06",
-      "motivo": "Procesador de CSS que usa Vite, uno por plataforma (opcional). Solo build."
+      "motivo": "Binario de Lightning CSS, que usan Vite y Tailwind para procesar el CSS, uno por plataforma (dependencia opcional). Solo build: no va en la app."
     },
     "tesseract.js": {
-      "uso": "desarrollo",
+      "porQueNativo": ["script-de-instalacion"],
+      "traidoPor": ["qatlas > tesseract.js"],
+      "alcance": "desarrollo",
+      "scriptDeInstalacion": "no-corre",
+      "repositorio": "https://github.com/naptha/tesseract.js",
+      "procedencia": "sin-atestacion",
       "revisado": "2026-12-06",
-      "motivo": "Solo el postinstall de opencollective, que no corre (ignore-scripts). Sin binario; OCR de los tests (ADR 039)."
+      "motivo": "OCR de los E2E (ADR 039), solo desarrollo y sin red. No trae binarios: es nativo para la regla porque declara un postinstall (un aviso de opencollective), que no corre. El motor es WebAssembly."
     }
   }
 }

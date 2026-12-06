@@ -3,7 +3,8 @@
  *
  * Un paquete con binarios nativos (`.node`, ejecutables o bibliotecas compiladas) entra solo si:
  *
- * 1. está en `scripts/nativos-revisados.json`, revisado a mano, y
+ * 1. está en `scripts/nativos-revisados.json`, revisado a mano por la autora, con todos los campos
+ *    (`CAMPOS_REQUERIDOS`) y coherentes con el lockfile, y
  * 2. el paquete se creó en el registro de npm hace al menos 30 días (`time.created`), salvo una excepción
  *    por urgencia de seguridad anotada en su entrada y documentada en dependencias.md.
  *
@@ -99,6 +100,126 @@ export function unir(...fuentes) {
   return todos;
 }
 
+/** Lo que tiene que decir cada entrada del registro, y los valores que admite cada campo. */
+export const CAMPOS_REQUERIDOS = {
+  porQueNativo: ['os-cpu', 'script-de-instalacion', 'binario-incluido', 'binario-descargado'],
+  traidoPor: null,
+  alcance: ['app', 'build', 'desarrollo'],
+  scriptDeInstalacion: ['corre', 'no-corre', 'no-tiene'],
+  repositorio: null,
+  procedencia: ['con-atestacion', 'sin-atestacion'],
+  revisado: null,
+  motivo: null,
+};
+const FECHA = /^\d{4}-\d{2}-\d{2}$/;
+const REPOSITORIO = /^https:\/\/[a-z0-9.-]+\/[\w.-]+\/[\w.-]+$/i;
+
+/** El paquete de una clave del lockfile: `node_modules/a` → a; un workspace → su `name`. */
+function nombreDeClave(lock, clave) {
+  return clave.includes('node_modules/') ? nombreDe(clave) : lock.packages[clave].name;
+}
+
+/** ¿Algún `padre` del lockfile declara a `hijo` como dependencia? */
+function declara(lock, padre, hijo) {
+  return Object.entries(lock.packages ?? {}).some(([clave, entrada]) => {
+    if (nombreDeClave(lock, clave) !== padre) return false;
+    const deps = {
+      ...entrada.dependencies,
+      ...entrada.optionalDependencies,
+      // Las de desarrollo solo cuentan en la raíz y los workspaces: las de un paquete no se instalan.
+      ...(clave.includes('node_modules/') ? {} : entrada.devDependencies),
+    };
+    return Object.hasOwn(deps, hijo);
+  });
+}
+
+/**
+ * Lo que falta o no cuadra en cada entrada del registro. `permitidos` son los paquetes cuyo script de
+ * instalación corre (scripts/allowed-install-scripts.mjs). Falla cerrado: un campo que falta, un valor que no
+ * está en la lista, o algo que contradice al lockfile es un problema.
+ */
+export function problemasDelRegistro(registro, lock, permitidos) {
+  const problemas = [];
+  const workspaces = new Set(
+    Object.keys(lock.packages ?? {})
+      .filter((clave) => !clave.includes('node_modules/'))
+      .map((clave) => nombreDeClave(lock, clave)),
+  );
+  for (const [nombre, entrada] of Object.entries(registro.paquetes ?? {})) {
+    const mal = (texto) => problemas.push(`${nombre}: ${texto}`);
+    for (const [campo, valores] of Object.entries(CAMPOS_REQUERIDOS)) {
+      const valor = entrada[campo];
+      const vacio =
+        valor === undefined ||
+        valor === null ||
+        (typeof valor === 'string' && valor.trim() === '') ||
+        (Array.isArray(valor) && valor.length === 0);
+      if (vacio) {
+        mal(`falta «${campo}»`);
+        continue;
+      }
+      const lista = Array.isArray(valor) ? valor : [valor];
+      if (valores && !lista.every((v) => valores.includes(v))) {
+        mal(`«${campo}» admite ${valores.join(', ')}`);
+      }
+    }
+    if (typeof entrada.revisado === 'string' && !FECHA.test(entrada.revisado)) {
+      mal('«revisado» tiene que ser una fecha AAAA-MM-DD');
+    }
+    if (typeof entrada.repositorio === 'string' && !REPOSITORIO.test(entrada.repositorio)) {
+      mal('«repositorio» tiene que ser la URL https del repositorio');
+    }
+    const claves = Object.keys(lock.packages ?? {}).filter((clave) => nombreDe(clave) === nombre);
+    if (claves.length === 0) {
+      mal('no está en el lockfile: sacar la entrada (con el consentimiento de la autora)');
+      continue;
+    }
+    const enLock = claves.map((clave) => lock.packages[clave]);
+    const por = Array.isArray(entrada.porQueNativo) ? entrada.porQueNativo : [];
+    const conOsCpu = enLock.some((e) => e.os || e.cpu);
+    const conScript = enLock.some((e) => e.hasInstallScript);
+    if (por.includes('os-cpu') !== conOsCpu) {
+      mal(
+        `«porQueNativo» ${conOsCpu ? 'no dice' : 'dice'} os-cpu, y el lockfile ${conOsCpu ? 'sí' : 'no'} lo marca`,
+      );
+    }
+    if (por.includes('script-de-instalacion') !== conScript) {
+      mal(
+        `«porQueNativo» ${conScript ? 'no dice' : 'dice'} script-de-instalacion, y el lockfile ${conScript ? 'sí' : 'no'} lo marca`,
+      );
+    }
+    const corre = permitidos.includes(nombre);
+    if ((entrada.scriptDeInstalacion === 'corre') !== corre) {
+      mal('«scriptDeInstalacion» es «corre» solo para los de scripts/allowed-install-scripts.mjs');
+    } else if (!corre && entrada.scriptDeInstalacion === 'no-tiene' && conScript) {
+      mal('«scriptDeInstalacion» dice no-tiene, y el lockfile marca hasInstallScript');
+    } else if (!corre && entrada.scriptDeInstalacion === 'no-corre' && !conScript) {
+      mal('«scriptDeInstalacion» dice no-corre, y el lockfile no marca hasInstallScript');
+    }
+    if (enLock.some((e) => !e.dev && !e.devOptional) && entrada.alcance !== 'app') {
+      mal('es una dependencia de producción en el lockfile: «alcance» tiene que ser app');
+    }
+    for (const cadena of Array.isArray(entrada.traidoPor) ? entrada.traidoPor : []) {
+      const eslabones = String(cadena).split(' > ');
+      const valida =
+        eslabones.length >= 2 &&
+        workspaces.has(eslabones[0]) &&
+        eslabones.at(-1) === nombre &&
+        eslabones.slice(1).every((hijo, i) => declara(lock, eslabones[i], hijo));
+      if (!valida) mal(`«traidoPor» «${String(cadena)}» no es una cadena del lockfile (npm ls)`);
+    }
+  }
+  return problemas;
+}
+
+/** Los paquetes cuyo script de instalación corre: los de `ALLOWED` en allowed-install-scripts.mjs. */
+export function scriptsPermitidos(fuente) {
+  const bloque = /const ALLOWED = \[([\s\S]*?)\n\];/.exec(fuente)?.[1];
+  if (bloque === undefined)
+    throw new Error('no se encontró ALLOWED en allowed-install-scripts.mjs');
+  return [...bloque.matchAll(/^\s*pkg:\s*'([^']+)'/gm)].map((m) => m[1]);
+}
+
 /** Los nativos que no están en el registro revisado. */
 export function sinRegistrar(nativos, registro) {
   return [...nativos]
@@ -190,7 +311,14 @@ async function principal() {
     readFileSync(path.join(raiz, 'scripts/nativos-revisados.json'), 'utf8'),
   );
   const nativos = unir(nativosDelLock(lock), nativosEnDisco(raiz, lock));
-  const problemas = [...sinRegistrar(nativos, registro), ...deOtroRegistro(nativos, lock)];
+  const permitidos = scriptsPermitidos(
+    readFileSync(path.join(raiz, 'scripts/allowed-install-scripts.mjs'), 'utf8'),
+  );
+  const problemas = [
+    ...sinRegistrar(nativos, registro),
+    ...deOtroRegistro(nativos, lock),
+    ...problemasDelRegistro(registro, lock, permitidos),
+  ];
   const sinRed = process.argv.includes('--sin-red');
   if (!sinRed) {
     const fechas = await fechasDe([...nativos.keys()]);

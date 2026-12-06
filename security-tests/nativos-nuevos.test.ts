@@ -13,18 +13,22 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  CAMPOS_REQUERIDOS,
   deOtroRegistro,
   fechaDeCreacion,
   fechasDe,
   nativosDelLock,
   nativosEnDisco,
   problemasDeFecha,
+  problemasDelRegistro,
+  scriptsPermitidos,
   sinRegistrar,
   unir,
   type Consulta,
   type Lock,
   type RegistroNativos,
 } from '../scripts/nativos-nuevos.mjs';
+import { cambiosDelRegistro, resumen } from '../scripts/nativos-resumen.mjs';
 
 const RAIZ = path.resolve(import.meta.dirname, '..');
 const leer = (relativa: string): unknown =>
@@ -102,7 +106,6 @@ describe('Paquetes nativos: el registro revisado (sin red)', () => {
     for (const [nombre, entrada] of Object.entries(REGISTRO.paquetes ?? {})) {
       expect(entrada.motivo, nombre).toMatch(/\S/);
       expect(entrada.revisado, nombre).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-      expect(['app', 'desarrollo'], nombre).toContain(entrada.uso);
     }
   });
 
@@ -223,5 +226,191 @@ describe('Paquetes nativos: 30 días desde su creación en npm', () => {
       /\n( +)- name: Paquetes nativos nuevos[^\n]*\n((?:\1 {2}.*\n)+)/.exec(ci)?.[2] ?? '';
     expect(paso).toContain('run: npm run nativos:nuevos');
     expect(paso).not.toContain('continue-on-error');
+  });
+});
+
+describe('Paquetes nativos: cada entrada del registro, completa y coherente con el lockfile', () => {
+  const PERMITIDOS = scriptsPermitidos(
+    readFileSync(path.join(RAIZ, 'scripts/allowed-install-scripts.mjs'), 'utf8'),
+  );
+  const ENTRADA = REGISTRO.paquetes?.['argon2'];
+  const con = (nombre: string, cambio: Record<string, unknown>): RegistroNativos => ({
+    paquetes: { [nombre]: { ...REGISTRO.paquetes?.[nombre], ...cambio } },
+  });
+
+  it('las 43 entradas tienen todos los campos, con valores válidos y coherentes', () => {
+    expect(PERMITIDOS).toEqual(['electron']);
+    expect(Object.keys(REGISTRO.paquetes ?? {})).toHaveLength(43);
+    expect(problemasDelRegistro(REGISTRO, LOCK, PERMITIDOS)).toEqual([]);
+    // Solo el de electron corre (allowed-install-scripts.mjs); los de la app son los que conocemos.
+    const entradas = Object.entries(REGISTRO.paquetes ?? {});
+    expect(entradas.filter(([, e]) => e.scriptDeInstalacion === 'corre').map(([n]) => n)).toEqual([
+      'electron',
+    ]);
+    expect(entradas.filter(([, e]) => e.alcance === 'app').map(([n]) => n)).toEqual([
+      'argon2',
+      'better-sqlite3-multiple-ciphers',
+      'electron',
+    ]);
+  });
+
+  it('control: falta cualquier campo, o está vacío, y falla', () => {
+    expect(ENTRADA).toBeDefined();
+    for (const campo of Object.keys(CAMPOS_REQUERIDOS)) {
+      for (const vacio of [undefined, '', '  ', []]) {
+        const problemas = problemasDelRegistro(con('argon2', { [campo]: vacio }), LOCK, PERMITIDOS);
+        expect(problemas, `${campo} = ${JSON.stringify(vacio)}`).toContain(
+          `argon2: falta «${campo}»`,
+        );
+      }
+    }
+  });
+
+  it('control: valores fuera de la lista o que contradicen al lockfile fallan', () => {
+    const casos: [string, RegistroNativos, RegExp][] = [
+      ['alcance inventado', con('argon2', { alcance: 'a-veces' }), /«alcance» admite/],
+      [
+        'procedencia inventada',
+        con('argon2', { procedencia: 'confiable' }),
+        /«procedencia» admite/,
+      ],
+      ['fecha', con('argon2', { revisado: '6/12/2026' }), /AAAA-MM-DD/],
+      [
+        'repositorio',
+        con('argon2', { repositorio: 'github.com/ranisalt/node-argon2' }),
+        /URL https/,
+      ],
+      // argon2 es de producción en el lockfile: no puede ser solo de build.
+      ['alcance de una de producción', con('argon2', { alcance: 'build' }), /tiene que ser app/],
+      // Su script no corre (ignore-scripts y no está en la lista permitida).
+      [
+        'script que corre',
+        con('argon2', { scriptDeInstalacion: 'corre' }),
+        /allowed-install-scripts/,
+      ],
+      [
+        'script que no tiene',
+        con('argon2', { scriptDeInstalacion: 'no-tiene' }),
+        /hasInstallScript/,
+      ],
+      [
+        'electron sin correr',
+        con('electron', { scriptDeInstalacion: 'no-tiene' }),
+        /allowed-install-scripts/,
+      ],
+      [
+        'os-cpu que el lockfile no marca',
+        con('argon2', { porQueNativo: ['os-cpu', 'script-de-instalacion', 'binario-incluido'] }),
+        /dice os-cpu/,
+      ],
+      [
+        'os-cpu que falta',
+        con('lightningcss-win32-x64-msvc', { porQueNativo: ['binario-incluido'] }),
+        /no dice os-cpu/,
+      ],
+      [
+        'cadena inventada',
+        con('argon2', { traidoPor: ['@qatlas/desktop > vite > argon2'] }),
+        /no es una cadena del lockfile/,
+      ],
+      [
+        'cadena sin workspace',
+        con('argon2', { traidoPor: ['electron > argon2'] }),
+        /no es una cadena del lockfile/,
+      ],
+      [
+        'paquete que no está',
+        { paquetes: { 'ya-no-esta': { ...ENTRADA } } },
+        /no está en el lockfile/,
+      ],
+    ];
+    for (const [caso, registro, esperado] of casos) {
+      const problemas = problemasDelRegistro(registro, LOCK, PERMITIDOS);
+      expect(
+        problemas.some((p) => esperado.test(p)),
+        `${caso}: ${problemas.join(' | ')}`,
+      ).toBe(true);
+    }
+  });
+
+  it('el control del CI exige el registro completo: nativos:nuevos lo revisa', () => {
+    const fuente = readFileSync(path.join(RAIZ, 'scripts/nativos-nuevos.mjs'), 'utf8');
+    expect(fuente).toMatch(/\.\.\.problemasDelRegistro\(registro, lock, permitidos\)/);
+  });
+});
+
+describe('Paquetes nativos: el resumen de cambios del registro en el CI', () => {
+  const base: RegistroNativos = {
+    paquetes: { a: { alcance: 'build', motivo: 'x' }, b: { alcance: 'build', motivo: 'y' } },
+  };
+
+  it('muestra las agregadas, sacadas y modificadas, con un aviso para cada una', () => {
+    const pr: RegistroNativos = {
+      paquetes: {
+        a: { alcance: 'app', motivo: 'x' },
+        c: {
+          alcance: 'build',
+          motivo: 'z',
+          porQueNativo: ['os-cpu'],
+          repositorio: 'https://github.com/c/c',
+        },
+      },
+    };
+    const cambios = cambiosDelRegistro(base, pr);
+    expect(cambios).toEqual({
+      agregadas: ['c'],
+      sacadas: ['b'],
+      modificadas: [{ nombre: 'a', campos: ['alcance'] }],
+    });
+    const { markdown, avisos } = resumen(cambios, pr);
+    expect(markdown).toContain('[!WARNING]');
+    expect(markdown).toContain('1 agregadas, 1 sacadas, 1 modificadas');
+    expect(markdown).toMatch(/### Agregadas[\s\S]*\| c \| os-cpu \|/);
+    expect(avisos).toEqual([
+      '::warning title=Nativo agregado::c (build): revisar la entrada nueva de nativos-revisados.json',
+      '::warning title=Nativo sacado::b: se sacó de nativos-revisados.json',
+      '::warning title=Nativo modificado::a: cambió alcance en nativos-revisados.json',
+    ]);
+  });
+
+  it('sin cambios lo dice, sin avisos; con el archivo nuevo, todas son agregadas', () => {
+    expect(resumen(cambiosDelRegistro(base, base), base)).toEqual({
+      markdown: expect.stringContaining('Sin cambios en el registro.') as string,
+      avisos: [],
+    });
+    const nuevo = resumen(cambiosDelRegistro({ paquetes: {} }, base), base, { sinBase: true });
+    expect(nuevo.markdown).toContain('no existía en la rama base');
+    expect(nuevo.avisos).toHaveLength(2);
+  });
+
+  it('el texto de un PR no abre otro comando del CI ni rompe la tabla', () => {
+    const pr: RegistroNativos = {
+      paquetes: { d: { alcance: 'build\n::add-mask::x', traidoPor: ['a | b <img>'] } },
+    };
+    const { markdown, avisos } = resumen(cambiosDelRegistro({ paquetes: {} }, pr), pr);
+    expect(avisos).toHaveLength(1);
+    expect(avisos[0]).not.toContain('\n');
+    expect(avisos[0]).toContain('%0A::add-mask::x');
+    expect(markdown).not.toContain('<img>');
+    expect(markdown).toContain('a &#124; b &#60;img&#62;');
+  });
+
+  it('el CI lo corre en cada PR contra la base, y la plantilla del PR pide revisar cada entrada nueva', () => {
+    const ci = readFileSync(path.join(RAIZ, '.github/workflows/ci.yml'), 'utf8');
+    const paso =
+      /\n( +)- name: Cambios en el registro de nativos[^\n]*\n((?:\1 {2}.*\n)+)/.exec(ci)?.[2] ??
+      '';
+    expect(paso).toContain("if: github.event_name == 'pull_request'");
+    expect(paso).toContain("git cat-file -e 'HEAD^1^{commit}'");
+    expect(paso).toContain('node scripts/nativos-resumen.mjs');
+    expect(paso).not.toContain('continue-on-error');
+    expect(ci).toMatch(/persist-credentials: false\n(?: +#.*\n)* +fetch-depth: 2\n/);
+    const plantilla = readFileSync(path.join(RAIZ, '.github/pull_request_template.md'), 'utf8');
+    expect(plantilla).toContain(
+      '- [ ] Si cambió `scripts/nativos-revisados.json`, revisé cada entrada nueva',
+    );
+    const claude = readFileSync(path.join(RAIZ, 'CLAUDE.md'), 'utf8');
+    expect(claude).toContain('nativos-revisados.json');
+    expect(claude).toMatch(/consentimiento\s+explícito de la autora/);
   });
 });

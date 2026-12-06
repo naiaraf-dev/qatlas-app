@@ -22,8 +22,18 @@ Si una actualización trae un paquete así, esa actualización espera. Se revisa
   las plataformas: un binario solo de Windows se ve aunque el CI corra en Linux, donde no se instala. Por
   eso el PR #45 (Vite 8.4.1 con `napi-windows-process-start-time`) quedaba en verde: `nativos:verificar`
   solo mira lo instalado.
-- **Registro:** cada nativo tiene que estar en `scripts/nativos-revisados.json`, con su uso, la fecha de
-  revisión y el motivo. Uno nuevo se agrega a mano después de revisarlo.
+- **Registro:** cada nativo tiene que estar en `scripts/nativos-revisados.json`. Solo la autora agrega,
+  modifica o saca entradas. Cada una lleva, y el control falla si falta alguno o contradice al lockfile:
+  - `porQueNativo`: `os-cpu`, `script-de-instalacion`, `binario-incluido` o `binario-descargado`;
+  - `traidoPor`: la cadena de `npm ls`, desde un workspace;
+  - `alcance`: `app` (va en la app empaquetada o es su runtime), `build` (arma el bundle) o `desarrollo`;
+  - `scriptDeInstalacion`: `corre` (solo los de `scripts/allowed-install-scripts.mjs`: electron),
+    `no-corre` o `no-tiene`;
+  - `repositorio`, `procedencia` (`con-atestacion` o `sin-atestacion`, según `dist.attestations` de la
+    versión en npm), `revisado` y `motivo`.
+- **Resumen en el PR:** el paso «Cambios en el registro de nativos» escribe en el resumen del job qué
+  entradas se agregaron, sacaron o modificaron, con un aviso por cada una. La plantilla del PR pide
+  revisar cada entrada nueva.
 - **Fecha:** sale del registro público de npm, por HTTPS (`https://registry.npmjs.org/<paquete>`, campo
   `time.created`, la creación del paquete). Tiene que ser de hace 30 días o más. Una versión nueva de un
   paquete ya revisado no espera: la regla es para paquetes nuevos.

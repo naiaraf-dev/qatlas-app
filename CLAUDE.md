@@ -42,7 +42,12 @@ privacidad) antes de cualquier cambio: es el requisito central del proyecto.
   enseguida con `ventana-no-disponible`.
 - Todo paquete con binario nativo (también de desarrollo u opcional) va en `scripts/nativos-revisados.json`,
   y uno nuevo necesita 30 días desde su creación en npm: lo controla `npm run nativos:nuevos` en el CI,
-  que falla cerrado si no puede consultar la fecha (docs/seguridad/dependencias.md).
+  que falla cerrado si no puede consultar la fecha (docs/seguridad/dependencias.md). Cada entrada lleva
+  todos los campos de `CAMPOS_REQUERIDOS` (`scripts/nativos-nuevos.mjs`), coherentes con el lockfile.
+- **Nunca agregar, modificar ni sacar entradas de `scripts/nativos-revisados.json` sin el consentimiento
+  explícito de la autora**, aunque el CI falle por un nativo nuevo: se propone la entrada y se espera. Todo
+  cambio a ese archivo se avisa siempre en el informe, entrada por entrada. El CI lo muestra en el resumen
+  del job y la plantilla del PR pide revisarlo.
 - Los `.node` de argon2 y SQLCipher están en `scripts/nativos-hashes.json` (ADR 007). Al actualizar uno de esos
   paquetes, revisar el binario y registrarlo con `node scripts/verificar-nativos.mjs --calcular`; nunca
   desactivar la verificación.

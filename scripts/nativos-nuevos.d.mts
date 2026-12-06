@@ -1,4 +1,9 @@
 export interface EntradaLock {
+  name?: string;
+  dependencies?: Record<string, string>;
+  optionalDependencies?: Record<string, string>;
+  devDependencies?: Record<string, string>;
+  devOptional?: boolean;
   version?: string;
   resolved?: string;
   link?: boolean;
@@ -11,11 +16,19 @@ export interface EntradaLock {
 export interface Lock {
   packages?: Record<string, EntradaLock>;
 }
+export interface EntradaRegistro {
+  porQueNativo?: string[];
+  traidoPor?: string[];
+  alcance?: string;
+  scriptDeInstalacion?: string;
+  repositorio?: string;
+  procedencia?: string;
+  revisado?: string;
+  motivo?: string;
+  excepcion?: string;
+}
 export interface RegistroNativos {
-  paquetes?: Record<
-    string,
-    { uso?: string; revisado?: string; motivo?: string; excepcion?: string }
-  >;
+  paquetes?: Record<string, EntradaRegistro>;
 }
 export type Nativos = Map<string, { claves: string[]; motivo: string }>;
 export type Consulta = (
@@ -30,6 +43,23 @@ export function nativosDelLock(lock: Lock): Nativos;
 export function traeBinarios(carpeta: string): boolean;
 export function nativosEnDisco(raiz: string, lock: Lock): Nativos;
 export function unir(...fuentes: Nativos[]): Nativos;
+export const CAMPOS_REQUERIDOS: Record<
+  | 'porQueNativo'
+  | 'traidoPor'
+  | 'alcance'
+  | 'scriptDeInstalacion'
+  | 'repositorio'
+  | 'procedencia'
+  | 'revisado'
+  | 'motivo',
+  readonly string[] | null
+>;
+export function problemasDelRegistro(
+  registro: RegistroNativos,
+  lock: Lock,
+  permitidos: readonly string[],
+): string[];
+export function scriptsPermitidos(fuente: string): string[];
 export function sinRegistrar(nativos: Nativos, registro: RegistroNativos): string[];
 export function problemasDeFecha(
   nativos: Nativos,
