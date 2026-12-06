@@ -40,7 +40,7 @@ SOFTWARE.
 ## axe-core
 
 - Proyecto: https://github.com/dequelabs/axe-core (Deque Systems)
-- Versión: 4.14.0
+- Versión: 4.14.1
 - Licencia: Mozilla Public License 2.0 (MPL-2.0); el texto completo está al final.
 - Qué se usa: el archivo `axe.min.js`, sin modificar, que se inyecta en un mundo aislado para los
   chequeos de accesibilidad (ADR 021). El código fuente está en el enlace de arriba.

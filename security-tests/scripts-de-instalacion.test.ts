@@ -199,7 +199,7 @@ describe('@react-aria/optimize-locales-plugin (ADR 042, solo desarrollo)', () =>
       dependencies: Record<string, string>;
       devDependencies: Record<string, string>;
     };
-    expect(app.devDependencies['@react-aria/optimize-locales-plugin']).toBe('2.1.0');
+    expect(app.devDependencies['@react-aria/optimize-locales-plugin']).toBe('2.1.1');
     expect(app.dependencies['@react-aria/optimize-locales-plugin']).toBeUndefined();
   });
 

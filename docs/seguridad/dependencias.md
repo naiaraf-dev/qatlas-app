@@ -63,6 +63,21 @@ Si una actualización trae un paquete así, esa actualización espera. Se revisa
   equipo de Vite.
 - **Decisión:** se publicó el 2026-11-13. Por la regla de arriba, Vite y `@vitejs/plugin-react` quedan en
   8.3.5 y 6.2.1 hasta el 2026-12-13, o hasta que Dependabot traiga una versión más nueva y se revise de nuevo.
+- **Revisado de nuevo (2026-12-06, PR de Dependabot #42):** Vite 8.4.1 sigue pidiendo
+  `napi-windows-process-start-time` ^0.1.0, y no hay otra versión del binario. Vite 8.4.1 y
+  `@vitejs/plugin-react` 6.3.1 esperan hasta el 2026-12-13. El resto del grupo se actualizó.
+
+## cross-spawn empaquetado dentro de playwright-core (sin alerta de npm audit)
+
+- **Qué es:** `playwright-core` lleva su propia copia de `cross-spawn` dentro de `lib/utilsBundle.js`.
+  npm audit no la ve, porque no figura en el lockfile. En 1.65.1 era la 7.0.6; en 1.65.2 es la 7.1.0, que
+  corrige GHSA-ghv9-86vm-4v8m y GHSA-m6qr-m48x-3xhh pero sigue dentro de GHSA-w3gc-668g-rf8f (< 7.1.1).
+- **Por qué no nos afecta:** el bundle no la exporta. Solo la usa el cliente stdio del SDK de MCP que
+  Playwright trae para su servidor MCP. El runner y la app lanzan el navegador con `launch` y nunca usan MCP.
+  Ningún argumento de afuera llega a esa copia.
+- **Cuándo revisarlo:** con cada actualización de Playwright (`grep cross-spawn@` en
+  `lib/utilsBundle.js.LICENSE`). Si una versión empieza a usarlo para lanzar el navegador, o la copia sigue
+  vulnerable cuando se empaquete la app (semana 10), se vuelve a evaluar.
 
 ## minimatch < 11.0.1: denegación de servicio por amplificación de `globParts` (moderada)
 
