@@ -6,13 +6,30 @@
  * ejecutan de forma explícita con `npm run setup:native`.
  *
  * Para agregar un paquete: justificarlo en el PR y revisar qué hace su script.
+ *
+ * Antes de correr cualquier script, verifica los binarios que esos scripts ejecutan
+ * (`BINARIOS_DE_INSTALACION` en scripts/nativos.mjs, como el .node de
+ * @electron-internal/extract-zip que usa el install.js de Electron) contra
+ * scripts/nativos-hashes.json. Si algo no coincide, o este destino no tiene hash
+ * registrado, no corre nada (falla cerrado).
+ *
+ *   node scripts/allowed-install-scripts.mjs              (npm run setup:native)
+ *   node scripts/allowed-install-scripts.mjs --raiz <c>   otra raíz (lo usan los tests)
  */
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { destinoActual, verificarBinariosDeInstalacion } from './nativos.mjs';
 
-const require = createRequire(import.meta.url);
+const argumentos = process.argv.slice(2);
+const indiceRaiz = argumentos.indexOf('--raiz');
+const raiz =
+  indiceRaiz >= 0
+    ? path.resolve(argumentos[indiceRaiz + 1] ?? '.')
+    : path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const require = createRequire(path.join(raiz, 'package.json'));
 
 const ALLOWED = [
   {
@@ -27,10 +44,31 @@ const ALLOWED = [
   // desde fuente para los instaladores.
 ];
 
+// Primero los binarios que esos scripts van a ejecutar: si no se pueden verificar, no corre ninguno.
+let problemas;
+try {
+  problemas = verificarBinariosDeInstalacion(raiz, destinoActual());
+} catch (error) {
+  problemas = [
+    `no se pudieron verificar: ${error instanceof Error ? error.message : String(error)}`,
+  ];
+}
+if (problemas.length > 0) {
+  console.error('[setup] Binarios de instalación que no coinciden con el registro (ADR 007):');
+  for (const problema of problemas) console.error(`[setup] - ${problema}`);
+  console.error('[setup] No se corrió ningún script de instalación.');
+  process.exit(1);
+}
+console.log('[setup] Binarios de instalación verificados contra scripts/nativos-hashes.json.');
+
 for (const { pkg, script, reason } of ALLOWED) {
   let pkgDir;
   try {
-    pkgDir = path.dirname(require.resolve(`${pkg}/package.json`, { paths: ['apps/desktop', '.'] }));
+    pkgDir = path.dirname(
+      require.resolve(`${pkg}/package.json`, {
+        paths: [path.join(raiz, 'apps/desktop'), raiz],
+      }),
+    );
   } catch {
     console.warn(`[setup] ${pkg} no está instalado; se omite.`);
     continue;

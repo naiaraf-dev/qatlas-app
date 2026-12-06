@@ -21,3 +21,17 @@ export function manifiestoRegistrado(
   registro?: RegistroNativos,
 ): ModuloRegistrado[];
 export function calcularRegistro(raiz: string): RegistroNativos;
+
+export const DESTINOS_REGISTRADOS: readonly string[];
+export const BINARIOS_DE_INSTALACION: Record<string, Record<string, string>>;
+export function destinoActual(opciones?: {
+  plataforma?: string;
+  arquitectura?: string;
+  glibc?: boolean;
+}): string;
+export function copiasInstaladas(raiz: string, paquete: string): string[];
+export function verificarBinariosDeInstalacion(
+  raiz: string,
+  destino?: string,
+  registro?: RegistroNativos,
+): string[];

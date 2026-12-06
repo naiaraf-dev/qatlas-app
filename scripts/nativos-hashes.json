@@ -24,5 +24,11 @@
       "prebuilds/win32-arm64.node": "cc4812b4fc74626a08c3150b5351068ecff5adb1c093ac58c441ce677a2d688d",
       "prebuilds/win32-x64.node": "8850ca369b9cb58b4281ac6705a8905d29a7b78bef1660552a017ad9ee3c63d4"
     }
+  },
+  "@electron-internal/extract-zip": {
+    "1.0.7": {
+      "index.linux-x64-gnu.node": "53cfdf736dd77d0c2488bde25e6a0f62a5bf98f850303826f3b8007fb16793d7",
+      "index.win32-x64-msvc.node": "83ab2a3dccff2bea97d7dee4fec21f9aa82d88a4d9325c93a916458f2e2ec4b8"
+    }
   }
 }
