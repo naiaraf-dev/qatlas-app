@@ -170,32 +170,8 @@ describe('Desbloqueo', () => {
     expect(boveda.estado()).toBe('bloqueada');
   });
 
-  it('aplica el freno, sobrevive a un reinicio y se reinicia al acertar', async () => {
-    let ahora = 1_000_000;
-    const reloj = () => ahora;
-    const boveda = servicio({ ahora: reloj });
-    await boveda.crear(CONTRASENA, false);
-    boveda.bloquear();
-
-    for (let i = 0; i < 4; i++) {
-      expect(await boveda.desbloquear(OTRA)).toEqual({ resultado: 'rechazada', esperaSegundos: 0 });
-    }
-    expect(await boveda.desbloquear(OTRA)).toEqual({ resultado: 'rechazada', esperaSegundos: 30 });
-
-    // Con la espera vigente se rechaza hasta la contraseña correcta, sin evaluarla.
-    expect(await boveda.desbloquear(CONTRASENA)).toEqual({
-      resultado: 'rechazada',
-      esperaSegundos: 30,
-    });
-
-    const reiniciada = servicio({ ahora: reloj });
-    expect(reiniciada.esperaSegundos()).toBe(30);
-
-    ahora += 30_000;
-    expect(await reiniciada.desbloquear(CONTRASENA)).toEqual({ resultado: 'desbloqueada' });
-    expect(reiniciada.esperaSegundos()).toBe(0);
-    expect(existsSync(path.join(carpeta, 'intentos.json'))).toBe(false);
-  });
+  // El freno con el servicio entero está en freno.test.ts, con una derivación rápida que se cuenta: con
+  // Argon2id real dependía de cuánto tardaba la máquina (7 derivaciones dentro del límite de 5 s).
 
   it('un archivo sellado con parámetros rebajados no abre, y no se pisa', async () => {
     const boveda = await creada();
