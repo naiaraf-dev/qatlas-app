@@ -43,6 +43,10 @@ jobs:
       # Cada .node de cada plataforma, contra el registro revisado (ADR 007).
       - name: Módulos nativos registrados
         run: npm run nativos:verificar
+      # Regla de los 30 días (docs/seguridad/dependencias.md): mira el lockfile, que es igual en todas las
+      # plataformas, y consulta la fecha de creación en el registro de npm. Si no la puede consultar, falla.
+      - name: Paquetes nativos nuevos (registro y 30 días)
+        run: npm run nativos:nuevos
       - run: npm run format:check
       - run: npm run lint
       - run: npm run typecheck

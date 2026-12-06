@@ -1,0 +1,220 @@
+{
+  "comentario": "Paquetes con binarios nativos revisados (docs/seguridad/dependencias.md). Uno nuevo se agrega a mano, con al menos 30 días desde su creación en npm, o con «excepcion» y el motivo. Lo controla scripts/nativos-nuevos.mjs en el CI.",
+  "paquetes": {
+    "@electron-internal/extract-zip": {
+      "uso": "desarrollo",
+      "revisado": "2026-12-06",
+      "motivo": "Lo usa el install.js de Electron para descomprimir su binario. Trae .node de todas las plataformas."
+    },
+    "@rolldown/binding-android-arm-eabi": {
+      "uso": "desarrollo",
+      "revisado": "2026-12-06",
+      "motivo": "Binario de rolldown, el empaquetador de Vite, uno por plataforma (opcional). Solo build."
+    },
+    "@rolldown/binding-android-arm64": {
+      "uso": "desarrollo",
+      "revisado": "2026-12-06",
+      "motivo": "Binario de rolldown, el empaquetador de Vite, uno por plataforma (opcional). Solo build."
+    },
+    "@rolldown/binding-darwin-arm64": {
+      "uso": "desarrollo",
+      "revisado": "2026-12-06",
+      "motivo": "Binario de rolldown, el empaquetador de Vite, uno por plataforma (opcional). Solo build."
+    },
+    "@rolldown/binding-darwin-x64": {
+      "uso": "desarrollo",
+      "revisado": "2026-12-06",
+      "motivo": "Binario de rolldown, el empaquetador de Vite, uno por plataforma (opcional). Solo build."
+    },
+    "@rolldown/binding-freebsd-x64": {
+      "uso": "desarrollo",
+      "revisado": "2026-12-06",
+      "motivo": "Binario de rolldown, el empaquetador de Vite, uno por plataforma (opcional). Solo build."
+    },
+    "@rolldown/binding-linux-arm-gnueabihf": {
+      "uso": "desarrollo",
+      "revisado": "2026-12-06",
+      "motivo": "Binario de rolldown, el empaquetador de Vite, uno por plataforma (opcional). Solo build."
+    },
+    "@rolldown/binding-linux-arm64-gnu": {
+      "uso": "desarrollo",
+      "revisado": "2026-12-06",
+      "motivo": "Binario de rolldown, el empaquetador de Vite, uno por plataforma (opcional). Solo build."
+    },
+    "@rolldown/binding-linux-arm64-musl": {
+      "uso": "desarrollo",
+      "revisado": "2026-12-06",
+      "motivo": "Binario de rolldown, el empaquetador de Vite, uno por plataforma (opcional). Solo build."
+    },
+    "@rolldown/binding-linux-ppc64-gnu": {
+      "uso": "desarrollo",
+      "revisado": "2026-12-06",
+      "motivo": "Binario de rolldown, el empaquetador de Vite, uno por plataforma (opcional). Solo build."
+    },
+    "@rolldown/binding-linux-s390x-gnu": {
+      "uso": "desarrollo",
+      "revisado": "2026-12-06",
+      "motivo": "Binario de rolldown, el empaquetador de Vite, uno por plataforma (opcional). Solo build."
+    },
+    "@rolldown/binding-linux-x64-gnu": {
+      "uso": "desarrollo",
+      "revisado": "2026-12-06",
+      "motivo": "Binario de rolldown, el empaquetador de Vite, uno por plataforma (opcional). Solo build."
+    },
+    "@rolldown/binding-linux-x64-musl": {
+      "uso": "desarrollo",
+      "revisado": "2026-12-06",
+      "motivo": "Binario de rolldown, el empaquetador de Vite, uno por plataforma (opcional). Solo build."
+    },
+    "@rolldown/binding-openharmony-arm64": {
+      "uso": "desarrollo",
+      "revisado": "2026-12-06",
+      "motivo": "Binario de rolldown, el empaquetador de Vite, uno por plataforma (opcional). Solo build."
+    },
+    "@rolldown/binding-win32-arm64-msvc": {
+      "uso": "desarrollo",
+      "revisado": "2026-12-06",
+      "motivo": "Binario de rolldown, el empaquetador de Vite, uno por plataforma (opcional). Solo build."
+    },
+    "@rolldown/binding-win32-x64-msvc": {
+      "uso": "desarrollo",
+      "revisado": "2026-12-06",
+      "motivo": "Binario de rolldown, el empaquetador de Vite, uno por plataforma (opcional). Solo build."
+    },
+    "@tailwindcss/oxide-android-arm64": {
+      "uso": "desarrollo",
+      "revisado": "2026-12-06",
+      "motivo": "Motor de Tailwind 4 (oxide), uno por plataforma (opcional). Solo build."
+    },
+    "@tailwindcss/oxide-darwin-arm64": {
+      "uso": "desarrollo",
+      "revisado": "2026-12-06",
+      "motivo": "Motor de Tailwind 4 (oxide), uno por plataforma (opcional). Solo build."
+    },
+    "@tailwindcss/oxide-darwin-x64": {
+      "uso": "desarrollo",
+      "revisado": "2026-12-06",
+      "motivo": "Motor de Tailwind 4 (oxide), uno por plataforma (opcional). Solo build."
+    },
+    "@tailwindcss/oxide-freebsd-x64": {
+      "uso": "desarrollo",
+      "revisado": "2026-12-06",
+      "motivo": "Motor de Tailwind 4 (oxide), uno por plataforma (opcional). Solo build."
+    },
+    "@tailwindcss/oxide-linux-arm-gnueabihf": {
+      "uso": "desarrollo",
+      "revisado": "2026-12-06",
+      "motivo": "Motor de Tailwind 4 (oxide), uno por plataforma (opcional). Solo build."
+    },
+    "@tailwindcss/oxide-linux-arm64-gnu": {
+      "uso": "desarrollo",
+      "revisado": "2026-12-06",
+      "motivo": "Motor de Tailwind 4 (oxide), uno por plataforma (opcional). Solo build."
+    },
+    "@tailwindcss/oxide-linux-arm64-musl": {
+      "uso": "desarrollo",
+      "revisado": "2026-12-06",
+      "motivo": "Motor de Tailwind 4 (oxide), uno por plataforma (opcional). Solo build."
+    },
+    "@tailwindcss/oxide-linux-x64-gnu": {
+      "uso": "desarrollo",
+      "revisado": "2026-12-06",
+      "motivo": "Motor de Tailwind 4 (oxide), uno por plataforma (opcional). Solo build."
+    },
+    "@tailwindcss/oxide-linux-x64-musl": {
+      "uso": "desarrollo",
+      "revisado": "2026-12-06",
+      "motivo": "Motor de Tailwind 4 (oxide), uno por plataforma (opcional). Solo build."
+    },
+    "@tailwindcss/oxide-win32-arm64-msvc": {
+      "uso": "desarrollo",
+      "revisado": "2026-12-06",
+      "motivo": "Motor de Tailwind 4 (oxide), uno por plataforma (opcional). Solo build."
+    },
+    "@tailwindcss/oxide-win32-x64-msvc": {
+      "uso": "desarrollo",
+      "revisado": "2026-12-06",
+      "motivo": "Motor de Tailwind 4 (oxide), uno por plataforma (opcional). Solo build."
+    },
+    "argon2": {
+      "uso": "app",
+      "revisado": "2026-12-06",
+      "motivo": "Argon2id de la bóveda (ADR 005). Binarios de prebuilds/ verificados por hash (ADR 007)."
+    },
+    "better-sqlite3-multiple-ciphers": {
+      "uso": "app",
+      "revisado": "2026-12-06",
+      "motivo": "SQLCipher (ADR 006). Binarios de prebuilds/ verificados por hash (ADR 007)."
+    },
+    "electron": {
+      "uso": "desarrollo",
+      "revisado": "2026-12-06",
+      "motivo": "El runtime de la app. Descarga su binario con install.js (lista permitida) y verifica el checksum; la caché se verifica aparte (ADR 044)."
+    },
+    "fsevents": {
+      "uso": "desarrollo",
+      "revisado": "2026-12-06",
+      "motivo": "Opcional, solo macOS. No se instala en Windows ni en el CI de Linux."
+    },
+    "lightningcss-android-arm64": {
+      "uso": "desarrollo",
+      "revisado": "2026-12-06",
+      "motivo": "Procesador de CSS que usa Vite, uno por plataforma (opcional). Solo build."
+    },
+    "lightningcss-darwin-arm64": {
+      "uso": "desarrollo",
+      "revisado": "2026-12-06",
+      "motivo": "Procesador de CSS que usa Vite, uno por plataforma (opcional). Solo build."
+    },
+    "lightningcss-darwin-x64": {
+      "uso": "desarrollo",
+      "revisado": "2026-12-06",
+      "motivo": "Procesador de CSS que usa Vite, uno por plataforma (opcional). Solo build."
+    },
+    "lightningcss-freebsd-x64": {
+      "uso": "desarrollo",
+      "revisado": "2026-12-06",
+      "motivo": "Procesador de CSS que usa Vite, uno por plataforma (opcional). Solo build."
+    },
+    "lightningcss-linux-arm-gnueabihf": {
+      "uso": "desarrollo",
+      "revisado": "2026-12-06",
+      "motivo": "Procesador de CSS que usa Vite, uno por plataforma (opcional). Solo build."
+    },
+    "lightningcss-linux-arm64-gnu": {
+      "uso": "desarrollo",
+      "revisado": "2026-12-06",
+      "motivo": "Procesador de CSS que usa Vite, uno por plataforma (opcional). Solo build."
+    },
+    "lightningcss-linux-arm64-musl": {
+      "uso": "desarrollo",
+      "revisado": "2026-12-06",
+      "motivo": "Procesador de CSS que usa Vite, uno por plataforma (opcional). Solo build."
+    },
+    "lightningcss-linux-x64-gnu": {
+      "uso": "desarrollo",
+      "revisado": "2026-12-06",
+      "motivo": "Procesador de CSS que usa Vite, uno por plataforma (opcional). Solo build."
+    },
+    "lightningcss-linux-x64-musl": {
+      "uso": "desarrollo",
+      "revisado": "2026-12-06",
+      "motivo": "Procesador de CSS que usa Vite, uno por plataforma (opcional). Solo build."
+    },
+    "lightningcss-win32-arm64-msvc": {
+      "uso": "desarrollo",
+      "revisado": "2026-12-06",
+      "motivo": "Procesador de CSS que usa Vite, uno por plataforma (opcional). Solo build."
+    },
+    "lightningcss-win32-x64-msvc": {
+      "uso": "desarrollo",
+      "revisado": "2026-12-06",
+      "motivo": "Procesador de CSS que usa Vite, uno por plataforma (opcional). Solo build."
+    },
+    "tesseract.js": {
+      "uso": "desarrollo",
+      "revisado": "2026-12-06",
+      "motivo": "Solo el postinstall de opencollective, que no corre (ignore-scripts). Sin binario; OCR de los tests (ADR 039)."
+    }
+  }
+}

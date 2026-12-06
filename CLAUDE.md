@@ -40,6 +40,9 @@ privacidad) antes de cualquier cambio: es el requisito central del proyecto.
   ejecución en la carpeta de datos (ADR 018 y 028): `crearRunner` recibe `carpetaPerfil`. En Linux, el runner recibe
   `DISPLAY`, `XAUTHORITY` y `WAYLAND_DISPLAY` (`variablesDePantalla`); si la ventana no abre, la ejecución falla
   enseguida con `ventana-no-disponible`.
+- Todo paquete con binario nativo (también de desarrollo u opcional) va en `scripts/nativos-revisados.json`,
+  y uno nuevo necesita 30 días desde su creación en npm: lo controla `npm run nativos:nuevos` en el CI,
+  que falla cerrado si no puede consultar la fecha (docs/seguridad/dependencias.md).
 - Los `.node` de argon2 y SQLCipher están en `scripts/nativos-hashes.json` (ADR 007). Al actualizar uno de esos
   paquetes, revisar el binario y registrarlo con `node scripts/verificar-nativos.mjs --calcular`; nunca
   desactivar la verificación.

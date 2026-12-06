@@ -15,6 +15,27 @@ excepción es una urgencia de seguridad: se documenta acá con el motivo.
 Si una actualización trae un paquete así, esa actualización espera. Se revisa el lockfile
 (`npm ls <paquete>` y `npm view <paquete> time.created`) antes de aceptarla.
 
+**Control en el CI** (`npm run nativos:nuevos`, `scripts/nativos-nuevos.mjs`, desde el 2026-12-06):
+
+- **Qué cuenta como nativo:** una entrada del lockfile con `os`, `cpu` o `hasInstallScript`, o un paquete
+  instalado que trae `.node`, `.exe`, `.dll`, `.so`, `.dylib` o `binding.gyp`. El lockfile es igual en todas
+  las plataformas: un binario solo de Windows se ve aunque el CI corra en Linux, donde no se instala. Por
+  eso el PR #45 (Vite 8.4.1 con `napi-windows-process-start-time`) quedaba en verde: `nativos:verificar`
+  solo mira lo instalado.
+- **Registro:** cada nativo tiene que estar en `scripts/nativos-revisados.json`, con su uso, la fecha de
+  revisión y el motivo. Uno nuevo se agrega a mano después de revisarlo.
+- **Fecha:** sale del registro público de npm, por HTTPS (`https://registry.npmjs.org/<paquete>`, campo
+  `time.created`, la creación del paquete). Tiene que ser de hace 30 días o más. Una versión nueva de un
+  paquete ya revisado no espera: la regla es para paquetes nuevos.
+- **Falla cerrado:** si el registro no responde, responde un error, no trae `time.created`, la fecha no es
+  válida o está en el futuro, o el paquete viene de otro registro, el control falla con «no se puede
+  comprobar la regla». No hay modo de saltearlo.
+- **Excepción:** por urgencia de seguridad, el campo `excepcion` de su entrada, con el motivo, y la nota
+  acá.
+
+La suite de seguridad (`security-tests/nativos-nuevos.test.ts`) comprueba el registro sin red y la regla
+de las fechas con la consulta simulada, con el caso del #45 como control.
+
 ## cross-spawn < 7.1.1: inyección de comandos y argumentos en Windows (crítica)
 
 - **Estado:** resuelta el 2026-12-06, sin `overrides`. Avisos: GHSA-ghv9-86vm-4v8m (archivos `.bat` y
