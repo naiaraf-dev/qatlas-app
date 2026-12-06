@@ -51,6 +51,12 @@ privacidad) antes de cualquier cambio: es el requisito central del proyecto.
 - Los `.node` de argon2 y SQLCipher están en `scripts/nativos-hashes.json` (ADR 007). Al actualizar uno de esos
   paquetes, revisar el binario y registrarlo con `node scripts/verificar-nativos.mjs --calcular`; nunca
   desactivar la verificación.
+- En el mismo registro, solo para win32-x64 y linux-x64 (glibc): los binarios de build (rolldown, Tailwind
+  oxide, Lightning CSS), verificados en el CI, en `check` y antes de cada build, y el de
+  `@electron-internal/extract-zip`, verificado en `setup:native` antes de correr cualquier script. Una
+  actualización de esos paquetes falla hasta que la autora registre los hashes nuevos (del tarball
+  verificado con el `integrity` del lockfile; docs/seguridad/dependencias.md). Nunca registrarlos sin su
+  consentimiento, como los de nativos-revisados.json.
 - Toda actualización de SQLCipher tiene que abrir las bóvedas de formatos anteriores
   (`boveda/formatos-anteriores.test.ts`, en Node y en Electron). Antes de actualizar, crear el fixture de la
   versión vieja si no existe; los fixtures nunca se regeneran ni se borran (ADR 006).
