@@ -7,7 +7,8 @@
  *    descarga nada.
  * 3. Instala la guardia de procesos: solo corren esas herramientas, con su hash, y lo que genera el build.
  * 4. Corre electron-builder con `apps/desktop/instalador/configuracion.mjs`.
- * 5. Verifica las fuses del ejecutable empaquetado (`scripts/fuses.mjs`).
+ * 5. Verifica las fuses del ejecutable empaquetado (`scripts/fuses.mjs`) y el contenido del asar y de lo
+ *    desempaquetado (`scripts/contenido-del-paquete.mjs`).
  *
  * Al final imprime lo que se lanzó (solo nombres de archivo). Si algo falla, sale con 1.
  */
@@ -17,6 +18,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { configuracion } from '../apps/desktop/instalador/configuracion.mjs';
+import { verificarCarpeta } from './contenido-del-paquete.mjs';
 import { problemasDeFuses } from './fuses.mjs';
 import { instalarGuardia } from './guardia-procesos.mjs';
 import { prepararHerramientas } from './herramientas-build.mjs';
@@ -78,6 +80,9 @@ try {
   );
   if (fuses.length > 0) throw new Error(`fuses: ${fuses.join('; ')}`);
   console.log('[instalador] Fuses verificadas.');
+  const contenido = verificarCarpeta(RAIZ, path.join(ESCRITORIO, 'release/win-unpacked/resources'));
+  if (contenido.length > 0) throw new Error(`contenido: ${contenido.join('; ')}`);
+  console.log('[instalador] Contenido del paquete verificado.');
 } catch (error) {
   console.error(`[instalador] ${error instanceof Error ? error.message : String(error)}`);
   process.exit(1);
