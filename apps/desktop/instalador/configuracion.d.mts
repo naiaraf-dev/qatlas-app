@@ -1,8 +1,5 @@
 export const EXCLUIDOS: readonly string[];
-export function configuracion(opciones: {
-  carpetaNavegador: string;
-  revisionNavegador: string;
-}): {
+export function configuracion(opciones: { carpetaNavegador: string; revisionNavegador: string }): {
   electronFuses: Record<string, boolean>;
   files: string[];
   asarUnpack: string[];
