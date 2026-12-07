@@ -57,6 +57,11 @@ privacidad) antes de cualquier cambio: es el requisito central del proyecto.
   actualización de esos paquetes falla hasta que la autora registre los hashes nuevos (del tarball
   verificado con el `integrity` del lockfile; docs/seguridad/dependencias.md). Nunca registrarlos sin su
   consentimiento, como los de nativos-revisados.json.
+- El instalador de Windows lo arma solo `scripts/construir-instalador.mjs` (ADR 051): NSIS 3.12 y 7-Zip 24.09 salen de
+  `scripts/herramientas-build.json` (URL fija, SHA-256 verificado antes de extraer, lector de tar propio), y la guardia de
+  procesos (`guardia-procesos.mjs`) solo deja lanzar esas herramientas, con su hash, y lo que genera el build. Ningún
+  binario de electron-winstaller ni de @electron/windows-sign se ejecuta. Ese registro sigue la misma regla que
+  nativos-revisados.json: nunca agregar, cambiar ni sacar una entrada sin el consentimiento explícito de la autora.
 - Toda actualización de SQLCipher tiene que abrir las bóvedas de formatos anteriores
   (`boveda/formatos-anteriores.test.ts`, en Node y en Electron). Antes de actualizar, crear el fixture de la
   versión vieja si no existe; los fixtures nunca se regeneran ni se borran (ADR 006).
