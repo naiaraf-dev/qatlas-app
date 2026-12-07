@@ -53,9 +53,8 @@ describe('Fuses del instalador', () => {
   it.each(FUSES.map((fuse, i) => [fuse.nombre, i] as const))(
     'detecta %s con el valor contrario',
     (nombre, i) => {
-      const cambiado = [...CABLE_CORRECTO]
-        .map((c, j) => (j === i ? (c === '1' ? '0' : '1') : c))
-        .join('');
+      const contrario = CABLE_CORRECTO.charAt(i) === '1' ? '0' : '1';
+      const cambiado = CABLE_CORRECTO.slice(0, i) + contrario + CABLE_CORRECTO.slice(i + 1);
       expect(problemasDeFuses(binario(cambiado))).toEqual([expect.stringContaining(nombre)]);
     },
   );
