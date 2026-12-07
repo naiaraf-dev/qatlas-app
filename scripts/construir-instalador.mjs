@@ -7,15 +7,17 @@
  *    descarga nada.
  * 3. Instala la guardia de procesos: solo corren esas herramientas, con su hash, y lo que genera el build.
  * 4. Corre electron-builder con `apps/desktop/instalador/configuracion.mjs`.
+ * 5. Verifica las fuses del ejecutable empaquetado (`scripts/fuses.mjs`).
  *
  * Al final imprime lo que se lanzó (solo nombres de archivo). Si algo falla, sale con 1.
  */
 import { execFileSync } from 'node:child_process';
-import { rmSync } from 'node:fs';
+import { readFileSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { configuracion } from '../apps/desktop/instalador/configuracion.mjs';
+import { problemasDeFuses } from './fuses.mjs';
 import { instalarGuardia } from './guardia-procesos.mjs';
 import { prepararHerramientas } from './herramientas-build.mjs';
 
@@ -71,6 +73,11 @@ async function construir() {
 
 try {
   await construir();
+  const fuses = problemasDeFuses(
+    readFileSync(path.join(ESCRITORIO, 'release/win-unpacked/QAtlas.exe')),
+  );
+  if (fuses.length > 0) throw new Error(`fuses: ${fuses.join('; ')}`);
+  console.log('[instalador] Fuses verificadas.');
 } catch (error) {
   console.error(`[instalador] ${error instanceof Error ? error.message : String(error)}`);
   process.exit(1);

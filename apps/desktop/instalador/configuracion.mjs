@@ -8,8 +8,10 @@
  * - Electron sale de `node_modules/electron/dist`, verificado al instalar: no se descarga.
  * - asar con validación de integridad; fuera del asar, solo los `.node`.
  * - El Chromium verificado va en `resources/navegadores` (ADR 020).
+ * - Fuses: las de `scripts/fuses.mjs`, verificadas sobre el ejecutable al terminar.
  */
 import path from 'node:path';
+import { fusesDeElectronBuilder } from '../../../scripts/fuses.mjs';
 
 const ESCRITORIO = path.resolve(import.meta.dirname, '..');
 const RAIZ = path.resolve(ESCRITORIO, '../..');
@@ -67,6 +69,7 @@ export function configuracion({ carpetaNavegador, revisionNavegador }) {
     files: ['out/**', 'package.json', ...EXCLUIDOS.map((patron) => `!${patron}`)],
     extraResources: [{ from: carpetaNavegador, to: `navegadores/${revisionNavegador}` }],
     publish: null,
+    electronFuses: fusesDeElectronBuilder(),
     toolsets: { nsis: '1.2.1', winCodeSign: '1.1.0' },
     win: {
       target: [{ target: 'nsis', arch: ['x64'] }],
