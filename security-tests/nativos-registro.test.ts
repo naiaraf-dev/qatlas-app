@@ -5,14 +5,25 @@
  * registrado. Al restaurarlo, los tres vuelven a pasar. El `node_modules` real no se toca.
  */
 import { execFileSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { verificarNativos } from '../apps/desktop/src/main/security/nativos';
 import {
+  BINARIOS_DE_BUILD,
+  BINARIOS_DE_INSTALACION,
   binariosDe,
   carpetasDe,
+  destinoActual,
   leerRegistro,
   manifiestoRegistrado,
   PAQUETES_NATIVOS,
@@ -64,6 +75,16 @@ beforeAll(() => {
     path.join(copia, 'scripts/nativos-hashes.json'),
   );
   writeFileSync(path.join(copia, 'package.json'), '{"name":"copia","private":true}');
+  // El script también verifica los binarios de build y de instalación de este destino, por el lockfile
+  // (security-tests/nativos-instalacion-y-build.test.ts): la copia los lleva intactos.
+  cpSync(path.join(RAIZ, 'package-lock.json'), path.join(copia, 'package-lock.json'));
+  const destino = destinoActual();
+  for (const paquete of [
+    ...Object.values(BINARIOS_DE_BUILD).map((porDestino) => porDestino[destino] ?? ''),
+    ...Object.keys(BINARIOS_DE_INSTALACION),
+  ]) {
+    cpSync(path.join(RAIZ, 'node_modules', paquete), carpetaEnCopia(paquete), { recursive: true });
+  }
   for (const paquete of PAQUETES_NATIVOS) {
     const [instalado] = carpetasDe(RAIZ, paquete);
     if (!instalado) throw new Error(`${paquete} no está instalado`);
@@ -136,6 +157,20 @@ describe('Registro de módulos nativos (ADR 007)', () => {
     } finally {
       restaurar();
     }
+  });
+
+  it('un binario de build alterado también hace fallar el script del CI y del build', () => {
+    const paquete = BINARIOS_DE_BUILD['rolldown']?.[destinoActual()] ?? '';
+    const [archivo] = readdirSync(carpetaEnCopia(paquete)).filter((n) => n.endsWith('.node'));
+    const restaurar = cambiarUnByte(path.join(carpetaEnCopia(paquete), archivo ?? ''));
+    try {
+      const { codigo, salida } = correrScript();
+      expect(codigo).toBe(1);
+      expect(salida).toContain(`${archivo ?? ''} no coincide con el hash registrado`);
+    } finally {
+      restaurar();
+    }
+    expect(correrScript().codigo).toBe(0);
   });
 
   it('una versión sin registrar falla, aunque los binarios sean los mismos', () => {

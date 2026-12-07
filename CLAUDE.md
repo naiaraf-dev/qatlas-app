@@ -40,9 +40,23 @@ privacidad) antes de cualquier cambio: es el requisito central del proyecto.
   ejecución en la carpeta de datos (ADR 018 y 028): `crearRunner` recibe `carpetaPerfil`. En Linux, el runner recibe
   `DISPLAY`, `XAUTHORITY` y `WAYLAND_DISPLAY` (`variablesDePantalla`); si la ventana no abre, la ejecución falla
   enseguida con `ventana-no-disponible`.
+- Todo paquete con binario nativo (también de desarrollo u opcional) va en `scripts/nativos-revisados.json`,
+  y uno nuevo necesita 30 días desde su creación en npm: lo controla `npm run nativos:nuevos` en el CI,
+  que falla cerrado si no puede consultar la fecha (docs/seguridad/dependencias.md). Cada entrada lleva
+  todos los campos de `CAMPOS_REQUERIDOS` (`scripts/nativos-nuevos.mjs`), coherentes con el lockfile.
+- **Nunca agregar, modificar ni sacar entradas de `scripts/nativos-revisados.json` sin el consentimiento
+  explícito de la autora**, aunque el CI falle por un nativo nuevo: se propone la entrada y se espera. Todo
+  cambio a ese archivo se avisa siempre en el informe, entrada por entrada. El CI lo muestra en el resumen
+  del job y la plantilla del PR pide revisarlo.
 - Los `.node` de argon2 y SQLCipher están en `scripts/nativos-hashes.json` (ADR 007). Al actualizar uno de esos
   paquetes, revisar el binario y registrarlo con `node scripts/verificar-nativos.mjs --calcular`; nunca
   desactivar la verificación.
+- En el mismo registro, solo para win32-x64 y linux-x64 (glibc): los binarios de build (rolldown, Tailwind
+  oxide, Lightning CSS), verificados en el CI, en `check` y antes de cada build, y el de
+  `@electron-internal/extract-zip`, verificado en `setup:native` antes de correr cualquier script. Una
+  actualización de esos paquetes falla hasta que la autora registre los hashes nuevos (del tarball
+  verificado con el `integrity` del lockfile; docs/seguridad/dependencias.md). Nunca registrarlos sin su
+  consentimiento, como los de nativos-revisados.json.
 - Toda actualización de SQLCipher tiene que abrir las bóvedas de formatos anteriores
   (`boveda/formatos-anteriores.test.ts`, en Node y en Electron). Antes de actualizar, crear el fixture de la
   versión vieja si no existe; los fixtures nunca se regeneran ni se borran (ADR 006).

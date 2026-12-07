@@ -24,5 +24,41 @@
       "prebuilds/win32-arm64.node": "cc4812b4fc74626a08c3150b5351068ecff5adb1c093ac58c441ce677a2d688d",
       "prebuilds/win32-x64.node": "8850ca369b9cb58b4281ac6705a8905d29a7b78bef1660552a017ad9ee3c63d4"
     }
+  },
+  "@electron-internal/extract-zip": {
+    "1.0.7": {
+      "index.linux-x64-gnu.node": "53cfdf736dd77d0c2488bde25e6a0f62a5bf98f850303826f3b8007fb16793d7",
+      "index.win32-x64-msvc.node": "83ab2a3dccff2bea97d7dee4fec21f9aa82d88a4d9325c93a916458f2e2ec4b8"
+    }
+  },
+  "@rolldown/binding-win32-x64-msvc": {
+    "1.2.15": {
+      "rolldown-binding.win32-x64-msvc.node": "d43e03f44c3351f8f75dcc535b5cdc79b231ed27401b9612095b2a321fc20d85"
+    }
+  },
+  "@rolldown/binding-linux-x64-gnu": {
+    "1.2.15": {
+      "rolldown-binding.linux-x64-gnu.node": "4ce83b61f7e4e8045bbc838891204936e0eedf091ffb5d765af680751d24ed75"
+    }
+  },
+  "@tailwindcss/oxide-win32-x64-msvc": {
+    "4.3.5": {
+      "tailwindcss-oxide.win32-x64-msvc.node": "b42b0786aaa96ead25ec97ae481005603a707511ff5dcd1de8629e1b000b8771"
+    }
+  },
+  "@tailwindcss/oxide-linux-x64-gnu": {
+    "4.3.5": {
+      "tailwindcss-oxide.linux-x64-gnu.node": "a50745da7f56296ba897f44f9002561bde48f13be0aaf5d5b52da47240de5c28"
+    }
+  },
+  "lightningcss-win32-x64-msvc": {
+    "1.33.0": {
+      "lightningcss.win32-x64-msvc.node": "d043df0f0675e7fffed4cf8b8c33e28639ec9f21d445c21e7fe4985e4a9b5a91"
+    }
+  },
+  "lightningcss-linux-x64-gnu": {
+    "1.33.0": {
+      "lightningcss.linux-x64-gnu.node": "84c6f35fb9c78f9920090f4017a9dc6dc50842a56c543f509943a0d434325d93"
+    }
   }
 }

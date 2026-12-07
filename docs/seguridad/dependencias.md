@@ -15,6 +15,62 @@ excepción es una urgencia de seguridad: se documenta acá con el motivo.
 Si una actualización trae un paquete así, esa actualización espera. Se revisa el lockfile
 (`npm ls <paquete>` y `npm view <paquete> time.created`) antes de aceptarla.
 
+**Control en el CI** (`npm run nativos:nuevos`, `scripts/nativos-nuevos.mjs`, desde el 2026-12-06):
+
+- **Qué cuenta como nativo:** una entrada del lockfile con `os`, `cpu` o `hasInstallScript`, o un paquete
+  instalado que trae `.node`, `.exe`, `.dll`, `.so`, `.dylib` o `binding.gyp`. El lockfile es igual en todas
+  las plataformas: un binario solo de Windows se ve aunque el CI corra en Linux, donde no se instala. Por
+  eso el PR #45 (Vite 8.4.1 con `napi-windows-process-start-time`) quedaba en verde: `nativos:verificar`
+  solo mira lo instalado.
+- **Registro:** cada nativo tiene que estar en `scripts/nativos-revisados.json`. Solo la autora agrega,
+  modifica o saca entradas. Cada una lleva, y el control falla si falta alguno o contradice al lockfile:
+  - `porQueNativo`: `os-cpu`, `script-de-instalacion`, `binario-incluido` o `binario-descargado`;
+  - `traidoPor`: la cadena de `npm ls`, desde un workspace;
+  - `alcance`: `app` (va en la app empaquetada o es su runtime), `build` (arma el bundle) o `desarrollo`;
+  - `scriptDeInstalacion`: `corre` (solo los de `scripts/allowed-install-scripts.mjs`: electron),
+    `no-corre` o `no-tiene`;
+  - `repositorio`, `procedencia` (`con-atestacion` o `sin-atestacion`, según `dist.attestations` de la
+    versión en npm), `revisado` y `motivo`.
+- **Resumen en el PR:** el paso «Cambios en el registro de nativos» escribe en el resumen del job qué
+  entradas se agregaron, sacaron o modificaron, con un aviso por cada una. La plantilla del PR pide
+  revisar cada entrada nueva.
+- **Fecha:** sale del registro público de npm, por HTTPS (`https://registry.npmjs.org/<paquete>`, campo
+  `time.created`, la creación del paquete). Tiene que ser de hace 30 días o más. Una versión nueva de un
+  paquete ya revisado no espera: la regla es para paquetes nuevos.
+- **Falla cerrado:** si el registro no responde, responde un error, no trae `time.created`, la fecha no es
+  válida o está en el futuro, o el paquete viene de otro registro, el control falla con «no se puede
+  comprobar la regla». No hay modo de saltearlo.
+- **Excepción:** por urgencia de seguridad, el campo `excepcion` de su entrada, con el motivo, y la nota
+  acá.
+
+- **Atestación:** si la entrada dice `con-atestacion`, la versión del lockfile la tiene que tener en npm
+  (`dist.attestations`, procedencia SLSA), en la misma consulta de la fecha. Una versión publicada sin ella
+  falla; sin respuesta, también. La firma la verifica `npm audit signatures`. Los `sin-atestacion` hoy son
+  electron, los 11 de Lightning CSS, fsevents y tesseract.js.
+
+## Hashes de los binarios de build y de instalación (ADR 007)
+
+Además de argon2 y SQLCipher, que van en la app, `scripts/nativos-hashes.json` registra binarios que se
+ejecutan en el equipo de desarrollo o en el CI. Solo para **win32-x64** y **linux-x64 con glibc**: en otro
+destino (también Linux con musl) la verificación falla cerrada.
+
+- **Instalación:** `@electron-internal/extract-zip` (`index.win32-x64-msvc.node` e
+  `index.linux-x64-gnu.node`). Lo usa el install.js de Electron. `setup:native` lo verifica antes de correr
+  cualquier script permitido; si no coincide, no corre ninguno. Revisado el 2026-12-06: su atestación SLSA
+  dice repositorio `github.com/electron/extract-zip` (de la organización electron, no es un fork), workflow
+  `.github/workflows/release.yml` en `main` y commit `d0e50f90da2a89aba3db23c3fbff038a7586d197`; el
+  digest es el `integrity` del lockfile, y electron 45.6.1 lo declara en sus dependencias.
+- **Build:** `@rolldown/binding-*`, `@tailwindcss/oxide-*` y `lightningcss-*` de esos dos destinos. Los
+  verifican `nativos:verificar` (CI y `check`, antes de lint y tests) y el build de apps/desktop, antes de
+  cargar Vite.
+- **Cómo se registran:** del tarball del registro de npm, verificado con el `integrity` del lockfile y
+  leído en memoria (el de Linux no se instala en Windows), y comparado con lo instalado cuando se puede.
+  Una actualización sin hash registrado falla: los hashes nuevos los registra la autora, después de
+  revisarlos.
+
+La suite de seguridad (`security-tests/nativos-nuevos.test.ts`) comprueba el registro sin red y la regla
+de las fechas con la consulta simulada, con el caso del #45 como control.
+
 ## cross-spawn < 7.1.1: inyección de comandos y argumentos en Windows (crítica)
 
 - **Estado:** resuelta el 2026-12-06, sin `overrides`. Avisos: GHSA-ghv9-86vm-4v8m (archivos `.bat` y

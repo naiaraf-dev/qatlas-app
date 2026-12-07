@@ -9,8 +9,23 @@ import {
   registrarFallo,
   segundosRestantes,
 } from './freno-intentos';
+import { derivaciones } from './derivacion-rapida.solo-tests';
 import { DetectorInactividad } from './inactividad';
 import { BovedaBloqueada, ServicioBoveda } from './servicio';
+
+// Estos tests prueban lógica (estados, configuración, copias), no criptografía: con la derivación rápida no
+// dependen de cuánto tarda la máquina. Lo que depende de Argon2id real está en boveda-argon2.test.ts.
+vi.mock('@qatlas/crypto', async (importarOriginal) =>
+  (await import('./derivacion-rapida.solo-tests')).conDerivacionRapida(importarOriginal),
+);
+
+describe('Derivación de estos tests', () => {
+  it('es la rápida: crear deriva una vez con ella (si el mock no se aplicara, sería Argon2id real)', async () => {
+    derivaciones.cantidad = 0;
+    await servicio().crear(CONTRASENA, false);
+    expect(derivaciones.cantidad).toBe(1);
+  });
+});
 
 const CONTRASENA = 'tigre-morado-bajo-la-lluvia-73';
 const OTRA = 'cometa-verde-sobre-el-rio-58';
@@ -145,13 +160,7 @@ describe('Desbloqueo', () => {
     return boveda;
   }
 
-  it('abre con la contraseña correcta y conserva los datos', async () => {
-    const boveda = await creada();
-    expect(boveda.estado()).toBe('bloqueada');
-    expect(await boveda.desbloquear(CONTRASENA)).toEqual({ resultado: 'desbloqueada' });
-    expect(boveda.configuracion().bloqueoMinutos).toBe(15);
-    expect(await boveda.desbloquear(CONTRASENA)).toEqual({ resultado: 'desbloqueada' });
-  });
+  // Abrir, rechazar y los parámetros rebajados, con Argon2id real: boveda-argon2.test.ts.
 
   it('avisa al desbloquear, con la configuración', async () => {
     const alDesbloquear = vi.fn();
@@ -163,53 +172,7 @@ describe('Desbloqueo', () => {
     );
   });
 
-  it('rechaza una contraseña incorrecta sin detalles', async () => {
-    const boveda = await creada();
-    const resultado = await boveda.desbloquear(OTRA);
-    expect(resultado).toEqual({ resultado: 'rechazada', esperaSegundos: 0 });
-    expect(boveda.estado()).toBe('bloqueada');
-  });
-
-  it('aplica el freno, sobrevive a un reinicio y se reinicia al acertar', async () => {
-    let ahora = 1_000_000;
-    const reloj = () => ahora;
-    const boveda = servicio({ ahora: reloj });
-    await boveda.crear(CONTRASENA, false);
-    boveda.bloquear();
-
-    for (let i = 0; i < 4; i++) {
-      expect(await boveda.desbloquear(OTRA)).toEqual({ resultado: 'rechazada', esperaSegundos: 0 });
-    }
-    expect(await boveda.desbloquear(OTRA)).toEqual({ resultado: 'rechazada', esperaSegundos: 30 });
-
-    // Con la espera vigente se rechaza hasta la contraseña correcta, sin evaluarla.
-    expect(await boveda.desbloquear(CONTRASENA)).toEqual({
-      resultado: 'rechazada',
-      esperaSegundos: 30,
-    });
-
-    const reiniciada = servicio({ ahora: reloj });
-    expect(reiniciada.esperaSegundos()).toBe(30);
-
-    ahora += 30_000;
-    expect(await reiniciada.desbloquear(CONTRASENA)).toEqual({ resultado: 'desbloqueada' });
-    expect(reiniciada.esperaSegundos()).toBe(0);
-    expect(existsSync(path.join(carpeta, 'intentos.json'))).toBe(false);
-  });
-
-  it('un archivo sellado con parámetros rebajados no abre, y no se pisa', async () => {
-    const boveda = await creada();
-    const ruta = path.join(carpeta, 'boveda.sellada');
-    const sellada = JSON.parse(readFileSync(ruta, 'utf8')) as { kdf: { memoriaKiB: number } };
-    sellada.kdf.memoriaKiB = 1024;
-    const alterada = JSON.stringify(sellada);
-    writeFileSync(ruta, alterada);
-
-    expect(boveda.estado()).toBe('danada');
-    expect((await boveda.desbloquear(CONTRASENA)).resultado).toBe('rechazada');
-    expect(boveda.estado()).toBe('danada');
-    expect(readFileSync(ruta, 'utf8')).toBe(alterada);
-  });
+  // El freno con el servicio entero está en freno.test.ts.
 
   it.each(['boveda.db', 'boveda.sellada'])(
     'si falta %s queda dañada, nunca como bóveda nueva',

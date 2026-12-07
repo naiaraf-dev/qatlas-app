@@ -35,6 +35,7 @@
     "test:e2e:parte": "npm run navegador:verificar && node scripts/e2e-partes.mjs",
     "navegador:instalar": "playwright install --no-shell chromium && npm run navegador:verificar",
     "navegador:verificar": "node scripts/verificar-navegador.mjs",
+    "nativos:nuevos": "node scripts/nativos-nuevos.mjs",
     "nativos:verificar": "node scripts/verificar-nativos.mjs",
     "test:coverage": "vitest run --project unit --coverage packages/crypto packages/redaction packages/db packages/shared packages/runner apps/desktop/src/main/boveda apps/desktop/src/main/proyectos apps/desktop/src/main/ejecuciones packages/importers apps/desktop/src/main/reportes",
     "test:crypto:electron": "node scripts/test-crypto-electron.mjs"
