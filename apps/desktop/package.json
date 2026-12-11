@@ -24,7 +24,7 @@
     "better-sqlite3-multiple-ciphers": "13.2.0",
     "playwright-core": "1.65.2",
     "react": "19.3.1",
-    "react-aria-components": "1.22.1",
+    "react-aria-components": "1.23.0",
     "react-dom": "19.3.1"
   },
   "devDependencies": {
