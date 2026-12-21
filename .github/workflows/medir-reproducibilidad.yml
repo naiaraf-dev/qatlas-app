@@ -5,6 +5,9 @@ name: Medición D4 · reproducibilidad de los nativos
 # compilación reproducible? Solo mide e informa en el resumen: no publica nada ni toca el registro de hashes.
 # Se borra (con scripts/medir-reproducibilidad.mjs) cuando la decisión quede en el ADR 007.
 # Las acciones están fijadas por hash de commit (especificación 3.11).
+# Imágenes fijas, nunca -latest (ADR 051): windows-latest pasó a Visual Studio 2026 y node-gyp 11.5 no lo
+# reconoce. Una imagen fija no cambia de compilador sin avisar; cuando GitHub la retire, el job falla
+# cerrado (no hay runner) y se revisa la imagen nueva.
 
 on:
   push:
@@ -29,7 +32,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        so: [windows-latest, ubuntu-latest]
+        so: [windows-2022, ubuntu-26.04]
         copia: [a, b]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -62,7 +65,7 @@ jobs:
   comparar:
     name: Comparar las dos copias
     needs: compilar
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

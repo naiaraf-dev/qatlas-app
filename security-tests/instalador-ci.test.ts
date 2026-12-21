@@ -32,7 +32,8 @@ function problemasDelJob(bloque: string): string[] {
   if (/upload-artifact|actions\/cache\/save|actions\/cache@/.test(sinComentarios)) {
     problemas.push('el job sube o guarda algo');
   }
-  if (!/runs-on: windows-/.test(sinComentarios)) problemas.push('no corre en Windows');
+  if (!/^ {4}runs-on: windows-2022$/m.test(sinComentarios))
+    problemas.push('no corre en la imagen fija windows-2022');
   const copia = /probar-instalado\.mjs copia-smoke "\$INSTALADO" "([^"]+)"/.exec(
     sinComentarios,
   )?.[1];
@@ -82,6 +83,11 @@ describe('Job de Windows que instala QAtlas', () => {
     ],
     ['sin probar el rechazo', ['QAtlas.exe" rechaza', 'QAtlas.exe" acepta'], /rechaza/],
     ['sin el smoke', ['npm run test:e2e:smoke', 'echo nada'], /smoke/],
+    [
+      'corre en una imagen que se mueve',
+      ['runs-on: windows-2022', 'runs-on: windows-latest'],
+      /imagen fija/,
+    ],
     ['sin mirar la regla al final', ['probar-instalado.mjs sin-regla', 'echo nada'], /sin-regla/],
   ] as const)('detecta un job que %s', (_, [original, cambiado], esperado) => {
     expect(bloque.includes(original), `el job tiene que contener: ${original}`).toBe(true);
@@ -90,5 +96,31 @@ describe('Job de Windows que instala QAtlas', () => {
 
   it('detecta que falte el job', () => {
     expect(problemasDelJob(job(CI, 'no-existe'))).toEqual(['no existe el job instalador-windows']);
+  });
+});
+
+describe('Imágenes fijas donde se compila (ADR 051)', () => {
+  const MEDIR = readFileSync(
+    path.join(RAIZ, '.github/workflows/medir-reproducibilidad.yml'),
+    'utf8',
+  );
+
+  /** Las imágenes que se mueven (-latest) en un workflow, sin contar comentarios. */
+  function imagenesQueSeMueven(texto: string): string[] {
+    return texto
+      .split('\n')
+      .filter((l) => !/^\s*#/.test(l))
+      .flatMap((l) => l.match(/\b[\w-]+-latest\b/g) ?? []);
+  }
+
+  it('la medición de los nativos no usa imágenes -latest', () => {
+    expect(imagenesQueSeMueven(MEDIR)).toEqual([]);
+    expect(MEDIR).toContain('so: [windows-2022, ubuntu-26.04]');
+  });
+
+  it('control: detecta una imagen -latest', () => {
+    expect(
+      imagenesQueSeMueven('    runs-on: ubuntu-latest\n    # windows-latest en un comentario'),
+    ).toEqual(['ubuntu-latest']);
   });
 });

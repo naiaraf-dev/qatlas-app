@@ -217,7 +217,8 @@ jobs:
   # dentro del runner y se borra con él. Un test (instalador-ci.test.ts) lo exige.
   instalador-windows:
     name: Instalador de Windows
-    runs-on: windows-latest
+    # Imagen fija, la misma de la medición de D4 (ADR 051): el compilador no cambia sin avisar.
+    runs-on: windows-2022
     timeout-minutes: 45
     needs: calidad
     defaults:
