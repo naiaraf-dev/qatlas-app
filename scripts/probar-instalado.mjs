@@ -8,13 +8,24 @@
  *       copia lo instalado y enciende solo la fuse de inspección (D9): el único byte distinto, para que
  *       Playwright pueda manejarla. Esa copia vive solo dentro del job: el job de Windows no sube artefactos.
  *   node scripts/probar-instalado.mjs depuracion <exe> <rechaza|acepta>
- *       lanza el ejecutable con --remote-debugging-port=0: `rechaza` exige que salga con 1; `acepta` (el
- *       control, sobre la copia del smoke) exige que siga abierto. Se cierra por su PID.
+ *       lo lanza con un puerto de depuración fijo, sondeado sin pausa mientras vive, y con
+ *       --remote-debugging-pipe, pidiendo por el pipe. `rechaza`: nunca escucha ni responde y sale con 1.
+ *       `acepta` (el control, sobre la copia del smoke): escucha o responde. Se cierra por su PID.
  *
  * Los mensajes no llevan rutas: el log del CI es público.
  */
 import { execFileSync, spawn } from 'node:child_process';
-import { cpSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import net from 'node:net';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { verificarCarpeta } from './contenido-del-paquete.mjs';
@@ -126,25 +137,130 @@ function copiaParaSmoke(carpeta, destino) {
   return [];
 }
 
-/** Lanza con --remote-debugging-port=0 y espera: salir con 1 (`rechaza`) o seguir abierto (`acepta`). */
-async function probarDepuracion(exe, esperado) {
-  const hijo = spawn(exe, ['--remote-debugging-port=0'], { stdio: 'ignore' });
-  const resultado = await new Promise((resolver) => {
-    const espera = setTimeout(() => {
-      resolver('abierto');
-    }, 10_000);
-    hijo.on('exit', (codigo) => {
-      clearTimeout(espera);
-      resolver(`salió con ${String(codigo)}`);
+/** Un puerto libre de loopback, para fijarlo en la línea de comandos. */
+function puertoLibre() {
+  return new Promise((resolver, rechazar) => {
+    const servidor = net.createServer();
+    servidor.once('error', rechazar);
+    servidor.listen(0, '127.0.0.1', () => {
+      const direccion = servidor.address();
+      servidor.close(() => {
+        resolver(typeof direccion === 'object' && direccion ? direccion.port : 0);
+      });
     });
   });
-  if (resultado === 'abierto' && hijo.pid !== undefined) process.kill(hijo.pid);
-  const bien = esperado === 'rechaza' ? resultado === 'salió con 1' : resultado === 'abierto';
-  return bien
-    ? []
-    : [
-        `depuración remota: se esperaba que ${esperado === 'rechaza' ? 'saliera con 1' : 'siguiera abierto'} y ${resultado}`,
-      ];
+}
+
+/** ¿Acepta una conexión ese puerto en ese host? */
+function conecta(host, puerto) {
+  return new Promise((resolver) => {
+    const socket = net.connect({ host, port: puerto });
+    socket.once('connect', () => {
+      socket.destroy();
+      resolver(true);
+    });
+    socket.once('error', () => {
+      resolver(false);
+    });
+  });
+}
+
+/**
+ * Lanza el ejecutable con un argumento de depuración y lo observa hasta que sale (o 10 s):
+ * - puerto: un puerto fijo, sondeado sin pausa en 127.0.0.1 y ::1 mientras la app vive, y otra vez
+ *   después de que sale. Chromium podría abrirlo antes de que corra el código de la app.
+ * - pipe: pide Browser.getVersion por el pipe de entrada (fd 3) cada 20 ms y lee el de salida (fd 4).
+ * La carpeta de datos es temporal. Si sigue abierta, se cierra por su PID.
+ *
+ * @param {string} exe
+ * @param {'puerto' | 'pipe'} modo
+ */
+async function observarDepuracion(exe, modo) {
+  const datos = mkdtempSync(path.join(os.tmpdir(), 'qatlas-depuracion-'));
+  const puerto = modo === 'puerto' ? await puertoLibre() : 0;
+  const argumento =
+    modo === 'puerto' ? `--remote-debugging-port=${String(puerto)}` : '--remote-debugging-pipe';
+  const hijo = spawn(exe, [argumento], {
+    stdio: modo === 'pipe' ? ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] : 'ignore',
+    env: { ...process.env, LOCALAPPDATA: datos, APPDATA: path.join(datos, 'roaming') },
+  });
+  /** @type {number | null | undefined} */
+  let salida;
+  const termino = new Promise((resolver) => {
+    hijo.once('exit', (codigo) => {
+      salida = codigo;
+      resolver(undefined);
+    });
+  });
+  const limite = Date.now() + 10_000;
+  let intentos = 0;
+  let conexiones = 0;
+  let respuesta = false;
+  if (modo === 'puerto') {
+    while (salida === undefined && Date.now() < limite && conexiones === 0) {
+      for (const host of ['127.0.0.1', '::1']) {
+        intentos += 1;
+        if (await conecta(host, puerto)) conexiones += 1;
+      }
+    }
+  } else {
+    const [, , , entrada, salidaPipe] = hijo.stdio;
+    entrada?.on('error', () => undefined);
+    salidaPipe?.on('data', () => {
+      respuesta = true;
+    });
+    const pedir = () => {
+      entrada?.write('{"id":1,"method":"Browser.getVersion"}\0');
+    };
+    pedir();
+    const repetir = setInterval(pedir, 20);
+    while (salida === undefined && Date.now() < limite && !respuesta) {
+      await new Promise((resolver) => setTimeout(resolver, 10));
+    }
+    clearInterval(repetir);
+  }
+  const salioSola = salida !== undefined;
+  if (!salioSola && hijo.pid !== undefined) process.kill(hijo.pid);
+  await termino;
+  if (modo === 'puerto') {
+    for (const host of ['127.0.0.1', '::1']) if (await conecta(host, puerto)) conexiones += 1;
+  }
+  rmSync(datos, { recursive: true, force: true });
+  return { salioSola, salida: salioSola ? salida : null, intentos, conexiones, respuesta };
+}
+
+/**
+ * Lo que no cumple lo observado. `rechaza`: salió sola con 1, sin ninguna conexión ni respuesta, y con
+ * el puerto sondeado al menos una vez mientras vivía. `acepta` (el control): hubo conexión o respuesta.
+ *
+ * @param {'puerto' | 'pipe'} modo
+ * @param {{ salioSola: boolean, salida: number | null | undefined, intentos: number, conexiones: number, respuesta: boolean }} visto
+ * @param {string | undefined} esperado
+ */
+export function problemasDeDepuracion(modo, visto, esperado) {
+  const abierta = visto.conexiones > 0 || visto.respuesta;
+  if (esperado === 'acepta') {
+    return abierta ? [] : [`depuración remota (${modo}): el control no pudo conectarse`];
+  }
+  if (esperado !== 'rechaza') return ['se espera rechaza o acepta'];
+  const problemas = [];
+  if (abierta) problemas.push(`depuración remota (${modo}): se pudo conectar`);
+  if (!visto.salioSola || visto.salida !== 1)
+    problemas.push(`depuración remota (${modo}): no salió con 1`);
+  if (modo === 'puerto' && visto.intentos === 0)
+    problemas.push('depuración remota (puerto): no se llegó a sondear');
+  return problemas;
+}
+
+/** Puerto y pipe, uno después del otro. */
+async function probarDepuracion(exe, esperado) {
+  const problemas = [];
+  for (const modo of /** @type {const} */ (['puerto', 'pipe'])) {
+    const visto = await observarDepuracion(exe, modo);
+    console.log(`[instalado] ${modo}: ${JSON.stringify(visto)}`);
+    problemas.push(...problemasDeDepuracion(modo, visto, esperado));
+  }
+  return problemas;
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

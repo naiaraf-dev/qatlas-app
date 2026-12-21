@@ -9,3 +9,15 @@ export interface ReglaLeida {
 }
 export function problemasDeLaRegla(reglas: ReglaLeida[], chromeInstalado: string): string[];
 export function encenderInspeccion(original: Buffer): Buffer;
+export interface DepuracionObservada {
+  salioSola: boolean;
+  salida: number | null | undefined;
+  intentos: number;
+  conexiones: number;
+  respuesta: boolean;
+}
+export function problemasDeDepuracion(
+  modo: 'puerto' | 'pipe',
+  visto: DepuracionObservada,
+  esperado: string | undefined,
+): string[];

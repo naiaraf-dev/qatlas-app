@@ -240,8 +240,11 @@ jobs:
           if ($proceso.ExitCode -ne 0) { throw "el instalador salió con $($proceso.ExitCode)" }
       # Fuses, contenido, navegador registrado y la regla de firewall (D7).
       - run: node scripts/probar-instalado.mjs instalado "$INSTALADO"
-      # D10: el instalado rechaza la depuración remota.
+      # D10: con un puerto de depuración fijo, sondeado sin pausa mientras la app vive, el puerto nunca
+      # escucha; con --remote-debugging-pipe, nunca responde. Y sale con 1. El control: el Electron de
+      # desarrollo sí escucha y responde.
       - run: node scripts/probar-instalado.mjs depuracion "$INSTALADO/QAtlas.exe" rechaza
+      - run: node scripts/probar-instalado.mjs depuracion node_modules/electron/dist/electron.exe acepta
       # D9: la copia con solo la fuse de inspección encendida acepta la depuración (el control) y el
       # smoke corre sobre ella.
       - run: node scripts/probar-instalado.mjs copia-smoke "$INSTALADO" "$RUNNER_TEMP/qatlas-smoke"

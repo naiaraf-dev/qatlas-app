@@ -42,6 +42,7 @@ function problemasDelJob(bloque: string): string[] {
     "-ArgumentList '/S'",
     'probar-instalado.mjs instalado "$INSTALADO"',
     'probar-instalado.mjs depuracion "$INSTALADO/QAtlas.exe" rechaza',
+    'probar-instalado.mjs depuracion node_modules/electron/dist/electron.exe acepta',
     'probar-instalado.mjs copia-smoke',
     'probar-instalado.mjs depuracion "$RUNNER_TEMP/qatlas-smoke/QAtlas.exe" acepta',
     'QATLAS_E2E_EJECUTABLE="$RUNNER_TEMP/qatlas-smoke/QAtlas.exe"',

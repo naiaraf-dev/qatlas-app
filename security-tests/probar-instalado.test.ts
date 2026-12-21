@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { CENTINELA, FUSES, leerFuses } from '../scripts/fuses.mjs';
 import {
   encenderInspeccion,
+  problemasDeDepuracion,
   NOMBRE_DE_LA_REGLA,
   problemasDeLaRegla,
   type ReglaLeida,
@@ -80,5 +81,32 @@ describe('Copia del smoke (D9)', () => {
   it('se niega si el ejecutable de partida no tiene las fuses del instalador', () => {
     const otro = `${CABLE.slice(0, 0)}1${CABLE.slice(1)}`; // RunAsNode encendida
     expect(() => encenderInspeccion(binario(otro))).toThrow(/fuses de partida/);
+  });
+});
+
+describe('Depuración remota observada (D10)', () => {
+  const CERRADA = { salioSola: true, salida: 1, intentos: 900, conexiones: 0, respuesta: false };
+
+  it('control positivo: la app que sale con 1 sin escuchar cumple «rechaza»', () => {
+    expect(problemasDeDepuracion('puerto', CERRADA, 'rechaza')).toEqual([]);
+    expect(problemasDeDepuracion('pipe', { ...CERRADA, intentos: 0 }, 'rechaza')).toEqual([]);
+  });
+
+  it.each([
+    ['una sola conexión al puerto', 'puerto', { conexiones: 1 }, /se pudo conectar/],
+    ['una respuesta por el pipe', 'pipe', { respuesta: true }, /se pudo conectar/],
+    ['otro código de salida', 'puerto', { salida: 0 }, /no salió con 1/],
+    ['que siguiera abierta', 'puerto', { salioSola: false, salida: null }, /no salió con 1/],
+    ['un puerto que nunca se sondeó', 'puerto', { intentos: 0 }, /no se llegó a sondear/],
+  ] as const)('«rechaza» detecta %s', (_, modo, cambio, esperado) => {
+    expect(problemasDeDepuracion(modo, { ...CERRADA, ...cambio }, 'rechaza').join(' | ')).toMatch(
+      esperado,
+    );
+  });
+
+  it('«acepta» (el control) exige conexión o respuesta', () => {
+    expect(problemasDeDepuracion('puerto', { ...CERRADA, conexiones: 1 }, 'acepta')).toEqual([]);
+    expect(problemasDeDepuracion('pipe', { ...CERRADA, respuesta: true }, 'acepta')).toEqual([]);
+    expect(problemasDeDepuracion('puerto', CERRADA, 'acepta').join()).toMatch(/control/);
   });
 });
