@@ -34,6 +34,7 @@ import { menuDeLaAplicacion } from './security/menu';
 import iconoIco from '../../resources/icon.ico?asset';
 import iconoPng from '../../resources/icon.png?asset';
 import { isLikelySyncedPath, resolveDataDirectory } from './security/data-dir';
+import { rechazarDepuracionRemota } from './security/depuracion-remota';
 import { verificarNativos, type ModuloNativo } from './security/nativos';
 import { ConnectionLog } from './security/network-policy';
 import { SECURE_WEB_PREFERENCES } from './security/web-preferences';
@@ -48,6 +49,12 @@ declare const __QATLAS_NATIVOS__: readonly ModuloNativo[];
  */
 
 // --- Antes de que la app esté lista -------------------------------------------
+
+// Lo primero: sin depuración remota si la fuse de inspección del ejecutable está apagada (D10).
+if (rechazarDepuracionRemota(process.argv, process.execPath)) {
+  app.exit(1);
+  process.exit(1);
+}
 
 // Sandbox de Chromium obligatorio para todos los renderers, aunque alguien
 // olvide la opción al crear una ventana.
