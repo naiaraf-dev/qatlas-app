@@ -1,0 +1,93 @@
+/**
+ * El job de Windows del CI que instala QAtlas (ADR 051, D9):
+ * - no sube artefactos: la copia con la fuse de inspección encendida existe solo dentro del runner;
+ * - la copia va a la carpeta temporal del runner, nunca dentro del repo (donde un paso podría subirla);
+ * - el instalado rechaza la depuración remota y la copia la acepta (el control);
+ * - el smoke corre sobre la copia, y la regla se mira antes y después de desinstalar.
+ */
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+const RAIZ = path.resolve(import.meta.dirname, '..');
+const CI = readFileSync(path.join(RAIZ, '.github/workflows/ci.yml'), 'utf8');
+
+/** El bloque de un job (desde `  nombre:` hasta el próximo job de dos espacios). */
+function job(texto: string, nombre: string): string {
+  const lineas = texto.split('\n');
+  const inicio = lineas.findIndex((l) => l === `  ${nombre}:`);
+  if (inicio === -1) return '';
+  const fin = lineas.findIndex((l, i) => i > inicio && /^ {2}[\w-]+:\s*$/.test(l));
+  return lineas.slice(inicio, fin === -1 ? undefined : fin).join('\n');
+}
+
+/** Lo que no cumple el job. Vacío: está bien. */
+function problemasDelJob(bloque: string): string[] {
+  if (!bloque) return ['no existe el job instalador-windows'];
+  const sinComentarios = bloque
+    .split('\n')
+    .filter((l) => !/^\s*#/.test(l))
+    .join('\n');
+  const problemas: string[] = [];
+  if (/upload-artifact|actions\/cache\/save|actions\/cache@/.test(sinComentarios)) {
+    problemas.push('el job sube o guarda algo');
+  }
+  if (!/runs-on: windows-/.test(sinComentarios)) problemas.push('no corre en Windows');
+  const copia = /probar-instalado\.mjs copia-smoke "\$INSTALADO" "([^"]+)"/.exec(
+    sinComentarios,
+  )?.[1];
+  if (copia?.startsWith('$RUNNER_TEMP/') !== true) problemas.push('la copia no va a $RUNNER_TEMP');
+  const pasos = [
+    'construir-instalador.mjs',
+    "-ArgumentList '/S'",
+    'probar-instalado.mjs instalado "$INSTALADO"',
+    'probar-instalado.mjs depuracion "$INSTALADO/QAtlas.exe" rechaza',
+    'probar-instalado.mjs copia-smoke',
+    'probar-instalado.mjs depuracion "$RUNNER_TEMP/qatlas-smoke/QAtlas.exe" acepta',
+    'QATLAS_E2E_EJECUTABLE="$RUNNER_TEMP/qatlas-smoke/QAtlas.exe"',
+    'npm run test:e2e:smoke',
+    'Uninstall QAtlas.exe',
+    'probar-instalado.mjs sin-regla',
+  ];
+  let desde = 0;
+  for (const paso of pasos) {
+    const indice = sinComentarios.indexOf(paso, desde);
+    if (indice === -1) problemas.push(`falta, o está fuera de orden: ${paso}`);
+    else desde = indice;
+  }
+  return problemas;
+}
+
+describe('Job de Windows que instala QAtlas', () => {
+  const bloque = job(CI, 'instalador-windows');
+
+  it('control positivo: el job del CI cumple todo', () => {
+    expect(problemasDelJob(bloque)).toEqual([]);
+  });
+
+  it.each([
+    [
+      'sube un artefacto',
+      [
+        '      - run: node scripts/probar-instalado.mjs sin-regla',
+        '      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2\n        with:\n          path: x\n      - run: node scripts/probar-instalado.mjs sin-regla',
+      ],
+      /sube/,
+    ],
+    [
+      'copia dentro del repo',
+      ['"$INSTALADO" "$RUNNER_TEMP/qatlas-smoke"', '"$INSTALADO" "apps/desktop/release/smoke"'],
+      /RUNNER_TEMP/,
+    ],
+    ['sin probar el rechazo', ['QAtlas.exe" rechaza', 'QAtlas.exe" acepta'], /rechaza/],
+    ['sin el smoke', ['npm run test:e2e:smoke', 'echo nada'], /smoke/],
+    ['sin mirar la regla al final', ['probar-instalado.mjs sin-regla', 'echo nada'], /sin-regla/],
+  ] as const)('detecta un job que %s', (_, [original, cambiado], esperado) => {
+    expect(bloque.includes(original), `el job tiene que contener: ${original}`).toBe(true);
+    expect(problemasDelJob(bloque.replace(original, cambiado)).join(' | ')).toMatch(esperado);
+  });
+
+  it('detecta que falte el job', () => {
+    expect(problemasDelJob(job(CI, 'no-existe'))).toEqual(['no existe el job instalador-windows']);
+  });
+});

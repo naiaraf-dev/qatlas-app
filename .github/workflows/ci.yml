@@ -210,3 +210,53 @@ jobs:
         run: |
           echo "Al menos una parte del E2E falló: ${{ needs.e2e.result }}"
           exit 1
+
+  # El instalador de Windows, armado, instalado y probado de verdad (ADR 051, D9). El runner es
+  # administrador: el instalador para toda la máquina corre en silencio (/S), sin diálogo de UAC.
+  # Este job NO sube artefactos: la copia con la fuse de inspección encendida (para el smoke) existe solo
+  # dentro del runner y se borra con él. Un test (instalador-ci.test.ts) lo exige.
+  instalador-windows:
+    name: Instalador de Windows
+    runs-on: windows-latest
+    timeout-minutes: 45
+    needs: calidad
+    defaults:
+      run:
+        shell: bash
+    env:
+      INSTALADO: C:\Program Files\QAtlas
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/preparar-e2e
+      # Herramientas por hash, guardia de procesos, fuses y contenido del paquete verificados.
+      - run: node scripts/construir-instalador.mjs
+      - name: Instalar en silencio
+        shell: pwsh
+        run: |
+          $instalador = Get-ChildItem apps/desktop/release -Filter 'QAtlas-*-instalador-x64.exe' | Select-Object -First 1
+          $proceso = Start-Process -FilePath $instalador.FullName -ArgumentList '/S' -Wait -PassThru
+          if ($proceso.ExitCode -ne 0) { throw "el instalador salió con $($proceso.ExitCode)" }
+      # Fuses, contenido, navegador registrado y la regla de firewall (D7).
+      - run: node scripts/probar-instalado.mjs instalado "$INSTALADO"
+      # D10: el instalado rechaza la depuración remota.
+      - run: node scripts/probar-instalado.mjs depuracion "$INSTALADO/QAtlas.exe" rechaza
+      # D9: la copia con solo la fuse de inspección encendida acepta la depuración (el control) y el
+      # smoke corre sobre ella.
+      - run: node scripts/probar-instalado.mjs copia-smoke "$INSTALADO" "$RUNNER_TEMP/qatlas-smoke"
+      - run: node scripts/probar-instalado.mjs depuracion "$RUNNER_TEMP/qatlas-smoke/QAtlas.exe" acepta
+      - name: Smoke sobre lo instalado
+        run: |
+          export QATLAS_E2E_EJECUTABLE="$RUNNER_TEMP/qatlas-smoke/QAtlas.exe"
+          npm run test:e2e:smoke
+      - name: Desinstalar en silencio
+        shell: pwsh
+        run: |
+          $proceso = Start-Process -FilePath "$env:INSTALADO\Uninstall QAtlas.exe" -ArgumentList '/S' -Wait -PassThru
+          if ($proceso.ExitCode -ne 0) { throw "el desinstalador salió con $($proceso.ExitCode)" }
+          # El desinstalador se copia a una carpeta temporal y sigue desde ahí: se espera a que termine.
+          for ($i = 0; $i -lt 60 -and (Test-Path "$env:INSTALADO\QAtlas.exe"); $i++) { Start-Sleep -Seconds 2 }
+          if (Test-Path "$env:INSTALADO\QAtlas.exe") { throw 'la desinstalación no terminó' }
+      # D7: desinstalar sacó la regla.
+      - run: node scripts/probar-instalado.mjs sin-regla

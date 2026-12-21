@@ -11,6 +11,7 @@
  * Requiere `npm run build` antes.
  */
 import { rmSync } from 'node:fs';
+import path from 'node:path';
 import {
   _electron as electron,
   expect,
@@ -66,6 +67,21 @@ const coloresDelLogo = (pagina: Page) =>
     }));
 const LOGO_CLARO = { simbolo: 'rgb(91, 91, 214)', escaneo: 'rgb(156, 156, 242)' };
 const LOGO_OSCURO = { simbolo: 'rgb(109, 109, 227)', escaneo: 'rgb(199, 201, 255)' };
+
+test(
+  'corre sobre el ejecutable pedido: el instalado (D9) o el Electron de desarrollo',
+  { tag: ['@smoke', '@seguridad'] },
+  async () => {
+    const pedido = process.env.QATLAS_E2E_EJECUTABLE;
+    const { empaquetada, ejecutable } = await app.evaluate(({ app: electronApp }) => ({
+      empaquetada: electronApp.isPackaged,
+      ejecutable: process.execPath,
+    }));
+    expect(empaquetada).toBe(Boolean(pedido));
+    if (pedido)
+      expect(path.resolve(ejecutable).toLowerCase()).toBe(path.resolve(pedido).toLowerCase());
+  },
+);
 
 test(
   'la interfaz carga desde el protocolo propio app://',
