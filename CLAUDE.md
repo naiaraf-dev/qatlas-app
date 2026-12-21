@@ -212,6 +212,8 @@ privacidad) antes de cualquier cambio: es el requisito central del proyecto.
 
 - Nunca hacer push, pull ni fetch de remotos, merge a `develop` o `main`, force push ni borrar ramas
   remotas. Eso lo hace la autora. Claude solo commitea en local.
+- `gh` solo para leer runs del CI (`gh run list`, `gh run view`, `gh run view --log-failed`).
+  Cualquier acción que cambie algo en GitHub la hace la autora.
 - Ramas: siempre `feat/[funcionalidad-modulo]`, creadas desde `develop` (ej.: `feat/boveda-db`,
   `feat/escaneo-runner`, `feat/importacion-excel`).
 - Nunca commitear en `main` ni en `develop`.
