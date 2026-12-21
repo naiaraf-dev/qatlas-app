@@ -201,6 +201,11 @@ export async function prepararHerramientas(
   // electron-builder 26 edita el .exe sin rcedit. Una carpeta vacía: si algún día lo pide, no lo descarga
   // y la guardia rechaza lanzarlo.
   mkdirSync(path.join(carpeta, 'sin-rcedit'), { recursive: true });
+  // Los plugins de NSIS salen solo de su propia carpeta (NSISDIR). Si la de recursos apunta a la misma,
+  // makensis la ve dos veces (plugins y Plugins) y falla por plugins repetidos.
+  for (const arquitectura of ['x86-unicode', 'x86-ansi', 'x64-unicode']) {
+    mkdirSync(path.join(carpeta, 'nsis-recursos', 'plugins', arquitectura), { recursive: true });
+  }
   for (const herramienta of Object.values(herramientas)) {
     for (const descarga of herramienta.descargas) {
       const datos = await obtenerDescarga(raiz, descarga, consultar);
@@ -224,7 +229,7 @@ export async function prepararHerramientas(
     ejecutables,
     env: {
       ELECTRON_BUILDER_NSIS_DIR: path.join(carpeta, 'nsis'),
-      ELECTRON_BUILDER_NSIS_RESOURCES_DIR: path.join(carpeta, 'nsis'),
+      ELECTRON_BUILDER_NSIS_RESOURCES_DIR: path.join(carpeta, 'nsis-recursos'),
       ELECTRON_BUILDER_RCEDIT_PATH: path.join(carpeta, 'sin-rcedit'),
       ELECTRON_BUILDER_7ZIP_PATH: path.join(carpeta, '7zip', '7za.exe'),
     },

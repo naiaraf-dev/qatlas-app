@@ -13,7 +13,7 @@
  * Al final imprime lo que se lanzó (solo nombres de archivo). Si algo falla, sale con 1.
  */
 import { execFileSync } from 'node:child_process';
-import { readFileSync, rmSync } from 'node:fs';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -42,6 +42,21 @@ function navegador() {
   };
 }
 
+/**
+ * El .nsh que recibe electron-builder: define la ruta del chrome.exe empaquetado (para la regla de
+ * firewall) e incluye apps/desktop/instalador/instalador.nsh. Con BOM: NSIS lee UTF-8 sin BOM como ANSI.
+ */
+function scriptNsis(revision) {
+  if (!/^chromium-\d+$/.test(revision)) throw new Error('revisión del navegador inesperada');
+  const ruta = path.join(RAIZ, 'node_modules/.cache/qatlas-herramientas/qatlas.nsh');
+  const relativo = `resources\\navegadores\\${revision}\\chrome-win64\\chrome.exe`;
+  writeFileSync(
+    ruta,
+    `\ufeff!define QATLAS_CHROME_RELATIVO "${relativo}"\n!include "${path.join(ESCRITORIO, 'instalador/instalador.nsh')}"\n`,
+  );
+  return ruta;
+}
+
 async function construir() {
   const datosNavegador = navegador();
   // De cero: la guardia solo deja correr un .exe generado DESPUÉS de empezar, y en Windows sobrescribir
@@ -59,7 +74,10 @@ async function construir() {
     const { build, Platform } = requerir('electron-builder');
     await build({
       targets: Platform.WINDOWS.createTarget('nsis', 1 /* Arch.x64 */),
-      config: configuracion(datosNavegador),
+      config: configuracion({
+        ...datosNavegador,
+        include: scriptNsis(datosNavegador.revisionNavegador),
+      }),
       publish: 'never',
     });
   } finally {

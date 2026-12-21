@@ -9,6 +9,7 @@
  * - asar con validación de integridad; fuera del asar, solo los `.node`.
  * - El Chromium verificado va en `resources/navegadores` (ADR 020).
  * - Fuses: las de `scripts/fuses.mjs`, verificadas sobre el ejecutable al terminar.
+ * - `instalador.nsh`: regla de firewall del navegador (falla cerrado) y borrado opcional de los datos.
  */
 import path from 'node:path';
 import { fusesDeElectronBuilder } from '../../../scripts/fuses.mjs';
@@ -45,8 +46,11 @@ export const EXCLUIDOS = [
   'node_modules/better-sqlite3-multiple-ciphers/prebuilds/!(win32-x64.node)',
 ];
 
-/** @param {{ carpetaNavegador: string, revisionNavegador: string }} opciones */
-export function configuracion({ carpetaNavegador, revisionNavegador }) {
+/**
+ * @param {{ carpetaNavegador: string, revisionNavegador: string, include?: string }} opciones `include`: el
+ *   .nsh que arma construir-instalador.mjs (define la ruta del navegador e incluye instalador.nsh).
+ */
+export function configuracion({ carpetaNavegador, revisionNavegador, include }) {
   return {
     appId: 'app.qatlas.desktop',
     productName: 'QAtlas',
@@ -89,6 +93,10 @@ export function configuracion({ carpetaNavegador, revisionNavegador }) {
       createStartMenuShortcut: true,
       runAfterFinish: false,
       artifactName: 'QAtlas-${version}-instalador-x64.${ext}',
+      // Español (3082), sin selector de idioma.
+      language: '3082',
+      multiLanguageInstaller: false,
+      ...(include ? { include } : {}),
     },
   };
 }
