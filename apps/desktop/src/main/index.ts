@@ -35,6 +35,11 @@ import iconoIco from '../../resources/icon.ico?asset';
 import iconoPng from '../../resources/icon.png?asset';
 import { isLikelySyncedPath, resolveDataDirectory } from './security/data-dir';
 import { rechazarDepuracionRemota } from './security/depuracion-remota';
+import {
+  ControlInstalacion,
+  verificarInstalacion,
+  type NavegadorRegistrado,
+} from './security/instalacion';
 import { verificarNativos, type ModuloNativo } from './security/nativos';
 import { ConnectionLog } from './security/network-policy';
 import { SECURE_WEB_PREFERENCES } from './security/web-preferences';
@@ -42,6 +47,8 @@ import { iniciarRegistro, registrar } from './registro';
 
 /** Lo define electron.vite.config.ts en el build. */
 declare const __QATLAS_NATIVOS__: readonly ModuloNativo[];
+/** El navegador registrado para esta plataforma (scripts/navegador-hashes.json), en el bundle (D5). */
+declare const __QATLAS_NAVEGADOR__: NavegadorRegistrado | null;
 
 /**
  * Punto de entrada del proceso principal de QAtlas.
@@ -220,7 +227,7 @@ async function cargarServicios(): Promise<{
     path.dirname(requerir.resolve(`${paquete}/package.json`));
   if (!verificarNativos(__QATLAS_NATIVOS__, { carpetaDelPaquete })) return null;
 
-  const { ServicioBoveda: Servicio } = await import('./boveda/servicio');
+  const { ServicioBoveda: Servicio, leerInstalacionDe } = await import('./boveda/servicio');
   const { ServicioProyectos: Proyectos } = await import('./proyectos/servicio');
   const { ServicioEjecuciones: Ejecuciones } = await import('./ejecuciones/servicio');
   const { redactarLoGuardado } = await import('./ejecuciones/redaccion-guardada');
@@ -241,7 +248,11 @@ async function cargarServicios(): Promise<{
     },
   });
   // Se completa enseguida: ejecuciones depende de los otros dos servicios, y la bóveda la avisa.
-  const dependientes: { ejecuciones?: ServicioEjecuciones; evidencias?: ServicioEvidencias } = {};
+  const dependientes: {
+    ejecuciones?: ServicioEjecuciones;
+    evidencias?: ServicioEvidencias;
+    instalacion?: ControlInstalacion;
+  } = {};
   const boveda = new Servicio({
     carpeta: dataDirectory,
     // Lo guardado antes de la redacción (semana 7) se redacta al abrir la base (ADR 033).
@@ -257,6 +268,7 @@ async function cargarServicios(): Promise<{
     },
     alBloquear: () => {
       dependientes.evidencias?.alBloquear();
+      dependientes.instalacion?.alBloquear();
       // Lo sensible que quedó en el portapapeles no sobrevive al bloqueo (3.9).
       void copia.limpiarPendiente();
       // Las pantallas previas al desbloqueo siguen al sistema: la preferencia está cifrada.
@@ -266,11 +278,31 @@ async function cargarServicios(): Promise<{
     },
     alDesbloquear: ({ tema, bloqueoMinutos }, base) => {
       dependientes.ejecuciones?.recuperar(base);
+      // El navegador instalado: completo una vez por versión, chrome.exe en cada desbloqueo (D5).
+      void dependientes.instalacion?.alDesbloquear(leerInstalacionDe(base));
       nativeTheme.themeSource = tema;
       inactividad.cambiarLimite(bloqueoMinutos * MS_POR_MINUTO);
       inactividad.registrarActividad(performance.now());
     },
   });
+  const carpetaNavegadores = path.join(process.resourcesPath, 'navegadores');
+  const instalacion = new ControlInstalacion({
+    // En desarrollo, el navegador lo verifican los scripts (ADR 020).
+    aplica: app.isPackaged,
+    verificar: (guardada) =>
+      verificarInstalacion({
+        registrado: __QATLAS_NAVEGADOR__,
+        carpetaNavegadores,
+        version: app.getVersion(),
+        guardada,
+        plataforma: process.platform,
+      }),
+    guardar: (verificacion) => {
+      boveda.guardarInstalacionVerificada(verificacion);
+    },
+    registrarEvento: registrar,
+  });
+  dependientes.instalacion = instalacion;
   // Un cambio de credencial o de alcance deja sin valor la sesión guardada de ese proyecto (ADR 026).
   const proyectos = new Proyectos(boveda, (proyectoId) => {
     dependientes.ejecuciones?.descartarSesiones(proyectoId);
@@ -284,9 +316,7 @@ async function cargarServicios(): Promise<{
       carpetaDatos: dataDirectory,
       carpetaCompilada: import.meta.dirname,
       // Empaquetado, el navegador viaja en el instalador (semana 10). Nunca se descarga solo.
-      rutaNavegadores: app.isPackaged
-        ? path.join(process.resourcesPath, 'navegadores')
-        : process.env.PLAYWRIGHT_BROWSERS_PATH,
+      rutaNavegadores: app.isPackaged ? carpetaNavegadores : process.env.PLAYWRIGHT_BROWSERS_PATH,
     }),
     Date.now,
     (progreso) => {
@@ -296,6 +326,7 @@ async function cargarServicios(): Promise<{
     },
     undefined,
     evidencias,
+    () => instalacion.motivo(),
   );
   dependientes.ejecuciones = ejecuciones;
   const hallazgos = new Hallazgos(boveda, proyectos);

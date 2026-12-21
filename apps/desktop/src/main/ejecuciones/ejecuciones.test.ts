@@ -237,6 +237,66 @@ describe('Antes de lanzar', () => {
   });
 });
 
+describe('D5: la instalación sin verificar no ejecuta nada', () => {
+  const conInstalacion = (
+    motivo: () => 'instalacion-verificando' | 'instalacion-alterada' | null,
+  ) =>
+    new ServicioEjecuciones(
+      boveda,
+      proyectos,
+      lanzador,
+      Date.now,
+      undefined,
+      undefined,
+      undefined,
+      motivo,
+    );
+
+  it.each(['instalacion-verificando', 'instalacion-alterada'] as const)(
+    'con %s, el escaneo y la prueba de login se rechazan sin encolar',
+    async (motivo) => {
+      const servicio = conInstalacion(() => motivo);
+      const proyecto = crearProyecto();
+      expect(servicio.lanzarEscaneo(proyecto)).toEqual({ resultado: 'rechazada', motivo });
+      const credencial = guardarCredencial(proyecto);
+      expect(await servicio.probarLogin(proyecto, credencial)).toEqual({
+        resultado: 'fallo',
+        motivo,
+      });
+      expect(servicio.listar(proyecto)).toEqual([]);
+      expect(registro).toEqual([]);
+    },
+  );
+
+  it('lo que esperaba en la cola cuando dejó de estar verificada no lanza procesos', async () => {
+    let motivo: 'instalacion-alterada' | null = null;
+    const servicio = conInstalacion(() => motivo);
+    const primero = crearProyecto('Primero');
+    const segundo = crearProyecto('Segundo');
+    expect(servicio.lanzarEscaneo(primero).resultado).toBe('encolada');
+    const enCola = servicio.lanzarEscaneo(segundo);
+    await pausa();
+    expect(registro.filter((r) => r === 'proxy')).toHaveLength(1);
+    motivo = 'instalacion-alterada';
+    runnerActual?.emitir(terminado(1, 0));
+    await pausa();
+    expect(registro.filter((r) => r === 'proxy')).toHaveLength(1);
+    expect(registro.filter((r) => r === 'runner')).toHaveLength(1);
+    const id = enCola.resultado === 'encolada' ? enCola.ejecucionId : '';
+    expect(servicio.listar(segundo).find((e) => e.id === id)).toMatchObject({
+      estado: 'fallida',
+      resumen: { motivo: 'instalacion-no-verificada' },
+    });
+  });
+
+  it('control: sin motivo, el escaneo se encola y arranca el proxy', async () => {
+    const servicio = conInstalacion(() => null);
+    expect(servicio.lanzarEscaneo(crearProyecto()).resultado).toBe('encolada');
+    await pausa();
+    expect(registro).toContain('proxy');
+  });
+});
+
 describe('RN-EJE-02: fallar cerrado', () => {
   it('si el proxy no arranca, el runner nunca se lanza', async () => {
     falloProxy = true;

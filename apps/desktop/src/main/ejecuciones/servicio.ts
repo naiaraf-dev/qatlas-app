@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { sinQuery } from '@qatlas/runner';
+import type { MotivoInstalacion } from '../security/instalacion';
 import {
   actualizarEjecucion,
   agregarConexiones,
@@ -276,6 +277,11 @@ export class ServicioEjecuciones {
     private readonly redactor: Redactor = REDACTOR,
     /** Sin esto, los escaneos no guardan evidencias (los tests de otras cosas). */
     private readonly evidencias?: ServicioEvidencias,
+    /**
+     * Por qué la instalación no permite ejecutar (D5), o null. Sin esto (los tests de otras cosas y el
+     * desarrollo), siempre se puede.
+     */
+    private readonly instalacion: () => MotivoInstalacion | null = () => null,
   ) {}
 
   /** Lo que quedó sin terminar no se relanza solo: no sale tráfico sin una acción del usuario. */
@@ -294,6 +300,8 @@ export class ServicioEjecuciones {
     proyectoId: string,
     credencialId: string | null = null,
   ): IpcResponse<'ejecuciones:lanzarEscaneo'> {
+    const motivoInstalacion = this.instalacion();
+    if (motivoInstalacion) return { resultado: 'rechazada', motivo: motivoInstalacion };
     if (!this.proyectos.estadoAutorizacion(proyectoId).vigente) {
       return { resultado: 'rechazada', motivo: 'sin-autorizacion' };
     }
@@ -475,6 +483,8 @@ export class ServicioEjecuciones {
     proyectoId: string,
     credencialId: string,
   ): Promise<IpcResponse<'credenciales:probarLogin'>> {
+    const motivoInstalacion = this.instalacion();
+    if (motivoInstalacion) return { resultado: 'fallo', motivo: motivoInstalacion };
     const credencial = this.proyectos.datosDeLogin(proyectoId, credencialId);
     if (!credencial) return { resultado: 'fallo', motivo: 'no-se-pudo-ejecutar' };
     if (!estrategiaDisponible(credencial.estrategia)) {
@@ -737,6 +747,11 @@ export class ServicioEjecuciones {
     enCurso: EnCurso,
     dominiosExtra: readonly string[] = [],
   ): Promise<Configuracion | null> {
+    // Lo encolado antes de que la instalación dejara de estar verificada tampoco arranca (D5).
+    if (this.instalacion()) {
+      this.finalizar(enCurso, 'fallida', 'instalacion-no-verificada');
+      return null;
+    }
     const datos = this.proyectos.datosDeEjecucion(enCurso.proyectoId);
     if (!datos || !this.proyectos.estadoAutorizacion(enCurso.proyectoId).vigente) {
       this.finalizar(enCurso, 'fallida', 'autorizacion-no-vigente');

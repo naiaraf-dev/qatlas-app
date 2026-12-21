@@ -404,6 +404,14 @@ export const MIGRACIONES: readonly Migracion[] = [
       CREATE INDEX paquete_recibido_proyecto ON paquete_recibido(proyecto_id);
     `,
   },
+  {
+    version: 13,
+    // La verificación del navegador instalado, una vez por versión (ADR 051, D5): versión de la app y
+    // SHA-256 de chrome.exe, en JSON. Null: nunca se verificó.
+    sql: `
+      ALTER TABLE configuracion ADD COLUMN instalacion_verificada TEXT;
+    `,
+  },
 ];
 
 export const VERSION_ESQUEMA = MIGRACIONES.at(-1)?.version ?? 0;

@@ -36,6 +36,8 @@ export const configuracion = sqliteTable('configuracion', {
   idioma: text('idioma').notNull(),
   tema: text('tema', { enum: ['system', 'light', 'dark'] }).notNull(),
   barraLateral: text('barra_lateral', { enum: ['expandida', 'colapsada'] }).notNull(),
+  // La última verificación completa del navegador instalado: versión y SHA-256 de chrome.exe (D5).
+  instalacionVerificada: text('instalacion_verificada'),
 });
 
 /** Proyectos eliminados: una restauración no debe devolverlos (ADR 009). */

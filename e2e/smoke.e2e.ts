@@ -29,12 +29,13 @@ const CONTRASENA = 'tigre-morado-bajo-la-lluvia-73';
 
 let app: ElectronApplication;
 let page: Page;
+let diagnostico: string[];
 let carpeta: string;
 
 test.beforeAll(async () => {
   // Carpeta de datos temporal: nunca la bóveda real del equipo.
   carpeta = crearCarpetaDePrueba();
-  ({ app, page } = await lanzarApp(electron, carpeta));
+  ({ app, page, diagnostico } = await lanzarApp(electron, carpeta));
   await page.getByLabel('Contraseña maestra', { exact: true }).fill(CONTRASENA);
   await page.getByLabel('Repetí la contraseña', { exact: true }).fill(CONTRASENA);
   await page.getByRole('checkbox', { name: /no hay recuperación/ }).check();
@@ -78,8 +79,17 @@ test(
       ejecutable: process.execPath,
     }));
     expect(empaquetada).toBe(Boolean(pedido));
-    if (pedido)
+    if (pedido) {
       expect(path.resolve(ejecutable).toLowerCase()).toBe(path.resolve(pedido).toLowerCase());
+      // D5: al desbloquear, la app instalada verificó su navegador completo contra el registrado.
+      test.setTimeout(150_000);
+      await expect
+        .poll(() => diagnostico.some((l) => l.includes('instalacion.verificada completa=true')), {
+          timeout: 120_000,
+        })
+        .toBe(true);
+      expect(diagnostico.some((l) => l.includes('instalacion.alterada'))).toBe(false);
+    }
   },
 );
 

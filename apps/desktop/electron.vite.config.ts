@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import optimizeLocales from '@react-aria/optimize-locales-plugin';
 import react from '@vitejs/plugin-react';
@@ -33,6 +35,31 @@ const manifiestoNativos = () =>
     `${process.platform}-${process.arch}`,
   );
 
+/**
+ * El navegador de pruebas de esta plataforma con su hash REGISTRADO (scripts/navegador-hashes.json), para
+ * que la app instalada lo verifique (ADR 020 y 051, D5). La revisión es la del playwright-core del
+ * lockfile. Si no está registrado, el build falla.
+ */
+const navegadorRegistrado = () => {
+  const raiz = resolve(import.meta.dirname, '../..');
+  // browsers.json no está en los "exports" del paquete: se lee al lado de su package.json.
+  const requerir = createRequire(resolve(raiz, 'packages/runner/package.json'));
+  const carpeta = resolve(requerir.resolve('playwright-core/package.json'), '..');
+  const navegadores = JSON.parse(readFileSync(resolve(carpeta, 'browsers.json'), 'utf8')) as {
+    browsers: { name: string; revision: string }[];
+  };
+  const revisionNumero = navegadores.browsers.find((b) => b.name === 'chromium')?.revision;
+  const revision = `chromium-${String(revisionNumero)}`;
+  const registro = JSON.parse(
+    readFileSync(resolve(raiz, 'scripts/navegador-hashes.json'), 'utf8'),
+  ) as Record<string, Record<string, string> | undefined>;
+  const hashCarpeta = registro[revision]?.[`${process.platform}-${process.arch}`];
+  if (!revisionNumero || !hashCarpeta || !/^[0-9a-f]{64}$/.test(hashCarpeta)) {
+    throw new Error(`El navegador ${revision} no está registrado para esta plataforma (ADR 020).`);
+  }
+  return { revision, hashCarpeta };
+};
+
 // `mode` es development solo con `electron-vite dev`: las herramientas de desarrollo y el menú por
 // defecto existen solo ahí (especificación 3.6), también en un build sin empaquetar.
 export default defineConfig(({ mode }) => ({
@@ -41,6 +68,7 @@ export default defineConfig(({ mode }) => ({
     resolve: { alias: { 'better-sqlite3': 'better-sqlite3-multiple-ciphers' } },
     define: {
       __QATLAS_NATIVOS__: JSON.stringify(manifiestoNativos()),
+      __QATLAS_NAVEGADOR__: JSON.stringify(navegadorRegistrado()),
       __QATLAS_DESARROLLO__: JSON.stringify(mode === 'development'),
     },
     build: {

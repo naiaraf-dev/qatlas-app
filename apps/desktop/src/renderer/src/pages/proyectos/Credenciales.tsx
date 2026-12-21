@@ -484,6 +484,10 @@ const MOTIVOS_FALLO_LOGIN = {
   'tiempo-agotado': 'El login no se completó: pasaron 5 minutos sin que se cumpla el indicador.',
   'ventana-no-disponible':
     'El login no se probó: no se pudo abrir la ventana del navegador de pruebas.',
+  'instalacion-verificando':
+    'Se está verificando el navegador de pruebas de esta instalación. Probá de nuevo en unos segundos.',
+  'instalacion-alterada':
+    'El navegador de pruebas de esta instalación no coincide con el que se instaló: no se ejecuta nada. Reinstalá QAtlas.',
 } as const;
 
 function FilaCredencial({

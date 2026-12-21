@@ -316,6 +316,8 @@ export const MotivoFinEjecucion = z.enum([
   'tiempo-agotado',
   'pausa-vencida',
   'credencial-no-disponible',
+  // El navegador instalado no está verificado o no coincide con el registrado (D5).
+  'instalacion-no-verificada',
 ]);
 export type MotivoFinEjecucion = z.infer<typeof MotivoFinEjecucion>;
 
@@ -868,6 +870,9 @@ export const ipcContract = {
             'tiempo-agotado',
             // Login asistido: la ventana del navegador de pruebas no se pudo abrir.
             'ventana-no-disponible',
+            // D5: verificando el navegador instalado, o no coincide con el registrado.
+            'instalacion-verificando',
+            'instalacion-alterada',
           ]),
         })
         .strict(),
@@ -886,6 +891,9 @@ export const ipcContract = {
             'sin-autorizacion',
             'credencial-no-usable',
             'estrategia-no-disponible',
+            // D5: verificando el navegador instalado, o no coincide con el registrado.
+            'instalacion-verificando',
+            'instalacion-alterada',
           ]),
         })
         .strict(),
