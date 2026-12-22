@@ -17,6 +17,13 @@ import { ServicioBoveda } from '../apps/desktop/src/main/boveda/servicio';
 const CONTRASENA = 'tigre-morado-bajo-la-lluvia-73';
 const CANARIO = 'CANARIO-ts02-8f3a51c7e2';
 
+/**
+ * Argon2id real con los parámetros de producción (la base y la copia de seguridad se abren con la contraseña): el límite es el de boveda-argon2.test.ts, 30 s por
+ * derivación. Con la máquina cargada (8 hilos al 100 % y 2 GiB ocupados, 2026-12-22) el más lento de estos tardó
+ * 5,8 s con tres derivaciones.
+ */
+const limite = (derivaciones: number) => derivaciones * 30_000;
+
 let carpeta: string;
 let boveda: ServicioBoveda;
 
@@ -45,7 +52,7 @@ beforeEach(async () => {
   boveda = new ServicioBoveda({ carpeta });
   await boveda.crear(CONTRASENA, false);
   cargarCanario();
-});
+}, limite(1));
 
 afterEach(() => {
   boveda.bloquear();
@@ -84,28 +91,36 @@ describe('TS-02 · La base en disco', () => {
     expect(() => abrirBaseCifrada(rutasBoveda(carpeta).base, randomBytes(32))).toThrow();
   });
 
-  it('la clave se usa cruda: abre también con la forma estándar de SQLCipher', async () => {
-    boveda.bloquear();
-    const rutas = rutasBoveda(carpeta);
-    const maestra = await abrirBoveda(contrasenaABuffer(CONTRASENA), leerSellada(rutas.sellada));
-    const hex = derivarClaveSqlcipher(maestra).toString('hex');
-    const base = new Database(rutas.base);
-    base.pragma("cipher='sqlcipher'");
-    base.pragma('legacy=4');
-    base.pragma(`key="x'${hex}'"`);
-    expect(base.prepare('SELECT valor FROM datos_de_prueba').get()).toEqual({ valor: CANARIO });
-    base.close();
-  });
+  it(
+    'la clave se usa cruda: abre también con la forma estándar de SQLCipher',
+    async () => {
+      boveda.bloquear();
+      const rutas = rutasBoveda(carpeta);
+      const maestra = await abrirBoveda(contrasenaABuffer(CONTRASENA), leerSellada(rutas.sellada));
+      const hex = derivarClaveSqlcipher(maestra).toString('hex');
+      const base = new Database(rutas.base);
+      base.pragma("cipher='sqlcipher'");
+      base.pragma('legacy=4');
+      base.pragma(`key="x'${hex}'"`);
+      expect(base.prepare('SELECT valor FROM datos_de_prueba').get()).toEqual({ valor: CANARIO });
+      base.close();
+    },
+    limite(1),
+  );
 
-  it('el archivo sellado no contiene la clave maestra en claro', async () => {
-    boveda.bloquear();
-    const rutas = rutasBoveda(carpeta);
-    const maestra = await abrirBoveda(contrasenaABuffer(CONTRASENA), leerSellada(rutas.sellada));
-    const sellado = readFileSync(rutas.sellada);
-    expect(sellado.includes(maestra)).toBe(false);
-    expect(contieneTexto(sellado, maestra.toString('base64'))).toBe(false);
-    expect(contieneTexto(sellado, maestra.toString('hex'))).toBe(false);
-  });
+  it(
+    'el archivo sellado no contiene la clave maestra en claro',
+    async () => {
+      boveda.bloquear();
+      const rutas = rutasBoveda(carpeta);
+      const maestra = await abrirBoveda(contrasenaABuffer(CONTRASENA), leerSellada(rutas.sellada));
+      const sellado = readFileSync(rutas.sellada);
+      expect(sellado.includes(maestra)).toBe(false);
+      expect(contieneTexto(sellado, maestra.toString('base64'))).toBe(false);
+      expect(contieneTexto(sellado, maestra.toString('hex'))).toBe(false);
+    },
+    limite(1),
+  );
 });
 
 describe('TS-02 · La copia de seguridad', () => {
@@ -139,12 +154,16 @@ describe('TS-02 · La copia de seguridad', () => {
     expect(() => abrirBaseCifrada(extraida, randomBytes(32))).toThrow();
   });
 
-  it('solo se recupera con la contraseña correcta', async () => {
-    boveda.crearCopia(destino());
-    const incorrecta = 'cometa-verde-sobre-el-rio-58';
-    expect(await boveda.restaurar(destino(), incorrecta)).toEqual({ resultado: 'rechazada' });
-    expect(await boveda.restaurar(destino(), CONTRASENA)).toEqual({ resultado: 'restaurada' });
-    const base = (boveda as unknown as { base: Database.Database }).base;
-    expect(base.prepare('SELECT valor FROM datos_de_prueba').get()).toEqual({ valor: CANARIO });
-  });
+  it(
+    'solo se recupera con la contraseña correcta',
+    async () => {
+      boveda.crearCopia(destino());
+      const incorrecta = 'cometa-verde-sobre-el-rio-58';
+      expect(await boveda.restaurar(destino(), incorrecta)).toEqual({ resultado: 'rechazada' });
+      expect(await boveda.restaurar(destino(), CONTRASENA)).toEqual({ resultado: 'restaurada' });
+      const base = (boveda as unknown as { base: Database.Database }).base;
+      expect(base.prepare('SELECT valor FROM datos_de_prueba').get()).toEqual({ valor: CANARIO });
+    },
+    limite(2),
+  );
 });

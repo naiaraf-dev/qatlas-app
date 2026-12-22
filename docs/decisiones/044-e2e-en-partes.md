@@ -139,8 +139,47 @@ npm`) la restaura en cada corrida con el mismo lockfile. Si una vez llegó una r
   - Antes, `scripts/diagnostico-atestaciones.mjs` muestra las respuestas de atestaciones que trae la caché
     y marca las incompletas. Solo lee; con eso la próxima corrida confirma si la caché tenía la respuesta
     incompleta.
+- **El diagnóstico también después (2026-12-22).** En el PR de la semana 10a falló igual con
+  `pkijs@3.4.3` (que llega con electron-builder), con la caché vacía: npm recibió la respuesta fresca del
+  registro, y el diagnóstico de antes no vio nada. En local, con caché vacía y npm 10.9.3 y 10.9.9 (la del
+  CI), se verifica con la clave vigente. Por eso, si las firmas fallan, el diagnóstico corre otra vez después
+  (`if: failure() && steps.firmas.outcome == 'failure'`) y muestra lo que npm acaba de recibir. La caché de
+  un job que falla no se guarda (`setup-node`: `post-if: success()`), así que el reintento la vuelve a pedir.
+  Un test exige los dos pasos alrededor de las firmas, con controles.
 - **Si con datos frescos igual fallara,** el problema sería del registro: entonces se evalúa una excepción
   acotada a ese paquete y versión, con vencimiento y el reporte del problema, y se consulta antes.
+- **El caso de `pkijs@3.4.3` (2026-12-22): una copia vieja en el CDN del registro (comprobado).** Con el mismo
+  lockfile y sin respuestas de atestaciones en la caché antes de las firmas, fallaron 3 de las 6 corridas del día:
+  - **03:26 UTC (run 50963093999):** falló con `EMISSINGSIGNATUREKEY` en `pkijs@3.4.3` (todavía con npm 10.9.9).
+  - **05:23 UTC (run 50980474218):** falló igual, con npm 10.9.3 por Corepack. La respuesta recibida: solo
+    `slsa.dev/provenance/v1`, sin la atestación de publicación y sin `keyid`.
+  - **09:21 UTC (run 51021053145):** las firmas pasaron.
+  - **15:20 UTC (run 51094241848):** pasaron; `pkijs@3.4.3` llegó completa, con `last-modified` del 2026-11-24
+    10:25:15 GMT.
+  - **16:21 UTC (run 51108112874):** pasaron.
+  - **17:07 UTC (run 51118415338):** falló. La respuesta mala, con `last-modified` del **2026-10-21 12:54:08 GMT**:
+    solo la procedencia, sin la atestación de publicación ni `keyid`.
+  - **Los tiempos del 2026-10-21 (UTC),** del registro y de Rekor: la procedencia se registra a las 12:51:11, la
+    versión se publica a las 12:53:58 y la atestación de publicación se registra a las 12:54:00. La copia mala
+    se generó 8 segundos después, antes de que el registro listara la atestación de publicación.
+  - **Las copias completas** que se vieron: `last-modified` del 2026-10-21 13:18:33, del 2026-11-24 10:25:15 y
+    del 2026-12-22 03:34:38 GMT, todas con la atestación de publicación y `SHA256:DhQ8…`.
+  - **Por qué a veces sí y a veces no:** el registro sirve las atestaciones con `Cache-Control` de un año, y
+    Cloudflare tiene guardadas varias copias de la misma URL (`CF-Cache-Status: HIT`, `Age` de semanas); cuál
+    toca depende del nodo y de los encabezados del pedido (supuesto sobre el reparto, no sobre las copias).
+  - **No hay forma de saltear la copia desde el cliente:** un parámetro en la URL, `Cache-Control: no-cache` y
+    `Pragma: no-cache` devuelven igual una copia guardada (Cloudflare ignora el parámetro y no revalida). npm
+    no puede pedir la respuesta completa, y verificar `pkijs` por otro lado sería criptografía propia o una
+    dependencia nueva. `npm audit signatures` tampoco excluye un paquete. Lo que corresponde es que npm borre
+    esa copia de su CDN.
+  - **Reportado a npm por la autora el 2026-12-22,** con la URL, las dos copias y los tiempos. Sin respuesta
+    todavía. Mientras tanto, se aplica la regla de abajo: es el patrón que permite relanzar.
+- **Cuándo se relanza el job si «Firmas de los paquetes» falla.** Solo si el diagnóstico de después muestra
+  este patrón: un paquete cuya respuesta llegó sin la atestación de publicación, cuando en otras corridas
+  llega completa. Ese paquete y su versión se anotan acá con la fecha de la corrida. Cualquier otro error de
+  las firmas (otro código, una firma que no coincide, una clave desconocida en una atestación completa, o una
+  respuesta incompleta que se repite en cada corrida) no se relanza: se diagnostica. Las firmas nunca se
+  saltean, se pasan a advertencia ni se excluye un paquete sin consultar.
 
 ## Cuando no corre ninguna parte
 

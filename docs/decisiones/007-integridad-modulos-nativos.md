@@ -88,3 +88,86 @@ Los mensajes del script y del build no llevan rutas: el log del CI es público.
   del lockfile, tiene procedencia SLSA, y cada `.node` contiene la versión de SQLite y de Multiple Ciphers
   que anuncia la versión. El detalle, en la [ADR 006](006-sqlcipher-prebuild.md). Se reemplazó la entrada
   de 13.0.3: el registro solo guarda la versión instalada.
+
+## Semana 10 (2026-12-21)
+
+- **Fuses y asar:** la validación de integridad del asar y la carga solo desde el asar están encendidas, y
+  `asarUnpack` saca solo los `.node`. `construir-instalador.mjs` verifica las fuses y el contenido del paquete
+  (`contenido-del-paquete.test.ts`) sobre el binario final; el job de Windows, sobre lo instalado.
+- **Firma:** sigue sin certificado (D15). Hasta tenerla, quien puede escribir en Program Files puede cambiar
+  el ejecutable: lo acota la instalación para toda la máquina, que pide administrador.
+- **Compilar desde fuente:** pendiente de la medición de D4 ([ADR 051](051-instalador-de-windows.md)).
+
+## D3 y D4: compilados desde el tarball, con una receta reproducible (2026-12-22)
+
+**Medido** (dos mediciones en el CI, cada copia en su propio runner): argon2 y SQLCipher salen idénticos en Linux
+siempre, y SQLCipher en Windows con `/Brepro` y `/PDBALTPATH` (sin ellas, la ruta de compilación queda dentro).
+argon2 en Windows es determinista (dos compilaciones en la misma carpeta dan lo mismo) pero **depende de la
+ruta**: en otra carpeta da otro binario; en la misma, el mismo en cualquier runner. Las herramientas eran
+idénticas en los dos runners (MSVC 19.44.35230, gcc 15.2.0).
+
+**Decisión (D4 a, los cuatro casos):** el hash de cada compilado se registra en `scripts/nativos-compilados.json`,
+revisado por la autora, y el CI exige que dos runners distintos lleguen a ese mismo hash antes de que el
+instalador use el binario (`.github/workflows/nativos.yml`).
+
+**La receta** (`scripts/compilar-nativos.mjs`), que cualquiera puede repetir para llegar al mismo hash:
+
+- **Carpeta fija y corta, fuera del checkout:** `C:\qb` en Windows y `/tmp/qb` en Linux. No depende de cómo
+  GitHub arma sus carpetas ni del nombre del repo. Adentro: `<paquete>/` (el tarball sin `package/` ni
+  `prebuilds/`), `node_modules/node-addon-api/` y `node-gyp/<versión de Node>/` (los headers). La carpeta no
+  puede existir antes.
+- **Fuentes:** el tarball de cada paquete y el de node-addon-api, del lockfile y verificados con su
+  `integrity`. **Headers de Node** 22.24.0 y `win-x64/node.lib`, de nodejs.org con su SHA-256 registrado
+  (coincide con el `SHASUMS256.txt` publicado), puestos donde node-gyp los busca: node-gyp no descarga nada.
+  **Firma verificada una vez (2026-12-22)** con una fuente independiente de nodejs.org: el `SHASUMS256.txt` de
+  la 22.24.0 (y su `.sig`) se verificó con el keyring `gpg-only-active-keys/pubring.kbx` del repositorio
+  `nodejs/release-keys` en GitHub (commit `47a8f4e30fa1951b69510aa070a3e2d70b80307b`). Firma válida de la clave EdDSA de
+  Antoine du Hamel, releaser de Node.js, huella `5BE8 A3F6 C8A5 C01D 106C 0AD8 20B1 A390 B168 D356`, que figura
+  en el `keys.list` y el README de ese repositorio. Los dos hashes registrados son los de ese archivo firmado.
+  Al cambiar de versión de Node, se repite: la firma, la clave y su huella van acá.
+- **Compilación:** el node-gyp de npm, `rebuild --release --target=22.24.0 -- -Dforce_build=1`. Windows:
+  `CL=/Brepro` y `_LINK_=/Brepro /PDBALTPATH:%_PDB%`; Linux: `-ffile-prefix-map=<carpeta>=.`.
+- Solo va el `.node` que carga la app: `test_extension.node` de SQLCipher no.
+
+**argon2 en Windows: qué condición importa para reproducirlo (2026-12-22).** El hash registrado
+(`144ede9c…`) salió en `C:\qb\argon2` en los dos runners de `nativos.yml`, y es el mismo que dio la copia b
+de la primera medición, en otra carpeta y otra unidad. Entre las dos mediciones y la receta, argon2 se compiló
+en diez carpetas y salieron solo cuatro binarios (las carpetas, relativas al checkout de la medición, que
+estaba en la unidad `D:` del runner):
+
+- `f1acd6c1…`: `.artefactos\medir\a\base`, y `qatlasmarcacopiaa\base` y `\reproducible` (segunda medición).
+- `07edbd5b…`: `.artefactos\medir\a\reproducible`, `qatlasmarcaotracopiamaslargab\base` y
+  `qatlasrutafijacomun` (la ruta fija, en los dos runners).
+- `144ede9c…`: `.artefactos\medir\otra-carpeta-mas-larga-b\base` y `\reproducible`, y `C:\qb\argon2` (la receta).
+- `6b0c6ff5…`: `qatlasmarcaotracopiamaslargab\reproducible`.
+
+Qué se descartó, con esos datos:
+
+- **No es la unidad:** la copia a de la primera medición estaba en la misma unidad que la b y dio otro
+  binario; `C:\qb` está en otra unidad y dio el mismo que la b.
+- **No son las opciones:** argon2 ya trae `/Brepro` en su `binding.gyp`; en la misma carpeta, con y sin las
+  opciones de la receta, sale lo mismo (`qatlasmarcacopiaa`).
+- **No es el largo de la ruta** (de la carpeta ni del `argon2.cpp`), ni el largo módulo n, de 2 a 64.
+- **No es la ruta relativa a node-addon-api** (argon2 la incluye con una ruta relativa): `07edbd5b…` sale a 5 y a
+  6 niveles, y `144ede9c…` a 1 y a 6. **Ni la carpeta de los headers:** `144ede9c…` sale con las dos que se usaron.
+
+Lo comprobado: en una misma carpeta da siempre lo mismo (recompilado de cero y en dos runners), y la ruta no
+queda escrita. Las diferencias entre binarios son pocas: 2 a 13 bytes en `.text` y unos 70 en `.rdata`, sin
+texto legible. Los `.obj` también cambian con la carpeta.
+
+**Hipótesis, sin comprobar:** algo derivado de la ruta, como el nombre que MSVC le da al namespace anónimo
+de `argon2.cpp`, cambia el orden en que el enlazador acomoda funciones. Eso da pocos resultados posibles, y dos
+rutas distintas pueden caer en el mismo: la coincidencia con la copia b sería eso, no una condición compartida.
+
+**Para reproducir el hash, la condición es la receta completa:** la carpeta `C:\qb` con `argon2`,
+`node_modules\node-addon-api` y `node-gyp\22.24.0` adentro, como las arma `compilar-nativos.mjs`. Otra carpeta
+puede dar otro binario, aunque sea correcto.
+
+**Cómo llegan al instalador:** en `build/Release` de cada paquete, con el manifiesto de la app armado desde este
+registro (`QATLAS_NATIVOS=compilados`); el detalle está en la ADR 051. En desarrollo y en los E2E se siguen
+usando los precompilados de `prebuilds/`, verificados contra `nativos-hashes.json`, y un `.node` en `build/`
+hace fallar `verificar-nativos`.
+
+**Costo aceptado:** el hash depende del compilador. Un parche de MSVC en `windows-2022` o de gcc en
+`ubuntu-26.04` hace fallar la comparación con «cambió el compilador: X → Y» hasta que la autora revise y
+registre los hashes nuevos. Nunca se registra un hash que no salió igual en dos runners.

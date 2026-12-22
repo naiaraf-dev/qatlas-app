@@ -45,6 +45,8 @@ const MOTIVOS: Record<MotivoFinEjecucion, string> = {
   'tiempo-agotado': 'Pasaron 5 minutos en la ventana del login asistido sin entrar.',
   'pausa-vencida': 'Estuvo pausada 15 minutos sin que nadie la reanudara.',
   'credencial-no-disponible': 'La credencial ya no existe o no se puede usar.',
+  'instalacion-no-verificada':
+    'El navegador de pruebas de esta instalación no está verificado o no coincide con el instalado: no se abrió.',
 };
 
 const activa = ({ estado }: EjecucionResumen) =>
@@ -279,6 +281,10 @@ export function Ejecuciones({ proyecto }: { proyecto: ProyectoDetalle }) {
           'credencial-no-usable':
             'Esa credencial no se puede usar: revisá su indicador de éxito y su secreto.',
           'estrategia-no-disponible': `La autenticación básica llega en la fase 2: ${ESTRATEGIAS_PENDIENTES.basica?.motivo ?? ''}`,
+          'instalacion-verificando':
+            'Se está verificando el navegador de pruebas de esta instalación. Probá de nuevo en unos segundos.',
+          'instalacion-alterada':
+            'El navegador de pruebas de esta instalación no coincide con el que se instaló: no se ejecuta nada. Reinstalá QAtlas.',
         }[res.data.motivo],
       );
     }

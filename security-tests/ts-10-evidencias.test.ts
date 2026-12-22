@@ -13,7 +13,7 @@
 import { copyFileSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { crearDescifradorArchivo } from '@qatlas/crypto';
 import { insertarEjecucion, leerEvidenciaParaDescifrar } from '@qatlas/db';
 import { EXCLUSIONES_POR_DEFECTO, PROYECTO_POR_DEFECTO } from '@qatlas/shared';
@@ -23,6 +23,19 @@ import { ServicioBoveda } from '../apps/desktop/src/main/boveda/servicio';
 import { carpetaEvidencias } from '../apps/desktop/src/main/evidencias/almacen';
 import { ServicioEvidencias } from '../apps/desktop/src/main/evidencias/servicio';
 import { ServicioProyectos } from '../apps/desktop/src/main/proyectos/servicio';
+import { derivaciones } from '../apps/desktop/src/main/boveda/derivacion-rapida.solo-tests';
+
+// Prueba lógica, no la derivación: Argon2id real queda en los tests de criptografía
+// (derivacion-rapida.solo-tests.ts y security-tests/derivacion-rapida-aislada.test.ts).
+vi.mock('@qatlas/crypto', async (importarOriginal) =>
+  (
+    await import('../apps/desktop/src/main/boveda/derivacion-rapida.solo-tests')
+  ).conDerivacionRapida(importarOriginal),
+);
+// Testigo: la derivación que se usó fue la rápida.
+afterAll(() => {
+  expect(derivaciones.cantidad).toBeGreaterThan(0);
+});
 
 const CONTRASENA = 'tigre-morado-bajo-la-lluvia-73';
 const MARCA = Buffer.from(['captura', 'con', 'datos', 'inventados', '3391'].join('-'));
@@ -59,8 +72,8 @@ function crearProyecto(nombre: string): string {
     ...PROYECTO_POR_DEFECTO,
     nombre,
     descripcion: '',
-    urlBase: 'https://app.lexora.test/',
-    dominios: ['app.lexora.test'],
+    urlBase: 'https://app.tienda-demo.test/',
+    dominios: ['app.tienda-demo.test'],
     puertosLocales: [],
     exclusiones: [...EXCLUSIONES_POR_DEFECTO],
     selectoresSensibles: [],
@@ -133,7 +146,7 @@ async function descifrar(clave: Buffer, id: string, semilla: Buffer, archivo: st
 
 describe('TS-10 · Evidencias: borrado criptográfico por evidencia (EVI-06)', () => {
   it('control positivo: con la clave del proyecto y la semilla, la copia se descifra', async () => {
-    const proyectoId = crearProyecto('Lexora');
+    const proyectoId = crearProyecto('Tienda Demo');
     const { id, copia, semilla } = await capturaCopiada(proyectoId);
     const datos = await proyectos.conClaveProyecto(proyectoId, (clave) =>
       descifrar(Buffer.from(clave), id, semilla, copia),
@@ -142,7 +155,7 @@ describe('TS-10 · Evidencias: borrado criptográfico por evidencia (EVI-06)', (
   });
 
   it('borrada la semilla, la copia del archivo no se descifra aunque la clave del proyecto siga viva', async () => {
-    const proyectoId = crearProyecto('Lexora');
+    const proyectoId = crearProyecto('Tienda Demo');
     const { id, copia, semilla } = await capturaCopiada(proyectoId, 'snapshot-dom');
     // Control positivo, con lo mismo todavía disponible.
     const antes = await proyectos.conClaveProyecto(proyectoId, (clave) =>
@@ -174,11 +187,11 @@ describe('TS-10 · Evidencias: borrado criptográfico por evidencia (EVI-06)', (
   });
 
   it('eliminado el proyecto, ni con la semilla copiada se descifra; el control con otro proyecto sí', async () => {
-    const eliminado = crearProyecto('Lexora');
+    const eliminado = crearProyecto('Tienda Demo');
     const vivo = crearProyecto('Otro');
     const delEliminado = await capturaCopiada(eliminado);
     const delVivo = await capturaCopiada(vivo);
-    expect(proyectos.eliminar(eliminado, 'Lexora')).toEqual({ resultado: 'eliminado' });
+    expect(proyectos.eliminar(eliminado, 'Tienda Demo')).toEqual({ resultado: 'eliminado' });
     evidencias.despuesDeEliminarProyecto();
 
     // Su archivo ya no está en la carpeta; el del otro proyecto, sí.

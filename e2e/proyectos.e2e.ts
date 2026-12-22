@@ -74,23 +74,23 @@ test(
   { tag: ['@interfaz'] },
   async () => {
     await expect(boton('Siguiente')).toBeDisabled();
-    await entrada('Nombre').fill('Lexora');
-    await entrada('URL base').fill('HTTPS://App.Lexora.test/inicio');
+    await entrada('Nombre').fill('Tienda Demo');
+    await entrada('URL base').fill('HTTPS://App.Tienda-Demo.test/inicio');
     await siguiente();
 
     const dominios = entrada('Dominios permitidos');
-    await expect(dominios).toHaveValue('app.lexora.test');
+    await expect(dominios).toHaveValue('app.tienda-demo.test');
 
     await dominios.fill('*.com');
     await siguiente();
     await expect(page.getByText('demasiado amplio')).toBeVisible();
     await expect(titulo('Nuevo proyecto')).toBeVisible();
 
-    await dominios.fill('lexora.test.evil.example');
+    await dominios.fill('tienda-demo.test.evil.example');
     await siguiente();
     await expect(page.getByText('tiene que pertenecer a un dominio permitido')).toBeVisible();
 
-    await dominios.fill('app.lexora.test');
+    await dominios.fill('app.tienda-demo.test');
     await siguiente();
   },
 );
@@ -115,7 +115,9 @@ test(
   { tag: ['@interfaz'] },
   async () => {
     await expect(page.getByText('Declaración de autorización')).toBeVisible();
-    await expect(page.getByText('https://app.lexora.test/inicio · app.lexora.test')).toBeVisible();
+    await expect(
+      page.getByText('https://app.tienda-demo.test/inicio · app.tienda-demo.test'),
+    ).toBeVisible();
     const casilla = page.getByRole('checkbox', { name: 'Acepto esta declaración' });
     await expect(casilla).not.toBeChecked();
     await expect(boton('Crear proyecto')).toBeDisabled();
@@ -123,7 +125,7 @@ test(
     await expect(boton('Crear proyecto')).toBeEnabled();
     await boton('Crear proyecto').click();
 
-    await expect(titulo('Lexora')).toBeVisible();
+    await expect(titulo('Tienda Demo')).toBeVisible();
     await expect(page.getByText('Autorización vigente')).toBeVisible();
   },
 );
@@ -131,8 +133,8 @@ test(
 test('la lista muestra el proyecto', { tag: ['@interfaz'] }, async () => {
   await boton('Volver').click();
   await expect(titulo('Proyectos')).toBeVisible();
-  await page.getByRole('button', { name: /Lexora/ }).click();
-  await expect(titulo('Lexora')).toBeVisible();
+  await page.getByRole('button', { name: /Tienda Demo/ }).click();
+  await expect(titulo('Tienda Demo')).toBeVisible();
 });
 
 test(
@@ -141,12 +143,12 @@ test(
   async () => {
     await page.getByRole('navigation', { name: 'Principal' }).getByText('Proyectos').click();
     await boton('Crear proyecto').click();
-    await entrada('Nombre').fill('LEXORA');
-    await entrada('URL base').fill('https://otra.lexora.test/');
+    await entrada('Nombre').fill('TIENDA DEMO');
+    await entrada('URL base').fill('https://otra.tienda-demo.test/');
     await siguiente();
     await expect(page.getByText('Ya hay un proyecto con ese nombre')).toBeVisible();
     await boton('Cancelar').click();
-    await page.getByRole('button', { name: /Lexora/ }).click();
+    await page.getByRole('button', { name: /Tienda Demo/ }).click();
   },
 );
 
@@ -199,7 +201,7 @@ test(
   { tag: ['@interfaz'] },
   async () => {
     await entrada('Secreto').fill(SECRETO);
-    await entrada('URL de login').fill('https://app.lexora.test/login');
+    await entrada('URL de login').fill('https://app.tienda-demo.test/login');
     await boton('Guardar credencial').click();
 
     await expect(page.getByText(/Configurado · reemplazado el/)).toBeVisible();
@@ -249,7 +251,7 @@ test('un secreto a medio escribir se pierde al bloquear', { tag: ['@interfaz'] }
   await entrada('Contraseña maestra').fill(CONTRASENA);
   await boton('Desbloquear').click();
   await page.getByRole('navigation', { name: 'Principal' }).getByText('Proyectos').click();
-  await page.getByRole('button', { name: /Lexora/ }).click();
+  await page.getByRole('button', { name: /Tienda Demo/ }).click();
   await boton('Reemplazar secreto').click();
   await expect(entrada('Secreto nuevo')).toHaveValue('');
   await boton('Cancelar').click();
@@ -270,7 +272,7 @@ test('editar sin cambiar el alcance mantiene la autorización', { tag: ['@interf
   await entrada('Solicitudes por segundo').fill('5');
   await expect(page.getByText('Cambiaste el alcance')).toBeHidden();
   await boton('Guardar cambios').click();
-  await expect(titulo('Lexora')).toBeVisible();
+  await expect(titulo('Tienda Demo')).toBeVisible();
   await expect(page.getByText('Autorización vigente')).toBeVisible();
 });
 
@@ -307,13 +309,15 @@ test(
   { tag: ['@interfaz'] },
   async () => {
     await boton('Editar proyecto').click();
-    await entrada('URL base').fill('https://app.lexora.test/otra');
+    await entrada('URL base').fill('https://app.tienda-demo.test/otra');
     await expect(page.getByText('Cambiaste el alcance')).toBeVisible();
     await boton('Guardar cambios').click();
 
     await expect(page.getByText('Cambió el alcance: hay que aceptarla de nuevo')).toBeVisible();
     await expect(page.getByText('no se puede ejecutar nada')).toBeVisible();
-    await expect(page.getByText('https://app.lexora.test/otra · app.lexora.test')).toBeVisible();
+    await expect(
+      page.getByText('https://app.tienda-demo.test/otra · app.tienda-demo.test'),
+    ).toBeVisible();
 
     const casilla = page.getByRole('checkbox', { name: 'Acepto esta declaración' });
     await expect(casilla).not.toBeChecked();
@@ -331,7 +335,7 @@ test(
   async () => {
     await boton('Bloquear').click();
     await expect(titulo('Bóveda bloqueada')).toBeVisible();
-    expect(await page.content()).not.toContain('Lexora');
+    expect(await page.content()).not.toContain('Tienda Demo');
     const res = await page.evaluate(() =>
       (window as unknown as { qatlas: QatlasApi }).qatlas.proyectos.listar(),
     );
@@ -340,15 +344,15 @@ test(
     await entrada('Contraseña maestra').fill(CONTRASENA);
     await boton('Desbloquear').click();
     await page.getByRole('navigation', { name: 'Principal' }).getByText('Proyectos').click();
-    await expect(page.getByRole('button', { name: /Lexora/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Tienda Demo/ })).toBeVisible();
   },
 );
 
 for (const tema of ['Claro', 'Oscuro'] as const) {
   test(`el detalle se ve bien en modo ${tema}`, { tag: ['@interfaz'] }, async () => {
     await page.getByRole('radio', { name: tema }).click();
-    await page.getByRole('button', { name: /Lexora/ }).click();
-    await expect(titulo('Lexora')).toBeVisible();
+    await page.getByRole('button', { name: /Tienda Demo/ }).click();
+    await expect(titulo('Tienda Demo')).toBeVisible();
     const esperado = tema === 'Oscuro' ? 'dark' : 'light';
     await expect(page.locator('html')).toHaveAttribute('data-theme', esperado);
     // El fondo y el texto no son el mismo color: el token se aplicó.
@@ -365,18 +369,18 @@ test(
   'eliminar exige escribir el nombre y avisa de las copias',
   { tag: ['@interfaz'] },
   async () => {
-    await page.getByRole('button', { name: /Lexora/ }).click();
+    await page.getByRole('button', { name: /Tienda Demo/ }).click();
     await expect(page.getByText('copias de seguridad anteriores todavía contienen')).toBeVisible();
     const eliminar = boton('Eliminar definitivamente');
     await expect(eliminar).toBeDisabled();
-    await entrada('Para confirmar, escribí «Lexora»').fill('lexora');
+    await entrada('Para confirmar, escribí «Tienda Demo»').fill('tienda demo');
     await expect(eliminar).toBeDisabled();
-    await entrada('Para confirmar, escribí «Lexora»').fill('Lexora');
+    await entrada('Para confirmar, escribí «Tienda Demo»').fill('Tienda Demo');
     await eliminar.click();
 
     await expect(titulo('Proyectos')).toBeVisible();
     await expect(page.getByText('Todavía no hay proyectos.')).toBeVisible();
-    await expect(page.getByRole('button', { name: /Lexora/ })).toBeHidden();
+    await expect(page.getByRole('button', { name: /Tienda Demo/ })).toBeHidden();
   },
 );
 

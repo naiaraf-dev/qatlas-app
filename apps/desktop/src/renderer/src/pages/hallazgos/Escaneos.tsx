@@ -15,6 +15,10 @@ const RECHAZOS: Record<
   'sin-autorizacion': 'El proyecto no tiene la autorización vigente: aceptala desde el proyecto.',
   'credencial-no-usable': 'La credencial no se puede usar.',
   'estrategia-no-disponible': 'Esa estrategia de login todavía no está disponible.',
+  'instalacion-verificando':
+    'Se está verificando el navegador de pruebas de esta instalación. Probá de nuevo en unos segundos.',
+  'instalacion-alterada':
+    'El navegador de pruebas de esta instalación no coincide con el que se instaló: no se ejecuta nada. Reinstalá QAtlas.',
 };
 
 /** Lanzar un escaneo sin entrar al proyecto, y ver los últimos de todos. El detalle, en el proyecto. */

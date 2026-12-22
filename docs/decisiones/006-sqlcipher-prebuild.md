@@ -113,3 +113,11 @@ actualizar, con la versión vieja instalada, se crea el de esa versión si no ex
   una plataforma soportada (ADR 005), queda anotado. Registrados en `scripts/nativos-hashes.json`.
 - **Verificación:** las bóvedas de 13.0.3 abren con 13.2.0 en Node y en Electron; TS-02, TS-09 y TS-10
   pasan.
+
+## Semana 10 (2026-12-21)
+
+- El instalador lleva por ahora el `.node` precompilado del tarball, verificado contra el registro, fuera del
+  asar (`asarUnpack` solo para los `.node`) y vuelto a verificar sobre el paquete armado
+  ([ADR 051](051-instalador-de-windows.md)).
+- **Compilar desde fuente sigue pendiente:** espera la medición de reproducibilidad en el CI (D4). Las imágenes
+  de los runners quedan fijas para que el compilador no cambie sin aviso.

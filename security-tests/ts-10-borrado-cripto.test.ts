@@ -5,7 +5,7 @@
  */
 import { Readable, Writable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import {
   abrirBoveda,
   abrirClaveProyecto,
@@ -19,6 +19,19 @@ import {
   descifrarCampo,
   ErrorCripto,
 } from '@qatlas/crypto';
+import { derivaciones } from '../apps/desktop/src/main/boveda/derivacion-rapida.solo-tests';
+
+// Prueba lógica, no la derivación: Argon2id real queda en los tests de criptografía
+// (derivacion-rapida.solo-tests.ts y security-tests/derivacion-rapida-aislada.test.ts).
+vi.mock('@qatlas/crypto', async (importarOriginal) =>
+  (
+    await import('../apps/desktop/src/main/boveda/derivacion-rapida.solo-tests')
+  ).conDerivacionRapida(importarOriginal),
+);
+// Testigo: la derivación que se usó fue la rápida.
+afterAll(() => {
+  expect(derivaciones.cantidad).toBeGreaterThan(0);
+});
 
 const CONTRASENA = () => contrasenaABuffer('contraseña larga para el test');
 // Las semillas siguen vivas: lo que se prueba acá es la clave del proyecto. La semilla, en ts-10-evidencias.

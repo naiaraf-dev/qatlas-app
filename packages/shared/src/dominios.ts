@@ -219,8 +219,8 @@ export function validarUrlBase(
 }
 
 /**
- * Coincidencia por etiquetas completas: `lexora.test.evil.com` y `evillexora.test` no pertenecen a
- * `lexora.test`, y `*.lexora.test` no incluye a `lexora.test`.
+ * Coincidencia por etiquetas completas: `tienda-demo.test.evil.com` y `eviltienda-demo.test` no pertenecen a
+ * `tienda-demo.test`, y `*.tienda-demo.test` no incluye a `tienda-demo.test`.
  */
 export function hostPertenece(host: string, patrones: readonly string[]): boolean {
   return patrones.some((patron) =>

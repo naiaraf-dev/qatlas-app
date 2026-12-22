@@ -115,7 +115,7 @@ test(
     const deshabilitada = page.getByRole('checkbox', { name: /Buscar actualizaciones/ });
     await expect(deshabilitada).toBeDisabled();
     // La ayuda es su descripción, no parte del nombre.
-    await expect(deshabilitada).toHaveAccessibleDescription(/Llega en: semana 10/);
+    await expect(deshabilitada).toHaveAccessibleDescription(/Llega en: fase 2/);
     await page.keyboard.press('Space');
     await enLosDosModos(info, 'casillas', 'main');
     await crearBoveda(page);

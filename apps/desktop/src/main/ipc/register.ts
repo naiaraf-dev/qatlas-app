@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { app, ipcMain, nativeTheme, type BrowserWindow, type WebPreferences } from 'electron';
 import { IPC_CHANNELS, type IpcChannel } from '@qatlas/shared';
 import { createIpcHandler, type HandlerOptions, type IpcImplementation } from './create-handler';
@@ -11,6 +13,7 @@ import type { ServicioInformes } from '../reportes/informes';
 import type { ServicioPaquetes } from '../paquetes/servicio';
 import type { ServicioProyectos } from '../proyectos/servicio';
 import { REQUIRED_PREFERENCE_VALUES } from '../security/web-preferences';
+import { leerFirewall } from '../security/firewall';
 import type { ConnectionLog } from '../security/network-policy';
 
 export interface IpcDependencies {
@@ -47,6 +50,23 @@ function buildImplementations(deps: IpcDependencies): Implementations {
       chrome: process.versions.chrome,
       isPackaged: app.isPackaged,
     }),
+
+    // Los avisos de terceros del build, dentro del asar (D11). Sin BOM: es para mostrar.
+    'app:avisosDeTerceros': () => {
+      try {
+        const texto = readFileSync(
+          path.join(app.getAppPath(), 'out/avisos/THIRD_PARTY_NOTICES.txt'),
+          'utf8',
+        );
+        return { disponible: true as const, texto: texto.replace(/^\ufeff/, '') };
+      } catch {
+        return { disponible: false as const };
+      }
+    },
+
+    // D7 a: el firewall de Windows, con argumentos constantes y SystemRoot validado (firewall.ts).
+    'security:firewall': () =>
+      leerFirewall({ plataforma: process.platform, systemRoot: process.env.SystemRoot }),
 
     // Reporta las preferencias con las que se creó la ventana. La interfaz
     // además verifica en vivo que no tiene acceso a Node (App.tsx).
@@ -95,7 +115,7 @@ function buildImplementations(deps: IpcDependencies): Implementations {
     }),
     'vault:create': async ({ contrasena, confirmacion }) => {
       if (contrasena !== confirmacion) return { resultado: 'rechazada', motivo: 'no-coincide' };
-      // Esta decisión la toma el asistente cuando las actualizaciones existan (semana 10).
+      // Sin consulta de actualizaciones en la fase 1 (ADR 051, D16): la decide el asistente cuando exista.
       return boveda.crear(contrasena, false);
     },
     'vault:unlock': ({ contrasena }) => boveda.desbloquear(contrasena),

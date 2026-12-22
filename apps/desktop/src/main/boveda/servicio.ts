@@ -20,6 +20,8 @@ import {
   inicializarDatos,
   instalarPar,
   leerConfiguracion,
+  leerInstalacionVerificada,
+  guardarInstalacionVerificada,
   leerCopia,
   leerLapidas,
   leerSellada,
@@ -91,6 +93,12 @@ export class BovedaBloqueada extends Error {
  * - Las operaciones largas se ejecutan de a una. Si se bloquea durante una de ellas, al terminar no
  *   queda nada abierto: `generacion` lo detecta.
  */
+/**
+ * La última verificación completa del navegador instalado (D5), de la base que se acaba de abrir: en
+ * `alDesbloquear` el servicio todavía no la tiene asignada.
+ */
+export const leerInstalacionDe = (base: BaseCifrada) => leerInstalacionVerificada(base);
+
 export class ServicioBoveda {
   private readonly rutas: RutasBoveda;
   private readonly rutaFreno: string;
@@ -287,6 +295,10 @@ export class ServicioBoveda {
 
   configuracion(): Configuracion {
     return leerConfiguracion(this.baseAbierta());
+  }
+
+  guardarInstalacionVerificada(verificacion: { version: string; chromeSha256: string }): void {
+    guardarInstalacionVerificada(this.baseAbierta(), verificacion);
   }
 
   cambiarConfiguracion(cambios: Partial<Configuracion>): Configuracion {

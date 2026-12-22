@@ -18,7 +18,7 @@ import {
   UMBRALES,
 } from './chequeos';
 
-const URL_PAGINA = 'https://app.lexora.test/x';
+const URL_PAGINA = 'https://app.tienda-demo.test/x';
 
 describe('Severidad automática (tabla de 6.3)', () => {
   it('cada tipo tiene la de la tabla', () => {
@@ -61,17 +61,19 @@ describe('Estado HTTP de la página', () => {
   });
 
   it('404 o 410 al seguir un link es un link roto, con su origen', () => {
-    expect(hallazgoDeEstado(404, URL_PAGINA, 'https://app.lexora.test/')).toMatchObject({
+    expect(hallazgoDeEstado(404, URL_PAGINA, 'https://app.tienda-demo.test/')).toMatchObject({
       tipo: 'link-roto',
       severidad: 'media',
-      urlOrigen: 'https://app.lexora.test/',
+      urlOrigen: 'https://app.tienda-demo.test/',
     });
-    expect(hallazgoDeEstado(410, URL_PAGINA, 'https://app.lexora.test/')?.tipo).toBe('link-roto');
+    expect(hallazgoDeEstado(410, URL_PAGINA, 'https://app.tienda-demo.test/')?.tipo).toBe(
+      'link-roto',
+    );
   });
 
   it('un 404 sin origen, o cualquier otro 4xx, es un error HTTP', () => {
     expect(hallazgoDeEstado(404, URL_PAGINA, null)?.tipo).toBe('error-http');
-    expect(hallazgoDeEstado(403, URL_PAGINA, 'https://app.lexora.test/')).toMatchObject({
+    expect(hallazgoDeEstado(403, URL_PAGINA, 'https://app.tienda-demo.test/')).toMatchObject({
       tipo: 'error-http',
       severidad: 'media',
     });

@@ -85,3 +85,13 @@ la pueda pisar).
 
 Los controles positivos (`sinArgumentosDeRed`) ligan sockets a propósito, y hasta la semana 10 también la
 brecha: en Windows puede aparecer el aviso. Se responde «Cancelar» (CONTRIBUTING).
+
+## Semana 10 (2026-12-21): la regla de firewall
+
+- El instalador crea una regla de entrada que bloquea el Chromium empaquetado, para todos los perfiles y
+  protocolos, antes de copiar nada; si no puede, se cancela. Al desinstalar se saca, salvo en una
+  actualización. El job de Windows del CI lee la regla y comprueba que se va al desinstalar
+  ([ADR 051](051-instalador-de-windows.md)).
+- **El test de cierre sigue en `test.fail`:** mide sockets ligados, y el firewall no impide ligar un socket,
+  bloquea lo que entra. Tampoco se puede probar «no entra» desde el mismo equipo: Windows no filtra lo que el
+  equipo se manda a sí mismo. La brecha queda acotada, no cerrada; Linux (namespace) va a la fase 2.

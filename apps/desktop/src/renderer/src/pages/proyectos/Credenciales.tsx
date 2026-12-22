@@ -112,7 +112,7 @@ const TIPOS_DE_INDICADOR = [
   {
     valor: 'url',
     texto: 'La URL coincide con un patrón',
-    ayuda: 'URL sin query, con * como comodín. Ejemplo: https://app.lexora.test/panel*',
+    ayuda: 'URL sin query, con * como comodín. Ejemplo: https://app.tienda-demo.test/panel*',
   },
   {
     valor: 'aparece',
@@ -484,6 +484,10 @@ const MOTIVOS_FALLO_LOGIN = {
   'tiempo-agotado': 'El login no se completó: pasaron 5 minutos sin que se cumpla el indicador.',
   'ventana-no-disponible':
     'El login no se probó: no se pudo abrir la ventana del navegador de pruebas.',
+  'instalacion-verificando':
+    'Se está verificando el navegador de pruebas de esta instalación. Probá de nuevo en unos segundos.',
+  'instalacion-alterada':
+    'El navegador de pruebas de esta instalación no coincide con el que se instaló: no se ejecuta nada. Reinstalá QAtlas.',
 } as const;
 
 function FilaCredencial({

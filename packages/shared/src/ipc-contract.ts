@@ -316,6 +316,8 @@ export const MotivoFinEjecucion = z.enum([
   'tiempo-agotado',
   'pausa-vencida',
   'credencial-no-disponible',
+  // El navegador instalado no está verificado o no coincide con el registrado (D5).
+  'instalacion-no-verificada',
 ]);
 export type MotivoFinEjecucion = z.infer<typeof MotivoFinEjecucion>;
 
@@ -725,7 +727,34 @@ const RechazoExportacion = z.enum([
 
 export const ipcContract = {
   'app:getInfo': { request: Empty, response: AppInfo },
+  // Los avisos de terceros que arma el build (D11), como texto plano. No disponible en un build viejo.
+  'app:avisosDeTerceros': {
+    request: Empty,
+    response: z.discriminatedUnion('disponible', [
+      z.object({ disponible: z.literal(true), texto: z.string().max(4_000_000) }).strict(),
+      z.object({ disponible: z.literal(false) }).strict(),
+    ]),
+  },
   'security:getStatus': { request: Empty, response: SecurityStatus },
+  // Estado del firewall de Windows (D7 a): sin parámetros. Lo lee el proceso principal con reg.exe y
+  // argumentos constantes (main/security/firewall.ts).
+  'security:firewall': {
+    request: Empty,
+    response: z.discriminatedUnion('estado', [
+      z.object({ estado: z.literal('encendido') }).strict(),
+      z
+        .object({
+          estado: z.literal('apagado'),
+          perfiles: z
+            .array(z.enum(['dominio', 'privado', 'publico']))
+            .min(1)
+            .max(3),
+        })
+        .strict(),
+      z.object({ estado: z.literal('no-se-pudo') }).strict(),
+      z.object({ estado: z.literal('no-aplica') }).strict(),
+    ]),
+  },
   'privacy:listConnections': {
     request: z.object({ limit: z.number().int().min(1).max(500) }).strict(),
     response: z.array(ConnectionEntry),
@@ -868,6 +897,9 @@ export const ipcContract = {
             'tiempo-agotado',
             // Login asistido: la ventana del navegador de pruebas no se pudo abrir.
             'ventana-no-disponible',
+            // D5: verificando el navegador instalado, o no coincide con el registrado.
+            'instalacion-verificando',
+            'instalacion-alterada',
           ]),
         })
         .strict(),
@@ -886,6 +918,9 @@ export const ipcContract = {
             'sin-autorizacion',
             'credencial-no-usable',
             'estrategia-no-disponible',
+            // D5: verificando el navegador instalado, o no coincide con el registrado.
+            'instalacion-verificando',
+            'instalacion-alterada',
           ]),
         })
         .strict(),

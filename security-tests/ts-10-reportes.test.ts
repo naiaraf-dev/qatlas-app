@@ -9,12 +9,25 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { insertarReporte, registrarExportacion } from '@qatlas/db';
 import { EXCLUSIONES_POR_DEFECTO, PROYECTO_POR_DEFECTO } from '@qatlas/shared';
 import { ServicioBoveda } from '../apps/desktop/src/main/boveda/servicio';
 import { ServicioProyectos } from '../apps/desktop/src/main/proyectos/servicio';
 import { contextoReporte } from '../apps/desktop/src/main/reportes/servicio';
+import { derivaciones } from '../apps/desktop/src/main/boveda/derivacion-rapida.solo-tests';
+
+// Prueba lógica, no la derivación: Argon2id real queda en los tests de criptografía
+// (derivacion-rapida.solo-tests.ts y security-tests/derivacion-rapida-aislada.test.ts).
+vi.mock('@qatlas/crypto', async (importarOriginal) =>
+  (
+    await import('../apps/desktop/src/main/boveda/derivacion-rapida.solo-tests')
+  ).conDerivacionRapida(importarOriginal),
+);
+// Testigo: la derivación que se usó fue la rápida.
+afterAll(() => {
+  expect(derivaciones.cantidad).toBeGreaterThan(0);
+});
 
 const CONTRASENA = 'tigre-morado-bajo-la-lluvia-73';
 const MARCA = ['reporte', 'con', 'datos', 'inventados', '6614'].join('-');
@@ -99,7 +112,7 @@ const filas = (tabla: string, proyectoId: string) =>
 
 describe('TS-10 · Reportes: borrado criptográfico con el proyecto', () => {
   it('la copia del contenido está cifrada; control: en claro tiene la marca', () => {
-    const p = crearProyecto('Lexora');
+    const p = crearProyecto('Tienda Demo');
     const { id, sellado } = reporte(p);
     expect(sellado.toString('latin1')).not.toContain(MARCA);
     const [claro] = proyectos.descifrarDatos(p, [{ contexto: contextoReporte(p, id), sellado }]);
@@ -107,11 +120,11 @@ describe('TS-10 · Reportes: borrado criptográfico con el proyecto', () => {
   });
 
   it('eliminado el proyecto, sus reportes y exportaciones desaparecen y la copia no se descifra', () => {
-    const eliminado = crearProyecto('Lexora');
+    const eliminado = crearProyecto('Tienda Demo');
     const vivo = crearProyecto('Otro');
     const delEliminado = reporte(eliminado);
     const delVivo = reporte(vivo);
-    expect(proyectos.eliminar(eliminado, 'Lexora')).toEqual({ resultado: 'eliminado' });
+    expect(proyectos.eliminar(eliminado, 'Tienda Demo')).toEqual({ resultado: 'eliminado' });
 
     for (const tabla of ['reporte_bug', 'reporte_hallazgo', 'exportacion']) {
       expect(filas(tabla, eliminado), tabla).toBe(0);

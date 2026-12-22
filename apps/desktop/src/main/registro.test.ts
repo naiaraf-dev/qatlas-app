@@ -54,7 +54,7 @@ describe('Logs técnicos (ADR 034)', () => {
     ['un host con puerto', '127.0.0.1:8080'],
     ['un host redactado', '[REDACTADO:credencial].example.test'],
     ['una marca de redacción sola', '[REDACTADO:credencial]'],
-    ['el nombre de un proyecto', 'Lexora'],
+    ['el nombre de un proyecto', 'Tienda Demo'],
     ['un email', 'ana@example.com'],
     ['un mensaje', 'TypeError: algo falló'],
     ['un canal que no existe', 'proyectos:inventado'],

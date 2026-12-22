@@ -11,6 +11,7 @@
  * Requiere `npm run build` antes.
  */
 import { rmSync } from 'node:fs';
+import path from 'node:path';
 import {
   _electron as electron,
   expect,
@@ -28,12 +29,13 @@ const CONTRASENA = 'tigre-morado-bajo-la-lluvia-73';
 
 let app: ElectronApplication;
 let page: Page;
+let diagnostico: string[];
 let carpeta: string;
 
 test.beforeAll(async () => {
   // Carpeta de datos temporal: nunca la bóveda real del equipo.
   carpeta = crearCarpetaDePrueba();
-  ({ app, page } = await lanzarApp(electron, carpeta));
+  ({ app, page, diagnostico } = await lanzarApp(electron, carpeta));
   await page.getByLabel('Contraseña maestra', { exact: true }).fill(CONTRASENA);
   await page.getByLabel('Repetí la contraseña', { exact: true }).fill(CONTRASENA);
   await page.getByRole('checkbox', { name: /no hay recuperación/ }).check();
@@ -66,6 +68,30 @@ const coloresDelLogo = (pagina: Page) =>
     }));
 const LOGO_CLARO = { simbolo: 'rgb(91, 91, 214)', escaneo: 'rgb(156, 156, 242)' };
 const LOGO_OSCURO = { simbolo: 'rgb(109, 109, 227)', escaneo: 'rgb(199, 201, 255)' };
+
+test(
+  'corre sobre el ejecutable pedido: el instalado (D9) o el Electron de desarrollo',
+  { tag: ['@smoke', '@seguridad'] },
+  async () => {
+    const pedido = process.env.QATLAS_E2E_EJECUTABLE;
+    const { empaquetada, ejecutable } = await app.evaluate(({ app: electronApp }) => ({
+      empaquetada: electronApp.isPackaged,
+      ejecutable: process.execPath,
+    }));
+    expect(empaquetada).toBe(Boolean(pedido));
+    if (pedido) {
+      expect(path.resolve(ejecutable).toLowerCase()).toBe(path.resolve(pedido).toLowerCase());
+      // D5: al desbloquear, la app instalada verificó su navegador completo contra el registrado.
+      test.setTimeout(150_000);
+      await expect
+        .poll(() => diagnostico.some((l) => l.includes('instalacion.verificada completa=true')), {
+          timeout: 120_000,
+        })
+        .toBe(true);
+      expect(diagnostico.some((l) => l.includes('instalacion.alterada'))).toBe(false);
+    }
+  },
+);
 
 test(
   'la interfaz carga desde el protocolo propio app://',
@@ -155,6 +181,42 @@ test(
     const results = page.getByRole('region', { name: 'Prueba de contención de red' });
     await expect(results.getByText('Bloqueado:')).toHaveCount(3);
     await expect(results.getByText('NO bloqueado:')).toHaveCount(0);
+  },
+);
+
+test(
+  'el estado del firewall de Windows se lee de verdad: encendido o apagado, nunca «no se pudo» (D7 a)',
+  { tag: ['@smoke', '@seguridad'] },
+  async () => {
+    await page.getByRole('button', { name: 'Privacidad y conexiones' }).click();
+    const tarjeta = page.getByRole('region', { name: 'Firewall de Windows' });
+    // Sale de «Comprobando…»: reg.exe corrió con el entorno mínimo y su salida se entendió.
+    await expect(tarjeta.getByText('Comprobando…')).toHaveCount(0, { timeout: 15_000 });
+    const texto = (await tarjeta.innerText()).replace(/\s+/g, ' ');
+    if (process.platform === 'win32') {
+      expect(texto).toMatch(
+        /Encendido en los perfiles dominio, privado y público|El firewall de Windows está apagado en/,
+      );
+      expect(texto).not.toContain('No se pudo comprobar');
+    } else {
+      expect(texto).toContain('Esta comprobación es solo para Windows.');
+    }
+  },
+);
+
+test(
+  'los avisos de terceros del build se ven como texto plano (D11)',
+  { tag: ['@smoke', '@interfaz'] },
+  async () => {
+    await page.getByRole('button', { name: 'Privacidad y conexiones' }).click();
+    await page.getByRole('button', { name: 'Ver los avisos' }).click();
+    const avisos = page.getByLabel('Texto de los avisos de terceros');
+    await expect(avisos).toContainText('QAtlas · Avisos de terceros');
+    await expect(avisos).toContainText('--- react ');
+    await expect(avisos).toContainText('## gitleaks');
+    // Texto plano: ningún enlace adentro, aunque los avisos traen URLs.
+    await expect(avisos).toContainText('https://');
+    await expect(avisos.locator('a')).toHaveCount(0);
   },
 );
 

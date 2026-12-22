@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Icon, type IconName } from '../ui/Icon';
 import { Button, Card, PageHeader } from '../ui/components';
 import type { PageId } from '../layout/Shell';
+import { AvisoFirewall } from './Firewall';
 
 const CAPABILITIES: ReadonlyArray<{ icon: IconName; title: string; text: string; when: string }> = [
   {
@@ -45,6 +46,7 @@ export function Inicio({
         title="Te damos la bienvenida a QAtlas"
         description="Testing de aplicaciones web en tu equipo: todo queda cifrado en esta computadora y nada sale a internet sin que lo decidas."
       />
+      <AvisoFirewall />
 
       <Card>
         <div className="flex flex-col items-center gap-4 px-4 py-8 text-center">

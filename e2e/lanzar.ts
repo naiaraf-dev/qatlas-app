@@ -17,6 +17,12 @@ function rutaNavegadores(): string {
 }
 
 /**
+ * `QATLAS_E2E_EJECUTABLE`: en el job de Windows del CI, la copia de QAtlas instalado con la fuse de
+ * inspección encendida (D9). Sin ella, el Electron de desarrollo con la app compilada.
+ */
+const EJECUTABLE = process.env.QATLAS_E2E_EJECUTABLE;
+
+/**
  * Abre la app compilada con su carpeta de datos dentro de `carpeta`: en Windows, %LOCALAPPDATA%; en
  * Linux y macOS, `--user-data-dir`. Nunca toca la bóveda real del equipo.
  */
@@ -27,13 +33,18 @@ export async function lanzarApp(
 ): Promise<{ app: ElectronApplication; page: Page; diagnostico: string[] }> {
   mkdirSync(carpeta, { recursive: true });
   const app = await electron.launch({
-    args: [APP_DIR, `--user-data-dir=${path.join(carpeta, CARPETA_DE_LA_APP)}`],
+    ...(EJECUTABLE ? { executablePath: EJECUTABLE } : {}),
+    args: [
+      ...(EJECUTABLE ? [] : [APP_DIR]),
+      `--user-data-dir=${path.join(carpeta, CARPETA_DE_LA_APP)}`,
+    ],
     // En CI Linux sin entorno gráfico se corre con xvfb-run.
     env: {
       ...process.env,
       ELECTRON_RENDERER_URL: '',
       LOCALAPPDATA: carpeta,
-      PLAYWRIGHT_BROWSERS_PATH: rutaNavegadores(),
+      // La app instalada usa siempre el suyo, de resources/navegadores.
+      ...(EJECUTABLE ? {} : { PLAYWRIGHT_BROWSERS_PATH: rutaNavegadores() }),
       ...entorno,
     },
   });

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   EXCLUSIONES_POR_DEFECTO,
   PROYECTO_POR_DEFECTO,
@@ -18,16 +18,27 @@ import {
   EntidadNoEncontrada,
   ServicioProyectos,
 } from './servicio';
+import { derivaciones } from '../boveda/derivacion-rapida.solo-tests';
+
+// Prueba lógica, no la derivación: Argon2id real queda en los tests de criptografía
+// (derivacion-rapida.solo-tests.ts y security-tests/derivacion-rapida-aislada.test.ts).
+vi.mock('@qatlas/crypto', async (importarOriginal) =>
+  (await import('../boveda/derivacion-rapida.solo-tests')).conDerivacionRapida(importarOriginal),
+);
+// Testigo: la derivación que se usó fue la rápida.
+afterAll(() => {
+  expect(derivaciones.cantidad).toBeGreaterThan(0);
+});
 
 const CONTRASENA = 'tigre-morado-bajo-la-lluvia-73';
 const SECRETO = 'clave-de-prueba-inventada-41';
 
 const ENTRADA: ProyectoEntrada = {
   ...PROYECTO_POR_DEFECTO,
-  nombre: 'Lexora',
+  nombre: 'Tienda Demo',
   descripcion: 'Entorno de prueba',
-  urlBase: 'https://app.lexora.test/',
-  dominios: ['app.lexora.test'],
+  urlBase: 'https://app.tienda-demo.test/',
+  dominios: ['app.tienda-demo.test'],
   puertosLocales: [],
   exclusiones: [...EXCLUSIONES_POR_DEFECTO],
   selectoresSensibles: [],
@@ -39,7 +50,7 @@ const CREDENCIAL = {
   rol: 'admin',
   estrategia: 'formulario' as const,
   usuario: 'ana@example.com',
-  urlLogin: 'https://app.lexora.test/login',
+  urlLogin: 'https://app.tienda-demo.test/login',
   pasosLogin: [
     { accion: 'rellenar' as const, selector: '#usuario', origen: 'usuario' as const },
     { accion: 'rellenar' as const, selector: '#clave', origen: 'secreto' as const },
@@ -114,7 +125,7 @@ describe('Crear (CU-01)', () => {
     const id = crear();
     const fila = detalle(id);
     expect(fila).toMatchObject({
-      nombre: 'Lexora',
+      nombre: 'Tienda Demo',
       maxRps: 2,
       maxPaginas: 200,
       maxProfundidad: 5,
@@ -129,8 +140,8 @@ describe('Crear (CU-01)', () => {
     expect(proyectos.listar()).toEqual([
       {
         id,
-        nombre: 'Lexora',
-        urlBase: 'https://app.lexora.test/',
+        nombre: 'Tienda Demo',
+        urlBase: 'https://app.tienda-demo.test/',
         autorizacion: { vigente: true },
         credenciales: 0,
       },
@@ -140,18 +151,22 @@ describe('Crear (CU-01)', () => {
   it('guarda el alcance normalizado', () => {
     const id = crear({
       ...ENTRADA,
-      urlBase: 'HTTPS://APP.lexora.test',
-      dominios: ['APP.lexora.test.'],
+      urlBase: 'HTTPS://APP.tienda-demo.test',
+      dominios: ['APP.tienda-demo.test.'],
     });
     expect(detalle(id)).toMatchObject({
-      urlBase: 'https://app.lexora.test/',
-      dominios: ['app.lexora.test'],
+      urlBase: 'https://app.tienda-demo.test/',
+      dominios: ['app.tienda-demo.test'],
     });
   });
 
   it('no crea nada si la declaración no es la del alcance que se guarda', () => {
     const declaracion = declaracionDe(ENTRADA);
-    const otra = { ...ENTRADA, urlBase: 'https://otro.lexora.test/', dominios: ['*.lexora.test'] };
+    const otra = {
+      ...ENTRADA,
+      urlBase: 'https://otro.tienda-demo.test/',
+      dominios: ['*.tienda-demo.test'],
+    };
     expect(proyectos.crear(otra, { aceptada: true, ...declaracion })).toEqual({
       resultado: 'rechazado',
       errores: [{ campo: 'declaracion', motivo: 'declaracion-distinta' }],
@@ -168,7 +183,7 @@ describe('Crear (CU-01)', () => {
     const entrada = { ...ENTRADA, dominios: ['*.com'] };
     expect(proyectos.validar(entrada)).toMatchObject({
       declaracion: null,
-      dominioPropuesto: 'app.lexora.test',
+      dominioPropuesto: 'app.tienda-demo.test',
     });
     expect(proyectos.crear(entrada, { aceptada: true, version: 1, texto: 'x' })).toMatchObject({
       resultado: 'rechazado',
@@ -177,12 +192,15 @@ describe('Crear (CU-01)', () => {
     expect(proyectos.listar()).toEqual([]);
   });
 
-  it.each(['lexora', 'LEXORA', '  Lexora  '])('el nombre %j ya está en uso', (nombre) => {
-    crear();
-    expect(proyectos.validar({ ...ENTRADA, nombre }).errores).toEqual([
-      { campo: 'nombre', motivo: 'nombre-repetido' },
-    ]);
-  });
+  it.each(['tienda demo', 'TIENDA DEMO', '  Tienda Demo  '])(
+    'el nombre %j ya está en uso',
+    (nombre) => {
+      crear();
+      expect(proyectos.validar({ ...ENTRADA, nombre }).errores).toEqual([
+        { campo: 'nombre', motivo: 'nombre-repetido' },
+      ]);
+    },
+  );
 
   it('la unicidad tampoco distingue mayúsculas en letras con acento', () => {
     crear({ ...ENTRADA, nombre: 'Ñandú' });
@@ -194,8 +212,8 @@ describe('Crear (CU-01)', () => {
 
 describe('Autorización (SEG-01, RN-PRY-01 y RN-PRY-03)', () => {
   it.each<[string, Partial<ProyectoEntrada>, string[]]>([
-    ['la URL base', { urlBase: 'https://app.lexora.test/otra' }, ['urlBase']],
-    ['los dominios', { dominios: ['app.lexora.test', 'api.lexora.test'] }, ['dominios']],
+    ['la URL base', { urlBase: 'https://app.tienda-demo.test/otra' }, ['urlBase']],
+    ['los dominios', { dominios: ['app.tienda-demo.test', 'api.tienda-demo.test'] }, ['dominios']],
     ['Sistema interno', { sistemaInterno: true }, ['sistemaInterno']],
   ])('cambiar %s la invalida y exige aceptar de nuevo', (_nombre, cambios, campos) => {
     const id = crear();
@@ -219,7 +237,7 @@ describe('Autorización (SEG-01, RN-PRY-01 y RN-PRY-03)', () => {
 
   it('volver al alcance anterior no la revive', () => {
     const id = crear();
-    proyectos.actualizar(id, { ...ENTRADA, urlBase: 'https://app.lexora.test/otra' });
+    proyectos.actualizar(id, { ...ENTRADA, urlBase: 'https://app.tienda-demo.test/otra' });
     const res = proyectos.actualizar(id, ENTRADA);
     expect(res).toMatchObject({ autorizacion: { vigente: false } });
   });
@@ -239,7 +257,7 @@ describe('Autorización (SEG-01, RN-PRY-01 y RN-PRY-03)', () => {
 
   it('rechaza aceptar un texto distinto del que corresponde', () => {
     const id = crear();
-    proyectos.actualizar(id, { ...ENTRADA, urlBase: 'https://app.lexora.test/otra' });
+    proyectos.actualizar(id, { ...ENTRADA, urlBase: 'https://app.tienda-demo.test/otra' });
     expect(
       proyectos.aceptarAutorizacion(id, { aceptada: true, version: 1, texto: 'otro' }),
     ).toEqual({ resultado: 'declaracion-distinta' });
@@ -257,7 +275,7 @@ describe('Autorización (SEG-01, RN-PRY-01 y RN-PRY-03)', () => {
 
   it('guarda el texto, la versión y el alcance aceptados, una fila por aceptación', () => {
     const id = crear();
-    proyectos.actualizar(id, { ...ENTRADA, urlBase: 'https://app.lexora.test/otra' });
+    proyectos.actualizar(id, { ...ENTRADA, urlBase: 'https://app.tienda-demo.test/otra' });
     reaceptar(id);
     const filas = acceso((base) =>
       base
@@ -267,10 +285,10 @@ describe('Autorización (SEG-01, RN-PRY-01 y RN-PRY-03)', () => {
         .all(id),
     ) as { texto: string; version: number; url: string; invalidada: string | null }[];
     expect(filas).toHaveLength(2);
-    expect(filas[0]).toMatchObject({ version: 1, url: 'https://app.lexora.test/' });
+    expect(filas[0]).toMatchObject({ version: 1, url: 'https://app.tienda-demo.test/' });
     expect(filas[0]?.invalidada).not.toBeNull();
     expect(filas[1]?.invalidada).toBeNull();
-    expect(filas[1]?.texto).toContain('https://app.lexora.test/otra');
+    expect(filas[1]?.texto).toContain('https://app.tienda-demo.test/otra');
   });
 });
 
@@ -327,7 +345,7 @@ describe('Opciones relajables (3.3)', () => {
       proyectos.guardarCredencial({ ...datos, urlLogin: 'http://portal.example/login' }),
     ).toMatchObject({ resultado: 'guardada' });
     expect(
-      guardarCredencial(crear({ ...ENTRADA, nombre: 'Otro' }), 'http://app.lexora.test/l'),
+      guardarCredencial(crear({ ...ENTRADA, nombre: 'Otro' }), 'http://app.tienda-demo.test/l'),
     ).toBeTruthy();
   });
 });
@@ -343,7 +361,7 @@ describe('Credenciales (RN-PRY-04)', () => {
       rol: expect.stringMatching(/^rol-/) as string,
       estrategia: 'formulario',
       usuario: 'ana@example.com',
-      urlLogin: 'https://app.lexora.test/login',
+      urlLogin: 'https://app.tienda-demo.test/login',
       pasosLogin: CREDENCIAL.pasosLogin,
       indicadorExito: null,
       secretoConfigurado: true,
@@ -356,7 +374,7 @@ describe('Credenciales (RN-PRY-04)', () => {
 
   it.each([
     ['fuera de los dominios', 'https://evil.example/login', 'login-fuera-de-dominios'],
-    ['parecida', 'https://app.lexora.test.evil.com/', 'login-fuera-de-dominios'],
+    ['parecida', 'https://app.tienda-demo.test.evil.com/', 'login-fuera-de-dominios'],
     ['con datos de acceso', 'https://ana:x@example.test/', 'credenciales-en-url'],
   ])('rechaza una URL de login %s', (_nombre, urlLogin, motivo) => {
     const id = crear();
@@ -428,16 +446,16 @@ describe('Credenciales (RN-PRY-04)', () => {
   it('sin autorización vigente el secreto no se descifra', async () => {
     const id = crear();
     const credencialId = guardarCredencial(id);
-    proyectos.actualizar(id, { ...ENTRADA, urlBase: 'https://app.lexora.test/otra' });
+    proyectos.actualizar(id, { ...ENTRADA, urlBase: 'https://app.tienda-demo.test/otra' });
     await expect(proyectos.usarSecreto(id, credencialId, () => 'x')).rejects.toThrow(
       AutorizacionNoVigente,
     );
   });
 
   it('si la URL de login queda fuera de los dominios, se marca y no se puede usar', async () => {
-    const entrada = { ...ENTRADA, dominios: ['*.lexora.test'] };
+    const entrada = { ...ENTRADA, dominios: ['*.tienda-demo.test'] };
     const id = crear(entrada);
-    const credencialId = guardarCredencial(id, 'https://login.lexora.test/');
+    const credencialId = guardarCredencial(id, 'https://login.tienda-demo.test/');
     expect(detalle(id).credenciales[0]?.requiereRevision).toBe(false);
 
     proyectos.actualizar(id, ENTRADA);
@@ -485,7 +503,7 @@ describe('Credenciales (RN-PRY-04)', () => {
         proyectoId: otro,
         credencialId,
         ...CREDENCIAL,
-        urlLogin: 'https://app.lexora.test/',
+        urlLogin: 'https://app.tienda-demo.test/',
       }),
     ).toThrow(EntidadNoEncontrada);
   });
@@ -511,7 +529,7 @@ describe('Eliminar (ADR 009)', () => {
 
   it('exige el nombre exacto', () => {
     const id = crear();
-    for (const nombre of ['lexora', 'Lexora ', '']) {
+    for (const nombre of ['tienda-demo', 'Tienda Demo ', '']) {
       expect(proyectos.eliminar(id, nombre)).toEqual({ resultado: 'nombre-no-coincide' });
     }
     expect(proyectos.obtener(id)).not.toBeNull();
@@ -524,7 +542,7 @@ describe('Eliminar (ADR 009)', () => {
     guardarCredencial(id);
     const delOtro = guardarCredencial(otro);
 
-    expect(proyectos.eliminar(id, 'Lexora')).toEqual({ resultado: 'eliminado' });
+    expect(proyectos.eliminar(id, 'Tienda Demo')).toEqual({ resultado: 'eliminado' });
 
     for (const tabla of ['proyecto', 'credencial', 'autorizacion']) {
       expect(contar(tabla, id)).toBe(0);
@@ -537,7 +555,7 @@ describe('Eliminar (ADR 009)', () => {
 
   it('el nombre queda libre', () => {
     const id = crear();
-    proyectos.eliminar(id, 'Lexora');
+    proyectos.eliminar(id, 'Tienda Demo');
     expect(proyectos.validar(ENTRADA).errores).toEqual([]);
   });
 
@@ -591,7 +609,13 @@ describe('Auditoría (SEG-07)', () => {
     });
 
     const todo = JSON.stringify(filas);
-    for (const prohibido of ['Lexora', 'Nombre nuevo', 'lexora.test', 'ana@example.com', SECRETO]) {
+    for (const prohibido of [
+      'Tienda Demo',
+      'Nombre nuevo',
+      'tienda-demo.test',
+      'ana@example.com',
+      SECRETO,
+    ]) {
       expect(todo).not.toContain(prohibido);
     }
   });
@@ -612,7 +636,7 @@ describe('Bóveda bloqueada (RN-BOV-03)', () => {
     expect(() => proyectos.listar()).toThrow(BovedaBloqueada);
     expect(() => proyectos.obtener(id)).toThrow(BovedaBloqueada);
     expect(() => proyectos.validar(ENTRADA)).toThrow(BovedaBloqueada);
-    expect(() => proyectos.eliminar(id, 'Lexora')).toThrow(BovedaBloqueada);
+    expect(() => proyectos.eliminar(id, 'Tienda Demo')).toThrow(BovedaBloqueada);
     expect(() => {
       proyectos.exigirAutorizacion(id);
     }).toThrow(BovedaBloqueada);
@@ -680,12 +704,12 @@ describe('Indicador de éxito', () => {
       proyectoId: id,
       ...CREDENCIAL,
       secreto: SECRETO,
-      indicadorExito: { tipo: 'url', patron: 'https://app.lexora.test/panel*' },
+      indicadorExito: { tipo: 'url', patron: 'https://app.tienda-demo.test/panel*' },
     });
     if (res.resultado !== 'guardada') throw new Error('No se guardó');
     expect(detalle(id).credenciales[0]?.indicadorExito).toEqual({
       tipo: 'url',
-      patron: 'https://app.lexora.test/panel*',
+      patron: 'https://app.tienda-demo.test/panel*',
     });
     proyectos.guardarCredencial({
       proyectoId: id,
@@ -707,7 +731,7 @@ describe('Indicador de éxito', () => {
 });
 
 describe('Estrategias de login (ADR 025)', () => {
-  const AUTH: ProyectoEntrada = { ...ENTRADA, dominiosAutenticacion: ['idp.lexora.test'] };
+  const AUTH: ProyectoEntrada = { ...ENTRADA, dominiosAutenticacion: ['idp.tienda-demo.test'] };
   const BASE = { ...CREDENCIAL, pasosLogin: [] };
 
   it('el rol es único en el proyecto, sin importar mayúsculas', () => {
@@ -764,7 +788,7 @@ describe('Estrategias de login (ADR 025)', () => {
         proyectoId: id,
         ...BASE,
         estrategia: 'basica',
-        urlLogin: 'https://app.lexora.test/protegida',
+        urlLogin: 'https://app.tienda-demo.test/protegida',
         secreto: SECRETO,
       }),
     ).toEqual({
@@ -789,14 +813,17 @@ describe('Estrategias de login (ADR 025)', () => {
       credencialId,
       ...BASE,
       estrategia: 'basica' as const,
-      urlLogin: 'http://app.lexora.test/protegida',
+      urlLogin: 'http://app.tienda-demo.test/protegida',
     };
     expect(proyectos.guardarCredencial(edicion)).toEqual({
       resultado: 'rechazado',
       errores: [{ campo: 'urlLogin', motivo: 'login-sin-cifrar' }],
     });
     expect(
-      proyectos.guardarCredencial({ ...edicion, urlLogin: 'https://app.lexora.test/protegida' }),
+      proyectos.guardarCredencial({
+        ...edicion,
+        urlLogin: 'https://app.tienda-demo.test/protegida',
+      }),
     ).toMatchObject({ resultado: 'guardada' });
     expect(proyectos.datosDeEjecucion(id)?.permitirLoginHttp).toBe(false);
   });
@@ -839,7 +866,7 @@ describe('Estrategias de login (ADR 025)', () => {
     const id = crear(AUTH);
     const sso = { proyectoId: id, ...CREDENCIAL, estrategia: 'sso' as const, secreto: SECRETO };
     expect(
-      proyectos.guardarCredencial({ ...sso, urlLogin: 'https://idp.lexora.test/autorizar' }),
+      proyectos.guardarCredencial({ ...sso, urlLogin: 'https://idp.tienda-demo.test/autorizar' }),
     ).toMatchObject({ resultado: 'guardada' });
     expect(
       proyectos.guardarCredencial({ ...sso, rol: 'otro', urlLogin: 'https://idp.example.com/' }),
@@ -864,16 +891,16 @@ describe('Estrategias de login (ADR 025)', () => {
       resultado: 'rechazado',
       errores: [{ campo: 'secreto', motivo: 'login-fuera-de-dominios' }],
     });
-    const enlace = 'https://app.lexora.test/entrar?token=CANARIO-token-91';
+    const enlace = 'https://app.tienda-demo.test/entrar?token=CANARIO-token-91';
     const res = proyectos.guardarCredencial({ ...token, secreto: enlace });
     if (res.resultado !== 'guardada') throw new Error(JSON.stringify(res));
-    expect(detalle(id).credenciales[0]?.urlLogin).toBe('https://app.lexora.test/entrar');
+    expect(detalle(id).credenciales[0]?.urlLogin).toBe('https://app.tienda-demo.test/entrar');
     expect(JSON.stringify(detalle(id))).not.toContain('CANARIO-token-91');
     // Un enlace nuevo cambia la URL de login con él, y se valida igual.
     expect(
-      proyectos.reemplazarSecreto(id, res.credencialId, 'https://idp.lexora.test/portal?t=2'),
+      proyectos.reemplazarSecreto(id, res.credencialId, 'https://idp.tienda-demo.test/portal?t=2'),
     ).toEqual({ resultado: 'reemplazado' });
-    expect(detalle(id).credenciales[0]?.urlLogin).toBe('https://idp.lexora.test/portal');
+    expect(detalle(id).credenciales[0]?.urlLogin).toBe('https://idp.tienda-demo.test/portal');
     expect(
       proyectos.reemplazarSecreto(id, res.credencialId, 'https://evil.example/?t=3'),
     ).toMatchObject({ resultado: 'rechazado' });
@@ -907,14 +934,19 @@ describe('Estrategias de login (ADR 025)', () => {
     // Un cambio que no toca el alcance no la descarta; uno que sí, sí.
     proyectos.actualizar(id, { ...ENTRADA, maxRps: 3 });
     expect(cambios).toEqual([]);
-    proyectos.actualizar(id, { ...ENTRADA, dominiosAutenticacion: ['idp.lexora.test'] });
+    proyectos.actualizar(id, { ...ENTRADA, dominiosAutenticacion: ['idp.tienda-demo.test'] });
     expect(cambios).toEqual([id]);
   });
 
   it('los dominios de autenticación son parte del alcance autorizado', () => {
     const id = crear(AUTH);
-    expect(detalle(id).declaracion.texto).toContain('(dominios de autenticación: idp.lexora.test)');
-    const res = proyectos.actualizar(id, { ...AUTH, dominiosAutenticacion: ['sso.lexora.test'] });
+    expect(detalle(id).declaracion.texto).toContain(
+      '(dominios de autenticación: idp.tienda-demo.test)',
+    );
+    const res = proyectos.actualizar(id, {
+      ...AUTH,
+      dominiosAutenticacion: ['sso.tienda-demo.test'],
+    });
     expect(res).toMatchObject({ autorizacion: { vigente: false, motivo: 'alcance-cambiado' } });
     expect(acciones()).toContainEqual(['autorizacion.invalidar', ['dominiosAutenticacion']]);
   });

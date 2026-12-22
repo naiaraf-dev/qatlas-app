@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   EXCLUSIONES_POR_DEFECTO,
   PROYECTO_POR_DEFECTO,
@@ -11,6 +11,17 @@ import {
 import { abrirBaseCifrada, MIGRACIONES, migrar, type BaseCifrada } from '@qatlas/db';
 import { ServicioBoveda } from '../boveda/servicio';
 import { ServicioProyectos } from './servicio';
+import { derivaciones } from '../boveda/derivacion-rapida.solo-tests';
+
+// Prueba lógica, no la derivación: Argon2id real queda en los tests de criptografía
+// (derivacion-rapida.solo-tests.ts y security-tests/derivacion-rapida-aislada.test.ts).
+vi.mock('@qatlas/crypto', async (importarOriginal) =>
+  (await import('../boveda/derivacion-rapida.solo-tests')).conDerivacionRapida(importarOriginal),
+);
+// Testigo: la derivación que se usó fue la rápida.
+afterAll(() => {
+  expect(derivaciones.cantidad).toBeGreaterThan(0);
+});
 
 /**
  * Una copia de seguridad hecha con el esquema de las semanas 4 y 5 se restaura y se migra: las
@@ -25,10 +36,10 @@ const SECRETO = 'CANARIO-secreto-de-la-semana-cinco-58';
 
 const ENTRADA: ProyectoEntrada = {
   ...PROYECTO_POR_DEFECTO,
-  nombre: 'Lexora',
+  nombre: 'Tienda Demo',
   descripcion: '',
-  urlBase: 'https://app.lexora.test/',
-  dominios: ['app.lexora.test'],
+  urlBase: 'https://app.tienda-demo.test/',
+  dominios: ['app.tienda-demo.test'],
   puertosLocales: [],
   exclusiones: [...EXCLUSIONES_POR_DEFECTO],
   selectoresSensibles: [],
@@ -40,12 +51,14 @@ const CREDENCIAL = {
   rol: 'admin',
   estrategia: 'formulario' as const,
   usuario: 'ana@example.com',
-  urlLogin: 'https://app.lexora.test/login',
+  urlLogin: 'https://app.tienda-demo.test/login',
   pasosLogin: [{ accion: 'rellenar' as const, selector: '#clave', origen: 'secreto' as const }],
 };
 
 /** Lo inverso de la migración 6, solo para fabricar la copia vieja. */
 const AL_ESQUEMA_5 = `
+  -- Lo de la versión 13 (semana 10, la verificación del navegador instalado).
+  ALTER TABLE configuracion DROP COLUMN instalacion_verificada;
   -- Lo de la versión 12 (semana 9b, paquetes y reporte de ejecución).
   DROP TABLE paquete_recibido;
   ALTER TABLE proyecto DROP COLUMN origen;

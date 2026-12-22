@@ -61,8 +61,8 @@ afterEach(async () => {
 
 function politica(extra: Partial<PoliticaDeRed> = {}): PoliticaDeRed {
   return {
-    urlBase: `http://lexora.test:${puertoDestino}/`,
-    dominios: ['lexora.test', 'localhost', '127.0.0.1', 'publico.example.com'],
+    urlBase: `http://tienda-demo.test:${puertoDestino}/`,
+    dominios: ['tienda-demo.test', 'localhost', '127.0.0.1', 'publico.example.com'],
     sistemaInterno: false,
     puertosLocales: [puertoEco],
     ...extra,
@@ -70,7 +70,7 @@ function politica(extra: Partial<PoliticaDeRed> = {}): PoliticaDeRed {
 }
 
 async function iniciar(
-  mapa: Record<string, string[]> = { 'lexora.test': ['127.0.0.1'] },
+  mapa: Record<string, string[]> = { 'tienda-demo.test': ['127.0.0.1'] },
   extra: Partial<PoliticaDeRed> = {},
 ): Promise<ProxyActivo> {
   const resolver: Resolvedor = (host) => {
@@ -146,7 +146,7 @@ function conectar(
 describe('Credencial de la ejecución', () => {
   it('sin credencial pide autenticarse y no llega a ningún lado', async () => {
     await iniciar();
-    const res = await pedir(`http://lexora.test:${puertoDestino}/`, { autorizacion: null });
+    const res = await pedir(`http://tienda-demo.test:${puertoDestino}/`, { autorizacion: null });
     expect(res.estado).toBe(407);
     expect(res.encabezados['proxy-authenticate']).toContain('Basic');
     expect(recibidos).toEqual([]);
@@ -158,13 +158,17 @@ describe('Credencial de la ejecución', () => {
 
   it('el primer intento sin credencial no se registra si vuelve con ella: Chromium siempre empieza así', async () => {
     await iniciar();
-    await pedir(`http://lexora.test:${puertoDestino}/`, { autorizacion: null });
+    await pedir(`http://tienda-demo.test:${puertoDestino}/`, { autorizacion: null });
     // Enseguida no hay nada: espera el reintento.
     expect(registros).toEqual([]);
-    await pedir(`http://lexora.test:${puertoDestino}/`);
+    await pedir(`http://tienda-demo.test:${puertoDestino}/`);
     await esperarGracia();
     expect(registros).toEqual([
-      { destino: `lexora.test:${puertoDestino}`, permitida: true, regla: 'loopback-declarado' },
+      {
+        destino: `tienda-demo.test:${puertoDestino}`,
+        permitida: true,
+        regla: 'loopback-declarado',
+      },
     ]);
   });
 
@@ -208,7 +212,7 @@ describe('Credencial de la ejecución', () => {
   it('una credencial incorrecta se rechaza y se registra', async () => {
     await iniciar();
     const otra = `Basic ${Buffer.from('ejecucion:otra').toString('base64')}`;
-    const res = await pedir(`http://lexora.test:${puertoDestino}/`, { autorizacion: otra });
+    const res = await pedir(`http://tienda-demo.test:${puertoDestino}/`, { autorizacion: otra });
     expect(res.estado).toBe(407);
     expect(registros).toEqual([
       { destino: 'proxy', permitida: false, regla: 'credencial-invalida' },
@@ -217,7 +221,7 @@ describe('Credencial de la ejecución', () => {
 
   it('CONNECT también la exige', async () => {
     await iniciar();
-    const { linea, socket } = await conectar(`lexora.test:${puertoEco}`, null);
+    const { linea, socket } = await conectar(`tienda-demo.test:${puertoEco}`, null);
     socket.destroy();
     expect(linea).toContain('407');
   });
@@ -237,19 +241,19 @@ describe('Credencial de la ejecución', () => {
 describe('HTTP', () => {
   it('lo permitido llega, con el Host de la URL y sin la credencial del proxy', async () => {
     await iniciar();
-    const url = `http://lexora.test:${puertoDestino}/ruta?x=1`;
+    const url = `http://tienda-demo.test:${puertoDestino}/ruta?x=1`;
     const res = await pedir(url);
     expect(res.estado).toBe(200);
     expect(res.cuerpo).toBe('hola');
     expect(recibidos[0]?.url).toBe('/ruta?x=1');
-    expect(recibidos[0]?.headers.host).toBe(`lexora.test:${puertoDestino}`);
+    expect(recibidos[0]?.headers.host).toBe(`tienda-demo.test:${puertoDestino}`);
     expect(recibidos[0]?.headers['proxy-authorization']).toBeUndefined();
   });
 
   it('un Host elegido por el sitio no decide el destino', async () => {
     await iniciar();
     const res = await pedir(`http://evil.example:${puertoDestino}/`, {
-      host: `lexora.test:${puertoDestino}`,
+      host: `tienda-demo.test:${puertoDestino}`,
     });
     expect(res.estado).toBe(403);
     expect(recibidos).toEqual([]);
@@ -266,10 +270,10 @@ describe('HTTP', () => {
 
   it('el registro nunca guarda la ruta ni la query', async () => {
     await iniciar();
-    await pedir(`http://lexora.test:${puertoDestino}/secreto?token=abc`);
+    await pedir(`http://tienda-demo.test:${puertoDestino}/secreto?token=abc`);
     expect(JSON.stringify(registros)).not.toMatch(/secreto|token|abc/);
     expect(registros[0]).toEqual({
-      destino: `lexora.test:${puertoDestino}`,
+      destino: `tienda-demo.test:${puertoDestino}`,
       permitida: true,
       regla: 'loopback-declarado',
     });
@@ -282,7 +286,7 @@ describe('HTTP', () => {
       res.end();
     });
     await iniciar();
-    const res = await pedir(`http://lexora.test:${puertoDestino}/`);
+    const res = await pedir(`http://tienda-demo.test:${puertoDestino}/`);
     expect(res.estado).toBe(302);
     expect(res.encabezados.location).toBe('http://evil.example/');
     expect(registros).toHaveLength(1);
@@ -296,12 +300,12 @@ describe('HTTP', () => {
 
   it('un esquema que no es http se rechaza', async () => {
     await iniciar();
-    expect((await pedir('ftp://lexora.test/')).estado).toBe(400);
+    expect((await pedir('ftp://tienda-demo.test/')).estado).toBe(400);
   });
 
   it('el destino caído responde 502', async () => {
-    await iniciar({ 'lexora.test': ['127.0.0.1'] }, { puertosLocales: [1] });
-    expect((await pedir('http://lexora.test:1/')).estado).toBe(502);
+    await iniciar({ 'tienda-demo.test': ['127.0.0.1'] }, { puertosLocales: [1] });
+    expect((await pedir('http://tienda-demo.test:1/')).estado).toBe(502);
   });
 
   it('un Upgrade directo se rechaza: los WebSockets van por CONNECT', async () => {
@@ -313,7 +317,7 @@ describe('HTTP', () => {
         socket.destroy();
       });
       socket.write(
-        `GET http://lexora.test:${puertoDestino}/ HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n`,
+        `GET http://tienda-demo.test:${puertoDestino}/ HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n`,
       );
     });
     expect(linea).toContain('403');
@@ -324,7 +328,7 @@ describe('HTTP', () => {
 describe('CONNECT: túnel sin interceptar', () => {
   it('los bytes pasan tal cual, sin mirarlos', async () => {
     await iniciar();
-    const { linea, socket } = await conectar(`lexora.test:${puertoEco}`);
+    const { linea, socket } = await conectar(`tienda-demo.test:${puertoEco}`);
     expect(linea).toContain('200');
     const binario = Buffer.from([0x16, 0x03, 0x01, 0x00, 0xff, 0x0d, 0x0a]);
     const respuesta = await new Promise<Buffer>((listo) => {
@@ -345,15 +349,18 @@ describe('CONNECT: túnel sin interceptar', () => {
     ]);
   });
 
-  it.each(['sin-puerto', 'lexora.test:', 'lexora.test:99999', 'lexora.test:0', ':443'])(
-    'un destino que no se entiende se rechaza: %s',
-    async (objetivo) => {
-      await iniciar();
-      const { linea, socket } = await conectar(objetivo);
-      socket.destroy();
-      expect(linea).toContain('400');
-    },
-  );
+  it.each([
+    'sin-puerto',
+    'tienda-demo.test:',
+    'tienda-demo.test:99999',
+    'tienda-demo.test:0',
+    ':443',
+  ])('un destino que no se entiende se rechaza: %s', async (objetivo) => {
+    await iniciar();
+    const { linea, socket } = await conectar(objetivo);
+    socket.destroy();
+    expect(linea).toContain('400');
+  });
 
   it('loopback a un puerto no declarado se bloquea', async () => {
     await iniciar();
@@ -422,7 +429,7 @@ describe('DNS rebinding: resuelve una vez y conecta a la IP validada', () => {
         return Promise.resolve(vuelta === 1 ? ['127.0.0.1'] : ['10.0.0.1']);
       },
     });
-    const res = await pedir(`http://lexora.test:${puertoDestino}/`);
+    const res = await pedir(`http://tienda-demo.test:${puertoDestino}/`);
     expect(res.estado).toBe(200);
     expect(vuelta).toBe(1);
   });
@@ -436,7 +443,7 @@ describe('DNS rebinding: resuelve una vez y conecta a la IP validada', () => {
 
   it('un DNS que falla, bloquea', async () => {
     await iniciar({});
-    expect((await pedir(`http://lexora.test:${puertoDestino}/`)).estado).toBe(403);
+    expect((await pedir(`http://tienda-demo.test:${puertoDestino}/`)).estado).toBe(403);
     expect(registros[0]?.regla).toBe('dns-sin-respuesta');
   });
 });

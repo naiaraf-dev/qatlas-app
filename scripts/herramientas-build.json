@@ -1,0 +1,42 @@
+{
+  "nsis": {
+    "version": "3.12",
+    "descargas": [
+      {
+        "url": "https://github.com/electron-userland/electron-builder-binaries/releases/download/nsis%401.2.1/nsis-bundle-3.12.tar.gz",
+        "sha256": "56997fdefe25e7928a1a68b4583d08b240b66cf660234053b20131a74cc082f4",
+        "formato": "tar.gz",
+        "extraer": {
+          "nsis-bundle/windows/": "nsis/",
+          "nsis-bundle/elevate.exe": "nsis/elevate.exe"
+        }
+      }
+    ],
+    "procedencia": "atestación SLSA: electron-userland/electron-builder-binaries, .github/workflows/release.yaml en refs/heads/master, commit 427d76149394b945fa4e370b3ba42a0276a76879",
+    "ejecutables": {
+      "nsis/Bin/makensis.exe": "7144fb5e10113752a92c743b55d0d7bea9c842d4d9cdbfe3d63b092f3c9debf3"
+    },
+    "enLaApp": {
+      "nsis/elevate.exe": "bb01cf9f5e651ab16804d37a7269db932664989c34d26ccd204038995aa8fad3"
+    }
+  },
+  "7zip": {
+    "version": "24.09",
+    "descargas": [
+      {
+        "url": "https://github.com/electron-userland/electron-builder-binaries/releases/download/7zip%401.0.0/7zip-win-x64.tar.gz",
+        "sha256": "be071f15bd6da2f78fe81c6ddef2009b0c4d8a51f36b780cb806c7e6df95e1b3",
+        "formato": "tar.gz",
+        "extraer": {
+          "7zip/bin/7za.exe": "7zip/7za.exe",
+          "7zip/LICENSE.txt": "7zip/LICENSE.txt"
+        }
+      }
+    ],
+    "procedencia": "atestación SLSA: electron-userland/electron-builder-binaries, .github/workflows/release.yaml en refs/heads/master, commit 87570f3420bf56e898a346a0b2e2c418af083de2",
+    "ejecutables": {
+      "7zip/7za.exe": "223b873c50380fe9a39f1a22b6abf8d46db506e1c08d08312902f6f3cd1f7ac3"
+    },
+    "enLaApp": {}
+  }
+}

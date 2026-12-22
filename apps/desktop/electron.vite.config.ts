@@ -3,7 +3,10 @@ import optimizeLocales from '@react-aria/optimize-locales-plugin';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'electron-vite';
+import { paquetesIncluidos } from '../../scripts/avisos-de-terceros.mjs';
+import { navegadorRegistrado } from '../../scripts/navegador-registrado.mjs';
 import { manifiestoRegistrado } from '../../scripts/nativos.mjs';
+import { manifiestoCompilado } from '../../scripts/compilar-nativos.mjs';
 
 // Los paquetes del monorepo se incluyen en el bundle (no se externalizan),
 // así la app empaquetada no depende de node_modules del workspace.
@@ -27,11 +30,16 @@ const WORKSPACE_PACKAGES = [
  * tenga el disco. Antes, lo instalado de todas las plataformas se compara con el registro: si algo no
  * coincide, o esta plataforma no está registrada, el build falla.
  */
-const manifiestoNativos = () =>
-  manifiestoRegistrado(
-    resolve(import.meta.dirname, '../..'),
-    `${process.platform}-${process.arch}`,
-  );
+const manifiestoNativos = () => {
+  const raiz = resolve(import.meta.dirname, '../..');
+  const destino = `${process.platform}-${process.arch}`;
+  const modo = process.env.QATLAS_NATIVOS;
+  // El instalador (D3): los compilados desde el tarball, con su hash de scripts/nativos-compilados.json, en
+  // build/Release. Lo arma solo el CI, con los compilados de nativos.yml (construir-instalador.mjs).
+  if (modo === 'compilados') return manifiestoCompilado(raiz, destino);
+  if (modo !== undefined) throw new Error('QATLAS_NATIVOS solo admite «compilados»');
+  return manifiestoRegistrado(raiz, destino);
+};
 
 // `mode` es development solo con `electron-vite dev`: las herramientas de desarrollo y el menú por
 // defecto existen solo ahí (especificación 3.6), también en un build sin empaquetar.
@@ -39,8 +47,16 @@ export default defineConfig(({ mode }) => ({
   main: {
     // El driver de Drizzle importa 'better-sqlite3'; acá se usa la variante con SQLCipher (ADR 006).
     resolve: { alias: { 'better-sqlite3': 'better-sqlite3-multiple-ciphers' } },
+    plugins: [paquetesIncluidos(resolve(import.meta.dirname, '../..'), 'main')],
     define: {
       __QATLAS_NATIVOS__: JSON.stringify(manifiestoNativos()),
+      // El navegador registrado de esta plataforma, para que la app instalada lo verifique (D5).
+      __QATLAS_NAVEGADOR__: JSON.stringify(
+        navegadorRegistrado(
+          resolve(import.meta.dirname, '../..'),
+          `${process.platform}-${process.arch}`,
+        ),
+      ),
       __QATLAS_DESARROLLO__: JSON.stringify(mode === 'development'),
     },
     build: {
@@ -67,6 +83,7 @@ export default defineConfig(({ mode }) => ({
     },
   },
   preload: {
+    plugins: [paquetesIncluidos(resolve(import.meta.dirname, '../..'), 'preload')],
     build: {
       // Con sandbox: true, el preload debe ser un único archivo CommonJS sin
       // dependencias externas (Electron no permite require de node_modules).
@@ -85,6 +102,7 @@ export default defineConfig(({ mode }) => ({
       tailwindcss(),
       // Solo las traducciones en español de React Aria (ADR 042). es-AR usa las de es-ES: el mismo idioma.
       optimizeLocales.vite({ locales: ['es-ES'] }),
+      paquetesIncluidos(resolve(import.meta.dirname, '../..'), 'renderer'),
     ],
     build: {
       rolldownOptions: {

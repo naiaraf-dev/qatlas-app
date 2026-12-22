@@ -3,23 +3,23 @@ import { formaDeRuta, Frontera, LIMITES_DE_TRAMPA, normalizarUrl, sinQuery } fro
 
 describe('normalizarUrl (RN-ESC-04)', () => {
   it.each([
-    ['https://App.Lexora.test/panel#seccion', 'https://app.lexora.test/panel'],
-    ['https://app.lexora.test/panel/', 'https://app.lexora.test/panel'],
-    ['https://app.lexora.test/', 'https://app.lexora.test/'],
-    ['https://app.lexora.test', 'https://app.lexora.test/'],
-    ['https://app.lexora.test:443/x', 'https://app.lexora.test/x'],
-    ['http://app.lexora.test:80/x', 'http://app.lexora.test/x'],
-    ['https://app.lexora.test/x?b=2&a=1', 'https://app.lexora.test/x?a=1&b=2'],
-    ['https://app.lexora.test/x?a=2&a=1', 'https://app.lexora.test/x?a=1&a=2'],
+    ['https://App.Tienda-Demo.test/panel#seccion', 'https://app.tienda-demo.test/panel'],
+    ['https://app.tienda-demo.test/panel/', 'https://app.tienda-demo.test/panel'],
+    ['https://app.tienda-demo.test/', 'https://app.tienda-demo.test/'],
+    ['https://app.tienda-demo.test', 'https://app.tienda-demo.test/'],
+    ['https://app.tienda-demo.test:443/x', 'https://app.tienda-demo.test/x'],
+    ['http://app.tienda-demo.test:80/x', 'http://app.tienda-demo.test/x'],
+    ['https://app.tienda-demo.test/x?b=2&a=1', 'https://app.tienda-demo.test/x?a=1&b=2'],
+    ['https://app.tienda-demo.test/x?a=2&a=1', 'https://app.tienda-demo.test/x?a=1&a=2'],
     ['https://usuario:clave@example.com/x', 'https://example.com/x'],
-    ['https://app.lexora.test/x//', 'https://app.lexora.test/x'],
+    ['https://app.tienda-demo.test/x//', 'https://app.tienda-demo.test/x'],
   ])('%s → %s', (entrada, salida) => {
     expect(normalizarUrl(entrada)).toBe(salida);
   });
 
   it('resuelve una ruta relativa contra la página', () => {
-    expect(normalizarUrl('../otra', 'https://app.lexora.test/a/b')).toBe(
-      'https://app.lexora.test/otra',
+    expect(normalizarUrl('../otra', 'https://app.tienda-demo.test/a/b')).toBe(
+      'https://app.tienda-demo.test/otra',
     );
   });
 
@@ -34,11 +34,13 @@ describe('normalizarUrl (RN-ESC-04)', () => {
   });
 
   it('descarta una URL de más de 2048 caracteres', () => {
-    expect(normalizarUrl(`https://app.lexora.test/?q=${'x'.repeat(2100)}`)).toBeNull();
+    expect(normalizarUrl(`https://app.tienda-demo.test/?q=${'x'.repeat(2100)}`)).toBeNull();
   });
 
   it('sinQuery deja origen y ruta', () => {
-    expect(sinQuery('https://app.lexora.test/x?token=abc')).toBe('https://app.lexora.test/x');
+    expect(sinQuery('https://app.tienda-demo.test/x?token=abc')).toBe(
+      'https://app.tienda-demo.test/x',
+    );
   });
 
   it('la forma reemplaza los segmentos con números', () => {

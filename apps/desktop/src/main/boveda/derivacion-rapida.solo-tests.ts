@@ -1,10 +1,13 @@
 /**
- * SOLO PARA TESTS. Una derivación de clave rápida y determinista en lugar de Argon2id, para los tests de la
- * bóveda que prueban lógica (estados, configuración, copias, el freno), no criptografía.
+ * SOLO PARA TESTS. Una derivación de clave rápida y determinista en lugar de Argon2id, para los tests que prueban
+ * lógica (la bóveda, los servicios, los paquetes, el bloqueo, el borrado por proyecto), no la derivación ni la
+ * criptografía. Argon2id real queda solo en los tests de criptografía, con su límite de tiempo
+ * (security-tests/derivacion-rapida-aislada.test.ts tiene la lista).
  *
  * Con Argon2id real y los parámetros de producción, esos tests dependían de cuánto tardaba la máquina: con la
- * máquina cargada se pasaban del límite de Vitest. Acá `crearBoveda` y `abrirBoveda` son las reales, con los
- * parámetros de producción (se validan igual), pero la derivación es un SHA-512, y se cuenta.
+ * máquina cargada se pasaban del límite de Vitest. Acá `crearBoveda`, `abrirBoveda`, `cambiarContrasena`,
+ * `crearClavePaquete` y `abrirClavePaquete` son las reales, con los parámetros de producción (se validan igual),
+ * pero la derivación es un SHA-512, y se cuenta.
  *
  * Nunca puede llegar a la app:
  * - Se niega a cargarse fuera de Vitest.
@@ -45,7 +48,7 @@ export const derivacionRapida: ImplementacionArgon2id = (entrada: EntradaArgon2i
   return Promise.resolve(resumen.subarray(0, entrada.longitud));
 };
 
-/** El módulo `@qatlas/crypto` real, con la derivación rápida en las dos funciones que usa la bóveda. */
+/** El módulo `@qatlas/crypto` real, con la derivación rápida en las funciones que derivan desde una contraseña. */
 export async function conDerivacionRapida(
   importarOriginal: () => Promise<typeof Cripto>,
 ): Promise<typeof Cripto> {
@@ -56,5 +59,13 @@ export async function conDerivacionRapida(
       original.crearBoveda(contrasena, { ...opciones, implementacion: derivacionRapida }),
     abrirBoveda: (contrasena, sellada) =>
       original.abrirBoveda(contrasena, sellada, derivacionRapida),
+    cambiarContrasena: (actual, nueva, sellada, opciones) =>
+      original.cambiarContrasena(actual, nueva, sellada, {
+        ...opciones,
+        implementacion: derivacionRapida,
+      }),
+    crearClavePaquete: (contrasena) => original.crearClavePaquete(contrasena, derivacionRapida),
+    abrirClavePaquete: (contrasena, salt, parametros) =>
+      original.abrirClavePaquete(contrasena, salt, parametros, derivacionRapida),
   };
 }

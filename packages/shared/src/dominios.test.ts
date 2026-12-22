@@ -12,29 +12,29 @@ const INTERNO = { sistemaInterno: true };
 
 describe('validarDominio: normalización', () => {
   it.each([
-    ['lexora.test', 'lexora.test'],
-    ['  lexora.test  ', 'lexora.test'],
-    ['LEXORA.Test', 'lexora.test'],
-    ['lexora.test.', 'lexora.test'],
-    ['lexora.test:8443', 'lexora.test'],
-    ['lexora.test/ruta/profunda?a=1#b', 'lexora.test'],
-    ['https://Lexora.test:8443/ruta', 'lexora.test'],
-    ['HTTP://lexora.test', 'lexora.test'],
-    ['app.lexora.test', 'app.lexora.test'],
-    ['*.lexora.test', '*.lexora.test'],
-    ['*.LEXORA.test.', '*.lexora.test'],
-    ['https://*.lexora.test/', '*.lexora.test'],
+    ['tienda-demo.test', 'tienda-demo.test'],
+    ['  tienda-demo.test  ', 'tienda-demo.test'],
+    ['TIENDA-DEMO.Test', 'tienda-demo.test'],
+    ['tienda-demo.test.', 'tienda-demo.test'],
+    ['tienda-demo.test:8443', 'tienda-demo.test'],
+    ['tienda-demo.test/ruta/profunda?a=1#b', 'tienda-demo.test'],
+    ['https://Tienda-Demo.test:8443/ruta', 'tienda-demo.test'],
+    ['HTTP://tienda-demo.test', 'tienda-demo.test'],
+    ['app.tienda-demo.test', 'app.tienda-demo.test'],
+    ['*.tienda-demo.test', '*.tienda-demo.test'],
+    ['*.TIENDA-DEMO.test.', '*.tienda-demo.test'],
+    ['https://*.tienda-demo.test/', '*.tienda-demo.test'],
     ['münchen.test', 'xn--mnchen-3ya.test'],
     ['*.münchen.test', '*.xn--mnchen-3ya.test'],
     ['xn--mnchen-3ya.test', 'xn--mnchen-3ya.test'],
     ['ａｎａ.test', 'ana.test'],
-    ['lexora。test', 'lexora.test'],
+    ['tienda-demo。test', 'tienda-demo.test'],
     ['example.co.uk', 'example.co.uk'],
     ['*.example.co.uk', '*.example.co.uk'],
     ['ana.github.io', 'ana.github.io'],
     ['*.ana.github.io', '*.ana.github.io'],
     ['intranet.local', 'intranet.local'],
-    ['lexora.test.evil.com', 'lexora.test.evil.com'],
+    ['tienda-demo.test.evil.com', 'tienda-demo.test.evil.com'],
     ['localhost', 'localhost'],
     ['LOCALHOST', 'localhost'],
     ['localhost:3000', 'localhost'],
@@ -48,7 +48,7 @@ describe('validarDominio: normalización', () => {
   it('un homógrafo en cirílico no se confunde con el dominio en ASCII', () => {
     const resultado = validarDominio('lеxora.test'); // la "е" es cirílica
     expect(resultado.ok && resultado.valor).toMatch(/^xn--/);
-    expect(resultado.ok && resultado.valor).not.toBe('lexora.test');
+    expect(resultado.ok && resultado.valor).not.toBe('tienda-demo.test');
   });
 });
 
@@ -68,11 +68,11 @@ describe('validarDominio: comodines (RN-PRY-05)', () => {
     ['*.intranet', 'comodin-amplio'],
     ['*.localhost', 'comodin-amplio'],
     ['*.127.0.0.1', 'comodin-amplio'],
-    ['*.*.lexora.test', 'comodin-invalido'],
-    ['*lexora.test', 'comodin-invalido'],
-    ['lexora*.test', 'comodin-invalido'],
+    ['*.*.tienda-demo.test', 'comodin-invalido'],
+    ['*tienda-demo.test', 'comodin-invalido'],
+    ['tienda-demo*.test', 'comodin-invalido'],
     ['app.*.test', 'comodin-invalido'],
-    ['lexora.test*', 'comodin-invalido'],
+    ['tienda-demo.test*', 'comodin-invalido'],
   ])('%s se rechaza: %s', (entrada, motivo) => {
     expect(validarDominio(entrada)).toEqual({ ok: false, motivo });
   });
@@ -105,20 +105,20 @@ describe('validarDominio: entradas inválidas', () => {
   it.each([
     ['', 'vacio'],
     ['   ', 'vacio'],
-    ['ftp://lexora.test', 'esquema-no-permitido'],
+    ['ftp://tienda-demo.test', 'esquema-no-permitido'],
     ['file:///C:/x', 'esquema-no-permitido'],
-    ['ws://lexora.test', 'esquema-no-permitido'],
-    ['javascript://lexora.test', 'esquema-no-permitido'],
+    ['ws://tienda-demo.test', 'esquema-no-permitido'],
+    ['javascript://tienda-demo.test', 'esquema-no-permitido'],
     ['ana:clave@example.test', 'credenciales-en-url'],
     ['https://ana@example.test', 'credenciales-en-url'],
     ['evil.com@example.test', 'credenciales-en-url'],
-    ['lexora.test\\evil.com', 'invalido'],
-    ['lexora test', 'invalido'],
-    ['lexora\t.test', 'invalido'],
-    ['lexora.test..', 'invalido'],
-    ['.lexora.test', 'invalido'],
-    ['lexora..test', 'invalido'],
-    ['lexora.test:puerto', 'invalido'],
+    ['tienda-demo.test\\evil.com', 'invalido'],
+    ['tienda-demo test', 'invalido'],
+    ['tienda-demo\t.test', 'invalido'],
+    ['tienda-demo.test..', 'invalido'],
+    ['.tienda-demo.test', 'invalido'],
+    ['tienda-demo..test', 'invalido'],
+    ['tienda-demo.test:puerto', 'invalido'],
     ['javascript:alert(1)', 'invalido'],
     ['data:text/html,x', 'invalido'],
     [`${'a'.repeat(250)}.test`, 'invalido'],
@@ -209,9 +209,13 @@ describe('validarDominio: nombres de una etiqueta', () => {
 
 describe('validarUrlBase', () => {
   it.each([
-    ['https://lexora.test', 'https://lexora.test/', 'lexora.test'],
-    ['HTTPS://LEXORA.test/App?x=1#frag', 'https://lexora.test/App?x=1', 'lexora.test'],
-    ['https://lexora.test./a', 'https://lexora.test/a', 'lexora.test'],
+    ['https://tienda-demo.test', 'https://tienda-demo.test/', 'tienda-demo.test'],
+    [
+      'HTTPS://TIENDA-DEMO.test/App?x=1#frag',
+      'https://tienda-demo.test/App?x=1',
+      'tienda-demo.test',
+    ],
+    ['https://tienda-demo.test./a', 'https://tienda-demo.test/a', 'tienda-demo.test'],
     ['http://127.0.0.1:43180/', 'http://127.0.0.1:43180/', '127.0.0.1'],
     ['http://localhost:3000', 'http://localhost:3000/', 'localhost'],
     ['https://münchen.test', 'https://xn--mnchen-3ya.test/', 'xn--mnchen-3ya.test'],
@@ -221,19 +225,19 @@ describe('validarUrlBase', () => {
 
   it.each([
     ['', 'vacio'],
-    ['lexora.test', 'invalido'],
-    ['//lexora.test', 'invalido'],
-    ['ftp://lexora.test', 'esquema-no-permitido'],
+    ['tienda-demo.test', 'invalido'],
+    ['//tienda-demo.test', 'invalido'],
+    ['ftp://tienda-demo.test', 'esquema-no-permitido'],
     ['file:///C:/x', 'esquema-no-permitido'],
     ['javascript:alert(1)', 'esquema-no-permitido'],
     ['data:text/html,x', 'esquema-no-permitido'],
     ['https://ana:clave@example.test', 'credenciales-en-url'],
-    ['https://lexora.test@example.test', 'credenciales-en-url'],
-    ['https://lexora.test\\evil.example', 'invalido'],
-    ['https://lexora .test', 'invalido'],
+    ['https://tienda-demo.test@example.test', 'credenciales-en-url'],
+    ['https://tienda-demo.test\\evil.example', 'invalido'],
+    ['https://tienda-demo .test', 'invalido'],
     ['https://', 'invalido'],
     ['https://co.uk', 'sufijo-publico'],
-    ['https://*.lexora.test', 'invalido'],
+    ['https://*.tienda-demo.test', 'invalido'],
     ['http://8.8.8.8/', 'ip-no-permitida'],
     ['http://169.254.169.254/latest', 'ip-no-permitida'],
     ['http://0.0.0.0:3000/', 'ip-no-permitida'],
@@ -260,16 +264,16 @@ describe('validarUrlBase', () => {
 
 describe('hostPertenece', () => {
   it.each([
-    ['lexora.test', ['lexora.test'], true],
-    ['app.lexora.test', ['*.lexora.test'], true],
-    ['a.b.lexora.test', ['*.lexora.test'], true],
-    ['lexora.test', ['*.lexora.test'], false],
-    ['app.lexora.test', ['lexora.test'], false],
-    ['lexora.test.evil.com', ['lexora.test'], false],
-    ['lexora.test.evil.com', ['*.lexora.test'], false],
-    ['evillexora.test', ['lexora.test'], false],
-    ['evillexora.test', ['*.lexora.test'], false],
-    ['lexora.test', [], false],
+    ['tienda-demo.test', ['tienda-demo.test'], true],
+    ['app.tienda-demo.test', ['*.tienda-demo.test'], true],
+    ['a.b.tienda-demo.test', ['*.tienda-demo.test'], true],
+    ['tienda-demo.test', ['*.tienda-demo.test'], false],
+    ['app.tienda-demo.test', ['tienda-demo.test'], false],
+    ['tienda-demo.test.evil.com', ['tienda-demo.test'], false],
+    ['tienda-demo.test.evil.com', ['*.tienda-demo.test'], false],
+    ['eviltienda-demo.test', ['tienda-demo.test'], false],
+    ['eviltienda-demo.test', ['*.tienda-demo.test'], false],
+    ['tienda-demo.test', [], false],
     ['b.test', ['a.test', 'b.test'], true],
   ])('%s en %j: %s', (host, patrones, esperado) => {
     expect(hostPertenece(host, patrones)).toBe(esperado);
@@ -278,11 +282,11 @@ describe('hostPertenece', () => {
 
 describe('proponerDominio', () => {
   it('propone el host exacto, no todo el dominio registrable', () => {
-    expect(proponerDominio('https://app.lexora.test:8443/x')).toBe('app.lexora.test');
+    expect(proponerDominio('https://app.tienda-demo.test:8443/x')).toBe('app.tienda-demo.test');
   });
 
   it('no propone nada si la URL no vale', () => {
-    expect(proponerDominio('ftp://lexora.test')).toBeNull();
+    expect(proponerDominio('ftp://tienda-demo.test')).toBeNull();
     expect(proponerDominio('http://10.0.0.1/')).toBeNull();
     expect(proponerDominio('http://10.0.0.1/', INTERNO)).toBe('10.0.0.1');
   });
@@ -290,8 +294,8 @@ describe('proponerDominio', () => {
 
 describe('validarAlcance (RN-PRY-02)', () => {
   const base = {
-    urlBase: 'https://app.lexora.test/',
-    dominios: ['app.lexora.test'],
+    urlBase: 'https://app.tienda-demo.test/',
+    dominios: ['app.tienda-demo.test'],
     sistemaInterno: false,
   };
 
@@ -300,37 +304,43 @@ describe('validarAlcance (RN-PRY-02)', () => {
       validarAlcance({
         puertosLocales: [],
         ...base,
-        urlBase: 'HTTPS://APP.lexora.test',
-        dominios: ['APP.lexora.test', 'app.lexora.test.', 'https://app.lexora.test/x'],
+        urlBase: 'HTTPS://APP.tienda-demo.test',
+        dominios: [
+          'APP.tienda-demo.test',
+          'app.tienda-demo.test.',
+          'https://app.tienda-demo.test/x',
+        ],
       }),
     ).toEqual({
       ok: true,
-      urlBase: 'https://app.lexora.test/',
-      dominios: ['app.lexora.test'],
+      urlBase: 'https://app.tienda-demo.test/',
+      dominios: ['app.tienda-demo.test'],
       puertosLocales: [],
       dominiosAutenticacion: [],
     });
   });
 
   it('acepta una URL cubierta por un comodín', () => {
-    expect(validarAlcance({ puertosLocales: [], ...base, dominios: ['*.lexora.test'] }).ok).toBe(
-      true,
-    );
+    expect(
+      validarAlcance({ puertosLocales: [], ...base, dominios: ['*.tienda-demo.test'] }).ok,
+    ).toBe(true);
   });
 
   it('rechaza una URL fuera de los dominios', () => {
-    expect(validarAlcance({ puertosLocales: [], ...base, dominios: ['lexora.test'] })).toEqual({
-      ok: false,
-      errores: [{ campo: 'urlBase', motivo: 'url-fuera-de-dominios' }],
-    });
+    expect(validarAlcance({ puertosLocales: [], ...base, dominios: ['tienda-demo.test'] })).toEqual(
+      {
+        ok: false,
+        errores: [{ campo: 'urlBase', motivo: 'url-fuera-de-dominios' }],
+      },
+    );
   });
 
   it('rechaza un dominio parecido', () => {
     expect(
       validarAlcance({
         puertosLocales: [],
-        urlBase: 'https://lexora.test.evil.com/',
-        dominios: ['lexora.test'],
+        urlBase: 'https://tienda-demo.test.evil.com/',
+        dominios: ['tienda-demo.test'],
         sistemaInterno: false,
       }).ok,
     ).toBe(false);
@@ -370,22 +380,25 @@ describe('validarAlcance (RN-PRY-02)', () => {
 });
 
 describe('validarUrlLogin', () => {
-  const opciones = { dominios: ['lexora.test', '*.lexora.test'], permitirLoginHttp: false };
+  const opciones = {
+    dominios: ['tienda-demo.test', '*.tienda-demo.test'],
+    permitirLoginHttp: false,
+  };
   const publico = { dominios: ['portal.example'], permitirLoginHttp: false };
 
   it('normaliza una URL dentro de los dominios', () => {
-    expect(validarUrlLogin('HTTPS://app.lexora.test/login#x', opciones)).toEqual({
+    expect(validarUrlLogin('HTTPS://app.tienda-demo.test/login#x', opciones)).toEqual({
       ok: true,
-      url: 'https://app.lexora.test/login',
+      url: 'https://app.tienda-demo.test/login',
     });
   });
 
   it.each([
     ['https://evil.example/login', 'login-fuera-de-dominios'],
-    ['https://lexora.test.evil.com/login', 'login-fuera-de-dominios'],
-    ['https://evillexora.test/login', 'login-fuera-de-dominios'],
+    ['https://tienda-demo.test.evil.com/login', 'login-fuera-de-dominios'],
+    ['https://eviltienda-demo.test/login', 'login-fuera-de-dominios'],
     ['https://ana:clave@example.test/', 'credenciales-en-url'],
-    ['ftp://lexora.test/', 'esquema-no-permitido'],
+    ['ftp://tienda-demo.test/', 'esquema-no-permitido'],
     ['http://2130706433/', 'ip-no-canonica'],
     ['', 'vacio'],
   ])('%j se rechaza: %s', (entrada, motivo) => {
@@ -393,8 +406,8 @@ describe('validarUrlLogin', () => {
   });
 
   it.each([
-    ['http://lexora.test/login', ['lexora.test']],
-    ['http://app.lexora.test/login', ['*.lexora.test']],
+    ['http://tienda-demo.test/login', ['tienda-demo.test']],
+    ['http://app.tienda-demo.test/login', ['*.tienda-demo.test']],
     ['http://localhost:3000/login', ['localhost']],
     ['http://127.0.0.1:43180/login', ['127.0.0.1']],
   ])('%s en http se admite sin la opción', (url, dominios) => {
@@ -439,7 +452,7 @@ describe('Puertos locales en el alcance', () => {
     });
   });
 
-  it.each(['localhost', '127.0.0.1', 'lexora.test'])('valen con %s en la lista', (dominio) => {
+  it.each(['localhost', '127.0.0.1', 'tienda-demo.test'])('valen con %s en la lista', (dominio) => {
     const urlBase = `http://${dominio}:5173/`;
     expect(
       validarAlcance({ ...local, urlBase, dominios: [dominio], puertosLocales: [3000] }).ok,
@@ -461,8 +474,8 @@ describe('Puertos locales en el alcance', () => {
 
   it('un comodín .test no cuenta como host local: no apuntaría a un host concreto', () => {
     const resultado = validarAlcance({
-      urlBase: 'http://app.lexora.test:5173/',
-      dominios: ['*.lexora.test'],
+      urlBase: 'http://app.tienda-demo.test:5173/',
+      dominios: ['*.tienda-demo.test'],
       sistemaInterno: false,
       puertosLocales: [3000],
     });

@@ -207,6 +207,7 @@ describe('Migraciones', () => {
         'created_at',
         'id',
         'idioma',
+        'instalacion_verificada',
         'retencion_dias',
         'tema',
         'updated_at',

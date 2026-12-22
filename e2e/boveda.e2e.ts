@@ -126,7 +126,7 @@ test(
   { tag: ['@interfaz', '@seguridad'] },
   async () => {
     await expect(page.getByRole('checkbox', { name: /Buscar actualizaciones/ })).toBeDisabled();
-    await expect(page.getByText('Llega en: semana 10')).toBeVisible();
+    await expect(page.getByText('Llega en: fase 2')).toBeVisible();
   },
 );
 

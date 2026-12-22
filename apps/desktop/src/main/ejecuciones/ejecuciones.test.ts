@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events';
 import { mkdtempSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   EXCLUSIONES_POR_DEFECTO,
   PROYECTO_POR_DEFECTO,
@@ -16,13 +16,24 @@ import { ServicioBoveda } from '../boveda/servicio';
 import { ServicioProyectos } from '../proyectos/servicio';
 import { ServicioHallazgos } from '../hallazgos/servicio';
 import { ServicioEjecuciones, type LanzadorDeProcesos, type ProcesoRunner } from './servicio';
+import { derivaciones } from '../boveda/derivacion-rapida.solo-tests';
+
+// Prueba lógica, no la derivación: Argon2id real queda en los tests de criptografía
+// (derivacion-rapida.solo-tests.ts y security-tests/derivacion-rapida-aislada.test.ts).
+vi.mock('@qatlas/crypto', async (importarOriginal) =>
+  (await import('../boveda/derivacion-rapida.solo-tests')).conDerivacionRapida(importarOriginal),
+);
+// Testigo: la derivación que se usó fue la rápida.
+afterAll(() => {
+  expect(derivaciones.cantidad).toBeGreaterThan(0);
+});
 
 const CONTRASENA = 'tigre-morado-bajo-la-lluvia-73';
 const SECRETO = 'CANARIO-secreto-de-prueba-77';
 
 const ENTRADA: ProyectoEntrada = {
   ...PROYECTO_POR_DEFECTO,
-  nombre: 'Lexora',
+  nombre: 'Tienda Demo',
   descripcion: '',
   urlBase: 'http://localhost:5173/',
   dominios: ['localhost'],
@@ -137,7 +148,7 @@ const pausa = () =>
     setTimeout(listo, 5);
   });
 
-function crearProyecto(nombre = 'Lexora'): string {
+function crearProyecto(nombre = 'Tienda Demo'): string {
   const entrada = { ...ENTRADA, nombre };
   const { declaracion } = proyectos.validar(entrada);
   if (!declaracion) throw new Error('Entrada inválida');
@@ -234,6 +245,66 @@ describe('Antes de lanzar', () => {
     const id = crearProyecto();
     boveda.bloquear();
     expect(() => ejecuciones.lanzarEscaneo(id)).toThrow('La bóveda está bloqueada.');
+  });
+});
+
+describe('D5: la instalación sin verificar no ejecuta nada', () => {
+  const conInstalacion = (
+    motivo: () => 'instalacion-verificando' | 'instalacion-alterada' | null,
+  ) =>
+    new ServicioEjecuciones(
+      boveda,
+      proyectos,
+      lanzador,
+      Date.now,
+      undefined,
+      undefined,
+      undefined,
+      motivo,
+    );
+
+  it.each(['instalacion-verificando', 'instalacion-alterada'] as const)(
+    'con %s, el escaneo y la prueba de login se rechazan sin encolar',
+    async (motivo) => {
+      const servicio = conInstalacion(() => motivo);
+      const proyecto = crearProyecto();
+      expect(servicio.lanzarEscaneo(proyecto)).toEqual({ resultado: 'rechazada', motivo });
+      const credencial = guardarCredencial(proyecto);
+      expect(await servicio.probarLogin(proyecto, credencial)).toEqual({
+        resultado: 'fallo',
+        motivo,
+      });
+      expect(servicio.listar(proyecto)).toEqual([]);
+      expect(registro).toEqual([]);
+    },
+  );
+
+  it('lo que esperaba en la cola cuando dejó de estar verificada no lanza procesos', async () => {
+    let motivo: 'instalacion-alterada' | null = null;
+    const servicio = conInstalacion(() => motivo);
+    const primero = crearProyecto('Primero');
+    const segundo = crearProyecto('Segundo');
+    expect(servicio.lanzarEscaneo(primero).resultado).toBe('encolada');
+    const enCola = servicio.lanzarEscaneo(segundo);
+    await pausa();
+    expect(registro.filter((r) => r === 'proxy')).toHaveLength(1);
+    motivo = 'instalacion-alterada';
+    runnerActual?.emitir(terminado(1, 0));
+    await pausa();
+    expect(registro.filter((r) => r === 'proxy')).toHaveLength(1);
+    expect(registro.filter((r) => r === 'runner')).toHaveLength(1);
+    const id = enCola.resultado === 'encolada' ? enCola.ejecucionId : '';
+    expect(servicio.listar(segundo).find((e) => e.id === id)).toMatchObject({
+      estado: 'fallida',
+      resumen: { motivo: 'instalacion-no-verificada' },
+    });
+  });
+
+  it('control: sin motivo, el escaneo se encola y arranca el proxy', async () => {
+    const servicio = conInstalacion(() => null);
+    expect(servicio.lanzarEscaneo(crearProyecto()).resultado).toBe('encolada');
+    await pausa();
+    expect(registro).toContain('proxy');
   });
 });
 
@@ -702,7 +773,7 @@ describe('Resultados del escaneo', () => {
     runnerActual?.emitir(hallazgo());
     runnerActual?.emitir(terminado(1, 0));
     await pausa();
-    proyectos.eliminar(proyecto, 'Lexora');
+    proyectos.eliminar(proyecto, 'Tienda Demo');
     expect(ejecuciones.detalle(id)).toBeNull();
     boveda.conAcceso((base) => {
       for (const tabla of ['hallazgo', 'hallazgo_ocurrencia', 'pagina_visitada']) {
@@ -1166,7 +1237,7 @@ describe('Monitor de conexiones', () => {
     await pausa();
     alRegistrarProxy?.({ destino: 'evil.example:80', permitida: false, regla: 'x' });
     runnerActual?.emitir(terminado(1, 0));
-    proyectos.eliminar(proyecto, 'Lexora');
+    proyectos.eliminar(proyecto, 'Tienda Demo');
     expect(ejecuciones.detalle(id)).toBeNull();
     expect(ejecuciones.conexionesRecientes(10)).toEqual([]);
   });
@@ -1420,7 +1491,7 @@ describe('Probar login: límite de intentos', () => {
     const proyecto = crearProyecto();
     const credencial = guardarCredencial(proyecto);
     await intentar(servicio, proyecto, credencial);
-    proyectos.eliminar(proyecto, 'Lexora');
+    proyectos.eliminar(proyecto, 'Tienda Demo');
     const filas = boveda.conAcceso(
       (base) => base.prepare('SELECT count(*) AS n FROM intento_login').get() as { n: number },
     );

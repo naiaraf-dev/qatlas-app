@@ -11,6 +11,18 @@
       "revisado": "2026-12-06",
       "motivo": "Lo usa install.js de Electron (que corremos a mano, setup:native) para descomprimir el binario de Electron: su .node se ejecuta en esa instalación. Trae los .node de todas las plataformas en el mismo paquete. No va en la app."
     },
+    "@electron/windows-sign": {
+      "porQueNativo": ["binario-incluido"],
+      "traidoPor": [
+        "@qatlas/desktop > electron-builder > app-builder-lib > electron-builder-squirrel-windows > electron-winstaller > @electron/windows-sign"
+      ],
+      "alcance": "build",
+      "scriptDeInstalacion": "no-tiene",
+      "repositorio": "https://github.com/electron/windows-sign",
+      "procedencia": "con-atestacion",
+      "revisado": "2026-12-06",
+      "motivo": "Trae signtool.exe. Sin certificado no se firma, así que no debe ejecutarse: la guardia de procesos del build lo rechaza y su hash no se registra. Cuando haya firma (D15), se revisa y se registra. 1 cuenta que publica. No va en la app."
+    },
     "@rolldown/binding-android-arm-eabi": {
       "porQueNativo": ["os-cpu", "binario-incluido"],
       "traidoPor": [
@@ -370,6 +382,18 @@
       "procedencia": "sin-atestacion",
       "revisado": "2026-12-06",
       "motivo": "El runtime de la app. Su binario lo descarga install.js, que corremos a mano (setup:native, scripts/allowed-install-scripts.mjs) y verifica el SHA-256 contra los checksums de la versión. El instalador (semana 10) empaqueta ese runtime."
+    },
+    "electron-winstaller": {
+      "porQueNativo": ["script-de-instalacion", "binario-incluido"],
+      "traidoPor": [
+        "@qatlas/desktop > electron-builder > app-builder-lib > electron-builder-squirrel-windows > electron-winstaller"
+      ],
+      "alcance": "build",
+      "scriptDeInstalacion": "no-corre",
+      "repositorio": "https://github.com/electron/windows-installer",
+      "procedencia": "sin-atestacion",
+      "revisado": "2026-12-06",
+      "motivo": "Dependencia peer obligatoria de app-builder-lib: npm lo instala aunque el instalador sea NSIS. Trae 21 binarios (Squirrel, WiX, 7-Zip, NuGet, signtool, rcedit). Ninguno debe ejecutarse: la guardia de procesos del build los rechaza (security-tests/instalador-herramientas.test.ts) y sus hashes no se registran. Su install (select-7z-arch.js) no corre. Versión de 2024-07, 2 cuentas que publican. No va en la app."
     },
     "fsevents": {
       "porQueNativo": ["os-cpu", "script-de-instalacion", "binario-incluido"],

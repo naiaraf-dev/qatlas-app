@@ -28,6 +28,8 @@ const REVISADOS: Record<string, string> = {
     '`install: node-gyp-build`. No hace falta: se usa el binario de `prebuilds/`, verificado por hash (ADR 005 y 007).',
   'better-sqlite3-multiple-ciphers':
     'Sin script declarado; trae `binding.gyp` con `"gypfile": false`. Se usa el binario de `prebuilds/`, verificado por hash (ADR 006 y 007).',
+  'electron-winstaller':
+    '`install: node ./script/select-7z-arch.js`, solo build (peer obligatoria de electron-builder). No hace falta: el instalador es NSIS, y ninguno de sus binarios se ejecuta (guardia de procesos, ADR 051).',
   fsevents: 'Opcional, solo macOS. No se instala en Windows ni en el CI de Linux.',
   'tesseract.js': '`postinstall` de opencollective, solo desarrollo. No hace falta (ADR 039).',
 };
@@ -91,7 +93,8 @@ describe('scripts de instalación', () => {
     // Control: el test ve los scripts (argon2 declara `install`).
     expect(encontrados).toContain('argon2');
     expect(encontrados).toEqual(Object.keys(REVISADOS).sort());
-  });
+    // Lee el package.json de cada entrada del lockfile: con la máquina cargada, más de 5 s.
+  }, 30_000);
 
   it('la lista permitida es exactamente la consultada', () => {
     const fuente = readFileSync(path.join(RAIZ, 'scripts/allowed-install-scripts.mjs'), 'utf8');
@@ -124,7 +127,10 @@ describe('versión de npm (ADR 040)', () => {
   };
 
   it('packageManager y engines.npm fijan la misma versión, y engine-strict la hace cumplir', () => {
-    expect(paquete.packageManager).toBe('npm@10.9.3');
+    // Con el SHA-512 de npm-10.9.3.tgz (el integrity firmado por el registro): Corepack lo compara al bajarlo.
+    expect(paquete.packageManager).toBe(
+      'npm@10.9.3+sha512.e84875bb943e908557780f1eee5d9cfc7a67145730ae4b77ef10ccba30f96ded6096859af69ea3dc5b2fde60725d79aa247cbed9c12544c30bf28a4d4fbc4825',
+    );
     expect(paquete.engines?.npm).toBe('>=10.9.3 <11');
     const npmrc = readFileSync(path.join(RAIZ, '.npmrc'), 'utf8');
     expect(npmrc).toMatch(/^engine-strict=true$/m);
@@ -160,10 +166,11 @@ describe('react-aria-components (ADR 042)', () => {
   }
 
   it('versión exacta en la app', () => {
+    // Va dentro del bundle de Vite: es de desarrollo para el empaquetador (ADR 051).
     const app = JSON.parse(readFileSync(path.join(RAIZ, 'apps/desktop/package.json'), 'utf8')) as {
-      dependencies: Record<string, string>;
+      devDependencies: Record<string, string>;
     };
-    expect(app.dependencies['react-aria-components']).toBe('1.22.1');
+    expect(app.devDependencies['react-aria-components']).toBe('1.22.1');
     expect(
       (lock.packages['node_modules/react-aria-components'] as { version?: string }).version,
     ).toBe('1.22.1');

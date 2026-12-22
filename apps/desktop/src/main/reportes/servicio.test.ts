@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   agregarPaginaVisitada,
   insertarEjecucion,
@@ -36,6 +36,17 @@ import type { Destinos } from './destino';
 import { chunksDePng, codificarPng, decodificarPng, type ImagenRgba } from './png';
 import { ServicioReportes } from './servicio';
 import { escribirZip, leerZip } from './zip';
+import { derivaciones } from '../boveda/derivacion-rapida.solo-tests';
+
+// Prueba lógica, no la derivación: Argon2id real queda en los tests de criptografía
+// (derivacion-rapida.solo-tests.ts y security-tests/derivacion-rapida-aislada.test.ts).
+vi.mock('@qatlas/crypto', async (importarOriginal) =>
+  (await import('../boveda/derivacion-rapida.solo-tests')).conDerivacionRapida(importarOriginal),
+);
+// Testigo: la derivación que se usó fue la rápida.
+afterAll(() => {
+  expect(derivaciones.cantidad).toBeGreaterThan(0);
+});
 
 const CONTRASENA = 'tigre-morado-bajo-la-lluvia-73';
 const CANARIO = ['CANARIO', 'reporte', '8f3a', 'b21c'].join('-');
@@ -105,7 +116,7 @@ afterEach(() => {
   rmSync(carpeta, { recursive: true, force: true });
 });
 
-function crearProyecto(nombre = 'Lexora'): string {
+function crearProyecto(nombre = 'Tienda Demo'): string {
   const entrada = {
     ...PROYECTO_POR_DEFECTO,
     nombre,
@@ -585,7 +596,7 @@ describe('Retención y borrado criptográfico', () => {
     const creado = servicio().crear([hallazgoId]);
     if (creado.resultado !== 'creado') throw new Error('no se creó');
     await servicio().exportar(creado.reporteId, 'markdown', [ocurrenciaId], false);
-    proyectos.eliminar(proyecto, 'Lexora');
+    proyectos.eliminar(proyecto, 'Tienda Demo');
     for (const tabla of ['reporte_bug', 'reporte_hallazgo', 'exportacion']) {
       expect(
         boveda.conAcceso((b) => b.prepare(`SELECT COUNT(*) AS n FROM ${tabla}`).get()),
@@ -932,7 +943,8 @@ describe('Paquete cifrado: importar (ENT-01, ENT-06, ENT-08)', () => {
         caso,
       ).toBe(esperado);
     }
-  });
+    // 13 paquetes, cada uno con Argon2id real al cifrar y al importar: entre 2 y 7 s según la carga.
+  }, 60_000);
 
   it('el importador cortado por tiempo, por memoria o porque se cayó: se rechaza con ese motivo', async () => {
     const { paquete, contrasena } = await paqueteExportado();

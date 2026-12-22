@@ -1,0 +1,584 @@
+/**
+ * Prueba QAtlas instalado de verdad (CI de Windows y workflow de versión; ADR 051). No se corre en el
+ * equipo de desarrollo: necesita un instalador ya ejecutado con permisos de administrador.
+ *
+ *   node scripts/probar-instalado.mjs instalado <carpeta>   fuses, contenido, navegador y regla de firewall
+ *   node scripts/probar-instalado.mjs sin-regla             después de desinstalar: la regla ya no existe
+ *   node scripts/probar-instalado.mjs copia-smoke <carpeta> <destino>
+ *       copia lo instalado y enciende solo la fuse de inspección (D9): el único byte distinto, para que
+ *       Playwright pueda manejarla. Esa copia vive solo dentro del job: el job de Windows no sube artefactos.
+ *   node scripts/probar-instalado.mjs depuracion <exe> <rechaza|acepta>
+ *       lo lanza con un puerto de depuración fijo, sondeado sin pausa mientras vive, y con
+ *       --remote-debugging-pipe, pidiendo por el pipe. `rechaza`: nunca escucha ni responde y sale con 1.
+ *       `acepta` (el control, sobre la copia del smoke): escucha o responde. Se cierra por su PID.
+ *
+ *   node scripts/probar-instalado.mjs iniciar                   empieza el registro de resultados
+ *   node scripts/probar-instalado.mjs puede <prueba>            sale con 0 si lo que necesita se aprobó; si no,
+ *       la registra como «no se pudo probar», con el motivo, y sale con 1
+ *   node scripts/probar-instalado.mjs registrar <prueba> <código> [motivo]   el resultado de un paso externo
+ *   node scripts/probar-instalado.mjs resumen <ci|version>      todas las pruebas, y sale con 1 si alguna no
+ *       se aprobó (una que no corrió cuenta como «no se pudo probar»)
+ *
+ * Cada prueba se registra en el archivo de `QATLAS_PRUEBAS_INSTALADO` (sin él, falla). Una prueba corre aunque
+ * otra anterior haya fallado; la que depende de una que no se aprobó (por ejemplo, el smoke de la copia) no se
+ * corre y queda como «no se pudo probar», nunca como aprobada (PRUEBAS).
+ *
+ * Los mensajes no llevan rutas: el log del CI es público.
+ */
+import { execFileSync, spawn } from 'node:child_process';
+import {
+  appendFileSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { verificarCarpeta } from './contenido-del-paquete.mjs';
+import { FUSES, leerFuses, problemasDeFuses } from './fuses.mjs';
+
+const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+export const NOMBRE_DE_LA_REGLA = 'QAtlas - navegador de pruebas (entrada bloqueada)';
+
+/**
+ * Lo que no cumple la regla de firewall leída con PowerShell (`Get-NetFirewallRule` y sus filtros), como
+ * lista de reglas con ese nombre. Exactamente una: entrada, bloquear, activa, todos los perfiles y
+ * protocolos, y el programa es el chrome.exe instalado.
+ *
+ * @param {import('./probar-instalado.d.mts').ReglaLeida[]} reglas
+ * @param {string} chromeInstalado
+ */
+export function problemasDeLaRegla(reglas, chromeInstalado) {
+  if (reglas.length !== 1) return [`se esperaba una regla y hay ${String(reglas.length)}`];
+  const [regla] = reglas;
+  const problemas = [];
+  if (regla.Direction !== 'Inbound') problemas.push('no es de entrada');
+  if (regla.Action !== 'Block') problemas.push('no bloquea');
+  if (regla.Enabled !== true) problemas.push('no está activa');
+  if (regla.Profile !== 'Any') problemas.push('no cubre todos los perfiles');
+  if (regla.Protocol !== 'Any') problemas.push('no cubre todos los protocolos');
+  if (String(regla.Program ?? '').toLowerCase() !== chromeInstalado.toLowerCase()) {
+    problemas.push('no apunta al chrome.exe instalado');
+  }
+  return problemas;
+}
+
+/**
+ * Una lista de PowerShell como JSON, siempre como lista. Es Windows PowerShell 5.1 (el de System32): no tiene
+ * `-AsArray`, y por la tubería una lista de un elemento sale como objeto. Con `-InputObject` sale `[]`,
+ * `[{…}]` o `[{…},{…}]`.
+ *
+ * @param {string} expresion
+ */
+export const listaComoJson = (expresion) =>
+  `ConvertTo-Json -InputObject @(${expresion}) -Depth 3 -Compress`;
+
+/**
+ * El comando que lee las reglas con ese nombre y sus filtros, para Windows PowerShell 5.1.
+ *
+ * @param {string} nombre
+ */
+export function comandoDeReglas(nombre) {
+  return `
+    $r = @(Get-NetFirewallRule -DisplayName '${nombre.replaceAll("'", "''")}' -ErrorAction SilentlyContinue)
+    ${listaComoJson(`$r | ForEach-Object {
+      [pscustomobject]@{
+        Direction = [string]$_.Direction; Action = [string]$_.Action; Enabled = ([string]$_.Enabled -eq 'True');
+        Profile = [string]$_.Profile;
+        Protocol = [string]($_ | Get-NetFirewallPortFilter).Protocol;
+        Program = [string]($_ | Get-NetFirewallApplicationFilter).Program
+      }
+    }`)}`;
+}
+
+/** Windows PowerShell 5.1, por ruta absoluta. */
+export const POWERSHELL = path.join(
+  process.env.SystemRoot ?? 'C:\\Windows',
+  'System32/WindowsPowerShell/v1.0/powershell.exe',
+);
+
+/**
+ * Lo que devolvió PowerShell, como lista. Si no es una lista, falla: nunca se toma un objeto suelto ni nada
+ * vacío como «sin reglas».
+ *
+ * @param {string} salida
+ */
+export function listaDePowershell(salida) {
+  const datos = JSON.parse(salida.trim());
+  if (!Array.isArray(datos)) throw new Error('PowerShell no devolvió una lista');
+  return datos;
+}
+
+/** Las reglas con el nombre de QAtlas, con sus filtros. */
+function leerReglas() {
+  const salida = execFileSync(
+    POWERSHELL,
+    ['-NoProfile', '-NonInteractive', '-Command', comandoDeReglas(NOMBRE_DE_LA_REGLA)],
+    { encoding: 'utf8' },
+  );
+  return listaDePowershell(salida);
+}
+
+/** La revisión de Chromium dentro de lo instalado. Si no está, la prueba no se pudo hacer. */
+function revisionInstalada(navegadores) {
+  const [revision] = existsSync(navegadores)
+    ? readdirSync(navegadores).filter((n) => /^chromium-\d+$/.test(n))
+    : [];
+  if (!revision) throw new Error('el navegador no está en resources/navegadores');
+  return revision;
+}
+
+/**
+ * Las cuatro comprobaciones de lo instalado, cada una por su cuenta: una que falla no frena a las otras.
+ *
+ * @param {string} carpeta
+ * @returns {Comprobacion[]}
+ */
+function comprobacionesDeLoInstalado(carpeta) {
+  const navegadores = path.join(carpeta, 'resources', 'navegadores');
+  return [
+    {
+      prueba: 'fuses',
+      correr: () => problemasDeFuses(readFileSync(path.join(carpeta, 'QAtlas.exe'))),
+    },
+    { prueba: 'contenido', correr: () => verificarCarpeta(RAIZ, path.join(carpeta, 'resources')) },
+    {
+      prueba: 'navegador',
+      correr: () => {
+        revisionInstalada(navegadores);
+        try {
+          execFileSync(process.execPath, [path.join(RAIZ, 'scripts/verificar-navegador.mjs')], {
+            env: { ...process.env, PLAYWRIGHT_BROWSERS_PATH: navegadores },
+            stdio: ['ignore', 'ignore', 'inherit'],
+          });
+          return [];
+        } catch {
+          return ['no coincide con el registrado (ADR 020)'];
+        }
+      },
+    },
+    {
+      prueba: 'firewall',
+      correr: () => {
+        const chrome = path.join(
+          navegadores,
+          revisionInstalada(navegadores),
+          'chrome-win64',
+          'chrome.exe',
+        );
+        return problemasDeLaRegla(leerReglas(), chrome);
+      },
+    },
+  ];
+}
+
+/**
+ * Lo que necesita cada prueba: solo se corre si esas se aprobaron. Si no, queda «no se pudo probar».
+ *
+ * @type {Record<string, string[]>}
+ */
+export const PRUEBAS = {
+  instalacion: [],
+  fuses: ['instalacion'],
+  contenido: ['instalacion'],
+  navegador: ['instalacion'],
+  firewall: ['instalacion'],
+  'depuracion-instalado': ['instalacion'],
+  'control-electron-dev': [],
+  'copia-smoke': ['instalacion', 'fuses'],
+  'control-copia': ['copia-smoke'],
+  smoke: ['copia-smoke'],
+  desinstalacion: ['instalacion'],
+  'sin-regla': ['desinstalacion'],
+};
+
+/** Las pruebas de cada job, en orden. El workflow de versión no arma la copia del smoke (D9). */
+export const CONJUNTOS = {
+  ci: Object.keys(PRUEBAS),
+  version: Object.keys(PRUEBAS).filter(
+    (p) => !['copia-smoke', 'control-copia', 'smoke'].includes(p),
+  ),
+};
+
+/**
+ * @typedef {{ prueba: string, estado: 'aprobada' | 'fallo' | 'no-probada', detalle: string[] }} Resultado
+ * @typedef {{ prueba: string, correr: () => string[] | Promise<string[]> }} Comprobacion
+ */
+
+/**
+ * Por qué no se puede correr una prueba (lo que necesita no se aprobó o no corrió), o null.
+ *
+ * @param {string} prueba
+ * @param {Resultado[]} resultados
+ */
+export function motivoParaNoProbar(prueba, resultados) {
+  const necesita = PRUEBAS[prueba];
+  if (!necesita) return `prueba desconocida: ${prueba}`;
+  for (const previa of necesita) {
+    const ultimo = resultados.findLast((r) => r.prueba === previa);
+    if (!ultimo) return `«${previa}» no corrió`;
+    if (ultimo.estado === 'fallo') return `«${previa}» falló`;
+    if (ultimo.estado !== 'aprobada') return `«${previa}» no se pudo probar`;
+  }
+  return null;
+}
+
+/**
+ * Corre las comprobaciones en orden, cada una aunque falle una anterior. La que no puede correr, o que tira
+ * un error, queda «no se pudo probar»; nunca aprobada.
+ *
+ * @param {Comprobacion[]} comprobaciones
+ * @param {Resultado[]} previos lo ya registrado
+ * @returns {Promise<Resultado[]>} los resultados nuevos
+ */
+export async function correrComprobaciones(comprobaciones, previos) {
+  /** @type {Resultado[]} */
+  const nuevos = [];
+  for (const { prueba, correr } of comprobaciones) {
+    const motivo = motivoParaNoProbar(prueba, [...previos, ...nuevos]);
+    if (motivo) {
+      nuevos.push({ prueba, estado: 'no-probada', detalle: [motivo] });
+      continue;
+    }
+    try {
+      const problemas = await correr();
+      nuevos.push({
+        prueba,
+        estado: problemas.length === 0 ? 'aprobada' : 'fallo',
+        detalle: problemas,
+      });
+    } catch (error) {
+      nuevos.push({
+        prueba,
+        estado: 'no-probada',
+        detalle: [error instanceof Error ? error.message : String(error)],
+      });
+    }
+  }
+  return nuevos;
+}
+
+const ESTADOS = { aprobada: 'aprobada', fallo: 'FALLÓ', 'no-probada': 'NO SE PUDO PROBAR' };
+
+/**
+ * El resumen de un job: cada prueba esperada con su último resultado. Una que no corrió, o que figura
+ * aprobada sin que se aprobara lo que necesita, cuenta como «no se pudo probar».
+ *
+ * @param {Resultado[]} resultados
+ * @param {keyof typeof CONJUNTOS} conjunto
+ */
+export function resumenDePruebas(resultados, conjunto) {
+  const esperadas = CONJUNTOS[conjunto];
+  if (!esperadas) return { ok: false, lineas: [`conjunto desconocido: ${String(conjunto)}`] };
+  const lineas = [];
+  let ok = true;
+  for (const prueba of esperadas) {
+    /** @type {Resultado} */
+    let resultado = resultados.findLast((r) => r.prueba === prueba) ?? {
+      prueba,
+      estado: 'no-probada',
+      detalle: ['no corrió'],
+    };
+    const motivo = motivoParaNoProbar(prueba, resultados);
+    if (resultado.estado === 'aprobada' && motivo)
+      resultado = { prueba, estado: 'no-probada', detalle: [`figura aprobada, pero ${motivo}`] };
+    if (resultado.estado !== 'aprobada') ok = false;
+    lineas.push(
+      `${prueba}: ${ESTADOS[resultado.estado]}${resultado.detalle.length ? ` (${resultado.detalle.join('; ')})` : ''}`,
+    );
+  }
+  return { ok, lineas };
+}
+
+/** El archivo de resultados del job. Sin él, falla: nunca se prueba sin registrar. */
+function archivoDeResultados() {
+  const archivo = process.env.QATLAS_PRUEBAS_INSTALADO;
+  if (!archivo) throw new Error('falta QATLAS_PRUEBAS_INSTALADO');
+  return path.resolve(archivo);
+}
+
+/** @returns {Resultado[]} */
+function leerResultados() {
+  const archivo = archivoDeResultados();
+  if (!existsSync(archivo)) throw new Error('el registro de resultados no se inició');
+  return readFileSync(archivo, 'utf8')
+    .split('\n')
+    .filter(Boolean)
+    .map((l) => JSON.parse(l));
+}
+
+/** @param {Resultado[]} resultados */
+function anotar(resultados) {
+  const archivo = archivoDeResultados();
+  if (!existsSync(archivo)) throw new Error('el registro de resultados no se inició');
+  for (const r of resultados) {
+    appendFileSync(archivo, `${JSON.stringify(r)}\n`);
+    const detalle = r.detalle.length ? `: ${r.detalle.join('; ')}` : '';
+    const linea = `[instalado] ${r.prueba}: ${ESTADOS[r.estado]}${detalle}`;
+    if (r.estado === 'aprobada') console.log(linea);
+    else console.error(linea);
+  }
+}
+
+/** Índice de EnableNodeCliInspectArguments en el cable. */
+const INSPECCION = FUSES.findIndex((f) => f.nombre === 'EnableNodeCliInspectArguments');
+
+/**
+ * El ejecutable con la fuse de inspección encendida. Falla si las fuses de partida no son las del
+ * instalador o si el resultado difiere en algo más que ese byte.
+ *
+ * @param {Buffer} original
+ */
+export function encenderInspeccion(original) {
+  const problemas = problemasDeFuses(original);
+  if (problemas.length > 0)
+    throw new Error(`las fuses de partida no son las del instalador: ${problemas.join('; ')}`);
+  const copia = Buffer.from(original);
+  copia[leerFuses(copia).desplazamiento + INSPECCION] = 0x31;
+  const distintos = [];
+  for (let i = 0; i < copia.length; i++) if (copia[i] !== original[i]) distintos.push(i);
+  if (distintos.length !== 1 || leerFuses(copia).valores[INSPECCION] !== '1') {
+    throw new Error('la copia difiere en algo más que la fuse de inspección');
+  }
+  return copia;
+}
+
+/** Copia lo instalado a `destino` (que no puede existir) y enciende la fuse de inspección. */
+function copiaParaSmoke(carpeta, destino) {
+  if (existsSync(destino)) throw new Error('el destino de la copia ya existe');
+  cpSync(carpeta, destino, { recursive: true });
+  const exe = path.join(destino, 'QAtlas.exe');
+  writeFileSync(exe, encenderInspeccion(readFileSync(exe)));
+  return [];
+}
+
+/** Un puerto libre de loopback, para fijarlo en la línea de comandos. */
+function puertoLibre() {
+  return new Promise((resolver, rechazar) => {
+    const servidor = net.createServer();
+    servidor.once('error', rechazar);
+    servidor.listen(0, '127.0.0.1', () => {
+      const direccion = servidor.address();
+      servidor.close(() => {
+        resolver(typeof direccion === 'object' && direccion ? direccion.port : 0);
+      });
+    });
+  });
+}
+
+/** ¿Acepta una conexión ese puerto en ese host? */
+function conecta(host, puerto) {
+  return new Promise((resolver) => {
+    const socket = net.connect({ host, port: puerto });
+    socket.once('connect', () => {
+      socket.destroy();
+      resolver(true);
+    });
+    socket.once('error', () => {
+      resolver(false);
+    });
+  });
+}
+
+/**
+ * Lanza el ejecutable con un argumento de depuración y lo observa hasta que sale (o 10 s):
+ * - puerto: un puerto fijo, sondeado sin pausa en 127.0.0.1 y ::1 mientras la app vive, y otra vez
+ *   después de que sale. Chromium podría abrirlo antes de que corra el código de la app.
+ * - pipe: pide Browser.getVersion por el pipe de entrada (fd 3) cada 20 ms y lee el de salida (fd 4).
+ * La carpeta de datos es temporal. Si sigue abierta, se cierra por su PID.
+ *
+ * @param {string} exe
+ * @param {'puerto' | 'pipe'} modo
+ */
+async function observarDepuracion(exe, modo) {
+  const datos = mkdtempSync(path.join(os.tmpdir(), 'qatlas-depuracion-'));
+  const puerto = modo === 'puerto' ? await puertoLibre() : 0;
+  const argumento =
+    modo === 'puerto' ? `--remote-debugging-port=${String(puerto)}` : '--remote-debugging-pipe';
+  const hijo = spawn(exe, [argumento], {
+    stdio: modo === 'pipe' ? ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] : 'ignore',
+    env: { ...process.env, LOCALAPPDATA: datos, APPDATA: path.join(datos, 'roaming') },
+  });
+  /** @type {number | null | undefined} */
+  let salida;
+  const termino = new Promise((resolver) => {
+    hijo.once('exit', (codigo) => {
+      salida = codigo;
+      resolver(undefined);
+    });
+  });
+  const limite = Date.now() + 10_000;
+  let intentos = 0;
+  let conexiones = 0;
+  let respuesta = false;
+  if (modo === 'puerto') {
+    while (salida === undefined && Date.now() < limite && conexiones === 0) {
+      for (const host of ['127.0.0.1', '::1']) {
+        intentos += 1;
+        if (await conecta(host, puerto)) conexiones += 1;
+      }
+    }
+  } else {
+    const [, , , entrada, salidaPipe] = hijo.stdio;
+    entrada?.on('error', () => undefined);
+    salidaPipe?.on('data', () => {
+      respuesta = true;
+    });
+    const pedir = () => {
+      entrada?.write('{"id":1,"method":"Browser.getVersion"}\0');
+    };
+    pedir();
+    const repetir = setInterval(pedir, 20);
+    while (salida === undefined && Date.now() < limite && !respuesta) {
+      await new Promise((resolver) => setTimeout(resolver, 10));
+    }
+    clearInterval(repetir);
+  }
+  const salioSola = salida !== undefined;
+  if (!salioSola && hijo.pid !== undefined) process.kill(hijo.pid);
+  await termino;
+  if (modo === 'puerto') {
+    for (const host of ['127.0.0.1', '::1']) if (await conecta(host, puerto)) conexiones += 1;
+  }
+  rmSync(datos, { recursive: true, force: true });
+  return { salioSola, salida: salioSola ? salida : null, intentos, conexiones, respuesta };
+}
+
+/**
+ * Lo que no cumple lo observado. `rechaza`: salió sola con 1, sin ninguna conexión ni respuesta, y con
+ * el puerto sondeado al menos una vez mientras vivía. `acepta` (el control): hubo conexión o respuesta.
+ *
+ * @param {'puerto' | 'pipe'} modo
+ * @param {{ salioSola: boolean, salida: number | null | undefined, intentos: number, conexiones: number, respuesta: boolean }} visto
+ * @param {string | undefined} esperado
+ */
+export function problemasDeDepuracion(modo, visto, esperado) {
+  const abierta = visto.conexiones > 0 || visto.respuesta;
+  if (esperado === 'acepta') {
+    return abierta ? [] : [`depuración remota (${modo}): el control no pudo conectarse`];
+  }
+  if (esperado !== 'rechaza') return ['se espera rechaza o acepta'];
+  const problemas = [];
+  if (abierta) problemas.push(`depuración remota (${modo}): se pudo conectar`);
+  if (!visto.salioSola || visto.salida !== 1)
+    problemas.push(`depuración remota (${modo}): no salió con 1`);
+  if (modo === 'puerto' && visto.intentos === 0)
+    problemas.push('depuración remota (puerto): no se llegó a sondear');
+  return problemas;
+}
+
+/** Puerto y pipe, uno después del otro. */
+async function probarDepuracion(exe, esperado) {
+  const problemas = [];
+  for (const modo of /** @type {const} */ (['puerto', 'pipe'])) {
+    const visto = await observarDepuracion(exe, modo);
+    console.log(`[instalado] ${modo}: ${JSON.stringify(visto)}`);
+    problemas.push(...problemasDeDepuracion(modo, visto, esperado));
+  }
+  return problemas;
+}
+
+/** Lee `--prueba <nombre>` de los argumentos. */
+function nombreDePrueba(argumentos) {
+  const i = argumentos.indexOf('--prueba');
+  const nombre = i >= 0 ? argumentos[i + 1] : undefined;
+  if (!nombre || !(nombre in PRUEBAS)) throw new Error('falta --prueba <nombre conocido>');
+  return nombre;
+}
+
+async function principal() {
+  const [orden, ...argumentos] = process.argv.slice(2);
+  if (orden === 'iniciar') {
+    const archivo = archivoDeResultados();
+    mkdirSync(path.dirname(archivo), { recursive: true });
+    writeFileSync(archivo, '');
+    console.log('[instalado] registro de resultados iniciado.');
+    return 0;
+  }
+  if (orden === 'resumen') {
+    const { ok, lineas } = resumenDePruebas(
+      leerResultados(),
+      /** @type {keyof typeof CONJUNTOS} */ (argumentos[0] ?? ''),
+    );
+    for (const linea of lineas) console.log(`[resumen] ${linea}`);
+    console.log(ok ? '[resumen] todas aprobadas.' : '[resumen] hubo pruebas sin aprobar.');
+    return ok ? 0 : 1;
+  }
+  if (orden === 'puede') {
+    const prueba = argumentos[0] ?? '';
+    const motivo = motivoParaNoProbar(prueba, leerResultados());
+    if (!motivo) return 0;
+    anotar([{ prueba, estado: 'no-probada', detalle: [motivo] }]);
+    return 1;
+  }
+  if (orden === 'registrar') {
+    const [prueba = '', codigo, ...motivo] = argumentos;
+    if (!(prueba in PRUEBAS)) throw new Error(`prueba desconocida: ${prueba}`);
+    anotar([
+      codigo === '0'
+        ? { prueba, estado: 'aprobada', detalle: [] }
+        : {
+            prueba,
+            estado: 'fallo',
+            detalle: [`salió con ${String(codigo)}`, ...(motivo.length ? [motivo.join(' ')] : [])],
+          },
+    ]);
+    return codigo === '0' ? 0 : 1;
+  }
+  /** @type {Comprobacion[]} */
+  let comprobaciones;
+  if (orden === 'instalado')
+    comprobaciones = comprobacionesDeLoInstalado(path.resolve(argumentos[0] ?? ''));
+  else if (orden === 'copia-smoke') {
+    comprobaciones = [
+      {
+        prueba: 'copia-smoke',
+        correr: () =>
+          copiaParaSmoke(path.resolve(argumentos[0] ?? ''), path.resolve(argumentos[1] ?? '')),
+      },
+    ];
+  } else if (orden === 'sin-regla') {
+    comprobaciones = [
+      {
+        prueba: 'sin-regla',
+        correr: () => {
+          const cantidad = leerReglas().length;
+          return cantidad === 0 ? [] : [`quedan ${String(cantidad)} reglas después de desinstalar`];
+        },
+      },
+    ];
+  } else if (orden === 'depuracion') {
+    comprobaciones = [
+      {
+        prueba: nombreDePrueba(argumentos),
+        correr: () => probarDepuracion(path.resolve(argumentos[0] ?? ''), argumentos[1]),
+      },
+    ];
+  } else {
+    console.error(
+      'uso: probar-instalado.mjs iniciar|instalado|depuracion|copia-smoke|sin-regla|puede|registrar|resumen …',
+    );
+    return 1;
+  }
+  const nuevos = await correrComprobaciones(comprobaciones, leerResultados());
+  anotar(nuevos);
+  return nuevos.every((r) => r.estado === 'aprobada') ? 0 : 1;
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try {
+    process.exitCode = await principal();
+  } catch (error) {
+    console.error(
+      `[instalado] no se pudo probar: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    process.exitCode = 1;
+  }
+}

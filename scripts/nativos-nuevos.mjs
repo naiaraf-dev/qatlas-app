@@ -126,9 +126,17 @@ function nombreDeClave(lock, clave) {
 function declara(lock, padre, hijo) {
   return Object.entries(lock.packages ?? {}).some(([clave, entrada]) => {
     if (nombreDeClave(lock, clave) !== padre) return false;
+    // npm (7 o más nuevo) instala las peer obligatorias, y `npm ls` las muestra en la cadena; una peer
+    // marcada como opcional (peerDependenciesMeta) no se instala por esta vía.
+    const peerObligatorias = Object.fromEntries(
+      Object.entries(entrada.peerDependencies ?? {}).filter(
+        ([peer]) => entrada.peerDependenciesMeta?.[peer]?.optional !== true,
+      ),
+    );
     const deps = {
       ...entrada.dependencies,
       ...entrada.optionalDependencies,
+      ...peerObligatorias,
       // Las de desarrollo solo cuentan en la raíz y los workspaces: las de un paquete no se instalan.
       ...(clave.includes('node_modules/') ? {} : entrada.devDependencies),
     };

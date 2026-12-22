@@ -91,6 +91,53 @@ export function guardarConfiguracion(base: BaseCifrada, cambios: Partial<Configu
     .run();
 }
 
+/** La última verificación completa del navegador instalado (D5), o null. Un valor raro cuenta como null. */
+export function leerInstalacionVerificada(
+  base: BaseCifrada,
+): { version: string; chromeSha256: string } | null {
+  const fila = orm(base)
+    .select({ valor: configuracion.instalacionVerificada })
+    .from(configuracion)
+    .get();
+  if (!fila?.valor) return null;
+  try {
+    const dato: unknown = JSON.parse(fila.valor);
+    if (
+      typeof dato === 'object' &&
+      dato !== null &&
+      'version' in dato &&
+      'chromeSha256' in dato &&
+      typeof dato.version === 'string' &&
+      typeof dato.chromeSha256 === 'string' &&
+      /^[0-9a-f]{64}$/.test(dato.chromeSha256)
+    ) {
+      return { version: dato.version, chromeSha256: dato.chromeSha256 };
+    }
+  } catch {
+    // Ilegible: como si nunca se hubiera verificado (se verifica completa otra vez).
+  }
+  return null;
+}
+
+export function guardarInstalacionVerificada(
+  base: BaseCifrada,
+  verificacion: { version: string; chromeSha256: string },
+): void {
+  const fila = orm(base).select({ id: configuracion.id }).from(configuracion).get();
+  if (!fila) throw new ErrorBoveda('BASE_INVALIDA');
+  orm(base)
+    .update(configuracion)
+    .set({
+      instalacionVerificada: JSON.stringify({
+        version: verificacion.version,
+        chromeSha256: verificacion.chromeSha256,
+      }),
+      updatedAt: new Date().toISOString(),
+    })
+    .where(eq(configuracion.id, fila.id))
+    .run();
+}
+
 export interface Lapida {
   proyectoId: string;
   eliminadoEn: string;

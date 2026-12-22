@@ -36,7 +36,7 @@ const RESUMEN: ResumenEjecucion = {
 };
 
 const DATOS: DatosInforme = {
-  proyecto: 'Lexora <b>',
+  proyecto: 'Tienda Demo <b>',
   ejecucion: {
     id: '00000000-0000-4000-8000-000000000001',
     rol: null,
@@ -100,7 +100,7 @@ describe('Reporte de ejecución: un solo archivo, sin nada de afuera (EXP-04)', 
   it('el texto del sitio y del proyecto se escapa', () => {
     expect(html).not.toContain('<img src=x');
     expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;');
-    expect(html).toContain('Lexora &lt;b&gt;');
+    expect(html).toContain('Tienda Demo &lt;b&gt;');
   });
 
   it('título genérico y fuentes incrustadas', () => {

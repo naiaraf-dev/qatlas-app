@@ -10,6 +10,7 @@
  * dependiendo de la revisión.
  */
 import { execFileSync, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -110,6 +111,68 @@ function reglasDeMaquina(valores: ValoresMaquina): { regla: string; patron: RegE
   return reglas;
 }
 
+/**
+ * Emails de terceros aceptados, con su par exacto paquete@versión (`emails-de-terceros.json`): el aviso
+ * de obsolescencia que npm copia al lockfile puede traer el email público del autor del paquete. Se
+ * guarda el SHA-256 del email, no el email. Solo cuenta en una línea `"deprecated"` de
+ * `package-lock.json` que pertenece a ese paquete en esa versión, y solo para la regla de emails.
+ */
+interface ParAprobado {
+  paquete: string;
+  version: string;
+  emailSha256: string;
+  motivo: string;
+}
+const PARES_APROBADOS = (
+  JSON.parse(readFileSync(path.join(RAIZ, 'security-tests/emails-de-terceros.json'), 'utf8')) as {
+    pares: ParAprobado[];
+  }
+).pares;
+
+/** El paquete y la versión de una línea del lockfile, si está dentro de una entrada de paquete. */
+interface UbicacionEnLockfile {
+  paquete: string;
+  version: string;
+}
+
+/** Para cada línea del lockfile, a qué entrada pertenece (la clave `node_modules/...` y su `version`). */
+export function ubicacionesDelLockfile(lineas: string[]): (UbicacionEnLockfile | null)[] {
+  let paquete: string | null = null;
+  let version: string | null = null;
+  return lineas.map((linea) => {
+    const clave = /^ {4}"((?:[^"]*\/)?node_modules\/[^"]+)": \{\s*$/.exec(linea);
+    if (clave) {
+      paquete = (clave[1] ?? '').replace(/^.*node_modules\//, '');
+      version = null;
+      return null;
+    }
+    if (/^ {4}[}"]/.test(linea)) {
+      paquete = null;
+      version = null;
+      return null;
+    }
+    const conVersion = /^ {6}"version": "([^"]+)",?\s*$/.exec(linea);
+    if (conVersion && paquete) version = conVersion[1] ?? null;
+    return paquete && version ? { paquete, version } : null;
+  });
+}
+
+export function emailDeTerceroAprobado(
+  email: string,
+  linea: string,
+  ubicacion: UbicacionEnLockfile | null | undefined,
+  pares: ParAprobado[] = PARES_APROBADOS,
+): boolean {
+  if (!ubicacion || !/^\s*"deprecated": "/.test(linea)) return false;
+  const hash = createHash('sha256').update(email.toLowerCase()).digest('hex');
+  return pares.some(
+    (par) =>
+      par.paquete === ubicacion.paquete &&
+      par.version === ubicacion.version &&
+      par.emailSha256 === hash,
+  );
+}
+
 function emailPermitido(email: string, dominio: string): boolean {
   const d = dominio.toLowerCase();
   return (
@@ -119,9 +182,20 @@ function emailPermitido(email: string, dominio: string): boolean {
 }
 
 /** Reglas que se incumplen en una línea, sin el contenido encontrado. */
+/**
+ * Nombres que no pueden aparecer en ningún archivo versionado, en ninguna forma (mayúsculas, dominios,
+ * pegados a otra palabra): el de un proyecto real. Se arma por partes para que este archivo no lo
+ * contenga. Los datos de ejemplo usan «Tienda Demo» y tienda-demo.test.
+ */
+const NOMBRES_PROHIBIDOS: { regla: string; patron: RegExp }[] = [
+  { regla: 'nombre de un proyecto real', patron: new RegExp(['lex', 'ora'].join(''), 'i') },
+];
+
 function reglasIncumplidas(
   linea: string,
   deMaquina: { regla: string; patron: RegExp }[],
+  ubicacion: UbicacionEnLockfile | null = null,
+  pares: ParAprobado[] = PARES_APROBADOS,
 ): string[] {
   const incumplidas = new Set<string>();
   for (const patron of RUTAS_DE_USUARIO) {
@@ -132,9 +206,14 @@ function reglasIncumplidas(
     }
   }
   for (const [email, dominio] of linea.matchAll(EMAIL)) {
-    if (!emailPermitido(email, dominio ?? '')) incumplidas.add('email no permitido');
+    if (
+      !emailPermitido(email, dominio ?? '') &&
+      !emailDeTerceroAprobado(email, linea, ubicacion, pares)
+    ) {
+      incumplidas.add('email no permitido');
+    }
   }
-  for (const { regla, patron } of deMaquina) {
+  for (const { regla, patron } of [...deMaquina, ...NOMBRES_PROHIBIDOS]) {
     if (patron.test(linea)) incumplidas.add(regla);
   }
   return [...incumplidas];
@@ -178,14 +257,97 @@ describe('Datos personales en el repositorio', () => {
       }
       const texto = leerSiEsTexto(archivo);
       if (texto === null) continue;
-      texto.split('\n').forEach((linea, i) => {
-        for (const regla of reglasIncumplidas(linea, deMaquina)) {
+      const lineas = texto.split('\n');
+      // Solo en el lockfile una línea puede pertenecer a un paquete@versión aprobado.
+      const ubicaciones =
+        archivo === 'package-lock.json' ? ubicacionesDelLockfile(lineas) : lineas.map(() => null);
+      lineas.forEach((linea, i) => {
+        for (const regla of reglasIncumplidas(linea, deMaquina, ubicaciones[i])) {
           hallazgos.push(`${archivo}:${i + 1}: ${regla}`);
         }
       });
     }
     // El mensaje solo lleva archivo, línea y regla: los logs del CI son públicos.
     expect(hallazgos).toEqual([]);
+  });
+});
+
+describe('Emails de terceros en el lockfile (lista exacta)', () => {
+  // Un email inventado, armado por partes: no es de nadie.
+  const email = ['autora-de-un-paquete', 'example.org'].join('@');
+  const pares: ParAprobado[] = [
+    {
+      paquete: 'glob',
+      version: '7.2.3',
+      emailSha256: createHash('sha256').update(email).digest('hex'),
+      motivo: 'prueba',
+    },
+  ];
+  const aviso = `      "deprecated": "Ya no se mantiene. Soporte: ${email}",`;
+  const glob723 = { paquete: 'glob', version: '7.2.3' };
+  const reglas = (linea: string, ubicacion: UbicacionEnLockfile | null) =>
+    reglasIncumplidas(linea, [], ubicacion, pares);
+
+  it('control positivo: el par aprobado en su línea "deprecated" no cuenta', () => {
+    expect(reglas(aviso, glob723)).toEqual([]);
+  });
+
+  it('el mismo email en otro campo de la misma entrada cuenta', () => {
+    expect(reglas(`      "author": "${email}",`, glob723)).toEqual(['email no permitido']);
+  });
+
+  it('el mismo email en otro archivo cuenta', () => {
+    expect(reglas(aviso, null)).toEqual(['email no permitido']);
+  });
+
+  it('una ruta de usuario en el aviso aprobado sigue contando', () => {
+    const conRuta = `      "deprecated": "Soporte: ${email}. Ver C:\\\\Users\\\\zoe\\\\notas",`;
+    expect(reglas(conRuta, glob723)).toEqual(['ruta de usuario con un nombre no permitido']);
+  });
+
+  it('el mismo email con otra versión de glob cuenta', () => {
+    expect(reglas(aviso, { paquete: 'glob', version: '7.2.0' })).toEqual(['email no permitido']);
+  });
+
+  it('otro email en el aviso del par aprobado cuenta', () => {
+    const otro = ['otra-persona', 'example.org'].join('@');
+    expect(reglas(aviso.replace(email, otro), glob723)).toEqual(['email no permitido']);
+  });
+
+  it('ubica cada línea del lockfile en su paquete@versión', () => {
+    const lineas = [
+      '  "packages": {',
+      '    "node_modules/glob": {',
+      '      "version": "7.2.3",',
+      aviso,
+      '    },',
+      '    "node_modules/a/node_modules/glob": {',
+      '      "version": "7.2.0",',
+      aviso,
+      '    }',
+    ];
+    const ubicaciones = ubicacionesDelLockfile(lineas);
+    expect(ubicaciones[3]).toEqual(glob723);
+    expect(ubicaciones[7]).toEqual({ paquete: 'glob', version: '7.2.0' });
+    expect(ubicaciones[4]).toBeNull();
+  });
+
+  it('cada par de la lista existe en el lockfile, con un email en su aviso y su motivo', () => {
+    const lock = JSON.parse(readFileSync(path.join(RAIZ, 'package-lock.json'), 'utf8')) as {
+      packages: Record<string, { version?: string; deprecated?: string }>;
+    };
+    for (const par of PARES_APROBADOS) {
+      expect(par.motivo.length).toBeGreaterThan(20);
+      const entradas = Object.entries(lock.packages).filter(
+        ([clave, e]) => clave.endsWith(`node_modules/${par.paquete}`) && e.version === par.version,
+      );
+      const hashes = entradas.flatMap(([, e]) =>
+        [...(e.deprecated ?? '').matchAll(EMAIL)].map(([encontrado]) =>
+          createHash('sha256').update(encontrado.toLowerCase()).digest('hex'),
+        ),
+      );
+      expect(hashes, `${par.paquete}@${par.version}`).toContain(par.emailSha256);
+    }
   });
 });
 
@@ -331,6 +493,21 @@ describe('Datos personales · el detector funciona', () => {
       'carpeta personal de la máquina',
     );
     expect(reglasIncumplidas('el admin del sistema', reglas)).toEqual([]);
+  });
+
+  it('detecta el nombre del proyecto real en cualquier forma, y no el nombre de ejemplo', () => {
+    const nombre = ['Lex', 'ora'].join('');
+    for (const linea of [
+      `proyecto: '${nombre}'`,
+      `https://app.${nombre.toLowerCase()}.test/`,
+      `${nombre.toUpperCase()}.Test`,
+      `evil${nombre.toLowerCase()}.test`,
+    ]) {
+      expect(reglasIncumplidas(linea, []), linea).toContain('nombre de un proyecto real');
+    }
+    expect(
+      reglasIncumplidas("proyecto: 'Tienda Demo' en https://app.tienda-demo.test/", []),
+    ).toEqual([]);
   });
 
   it('el resultado nunca incluye el valor encontrado', () => {

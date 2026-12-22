@@ -61,6 +61,25 @@ interface Lanzamiento {
 /** Sin comentarios de línea: un ejemplo en un comentario no es código. */
 const sinComentarios = (texto: string) => texto.replace(/^\s*(\/\/|\*).*$/gm, '');
 
+/**
+ * Los `executablePath:` que no se permiten. La única excepción: dentro de un `electron.launch(...)` de
+ * `e2e/lanzar.ts`, que abre la app (no un navegador): la copia instalada del job de Windows (D9).
+ */
+export function executablePathsNoPermitidos(texto: string, archivo: string): number[] {
+  const codigo = sinComentarios(texto);
+  const permitidos: [number, number][] = [];
+  if (archivo === 'e2e/lanzar.ts') {
+    for (const m of codigo.matchAll(/\belectron\.launch\s*\(/g)) {
+      const abre = m.index + m[0].length - 1;
+      permitidos.push([abre, abre + argumentos(codigo, abre).length + 1]);
+    }
+  }
+  return [...codigo.matchAll(/\bexecutablePath\s*:/g)]
+    .map((m) => m.index)
+    .filter((i) => !permitidos.some(([desde, hasta]) => i > desde && i < hasta))
+    .map((i) => codigo.slice(0, i).split('\n').length);
+}
+
 /** Cada lanzamiento de un navegador de Playwright, con sus argumentos. */
 export function lanzamientos(texto: string, archivo: string): Lanzamiento[] {
   const codigo = sinComentarios(texto);
@@ -176,7 +195,9 @@ describe('el navegador de pruebas es siempre el de la app', () => {
     const problemas: string[] = [];
     for (const ruta of archivos) {
       const texto = readFileSync(ruta, 'utf8');
-      if (/\bexecutablePath:/.test(texto)) problemas.push(`${relativa(ruta)}: executablePath`);
+      for (const linea of executablePathsNoPermitidos(texto, relativa(ruta))) {
+        problemas.push(`${relativa(ruta)}:${String(linea)}: executablePath`);
+      }
       for (const m of texto.matchAll(/\bchannel:\s*'([^']+)'/g)) {
         if (m[1] !== 'chromium') problemas.push(`${relativa(ruta)}: channel ${m[1] ?? ''}`);
       }
@@ -185,6 +206,22 @@ describe('el navegador de pruebas es siempre el de la app', () => {
       }
     }
     expect(problemas).toEqual([]);
+  });
+
+  it('executablePath: solo en el electron.launch de e2e/lanzar.ts (la app, no un navegador)', () => {
+    const lanzar = readFileSync(path.join(RAIZ, 'e2e/lanzar.ts'), 'utf8');
+    // El de verdad está y se permite.
+    expect(lanzar).toMatch(/electron\.launch\(\{[\s\S]*executablePath: EJECUTABLE/);
+    expect(executablePathsNoPermitidos(lanzar, 'e2e/lanzar.ts')).toEqual([]);
+    // Control: el mismo executablePath en un chromium.launch del mismo archivo falla.
+    const enChromium = `${lanzar}\nawait chromium.launch({ ...(EJECUTABLE ? { executablePath: EJECUTABLE } : {}) });\n`;
+    expect(executablePathsNoPermitidos(enChromium, 'e2e/lanzar.ts')).toHaveLength(1);
+    // Control: el mismo electron.launch en otro archivo falla.
+    expect(executablePathsNoPermitidos(lanzar, 'e2e/otro.ts')).toHaveLength(1);
+    // Control: fuera de cualquier lanzamiento, falla.
+    expect(
+      executablePathsNoPermitidos('const o = { executablePath: x };', 'e2e/lanzar.ts'),
+    ).toHaveLength(1);
   });
 
   it("los fixtures de Playwright Test también usan channel: 'chromium'", () => {

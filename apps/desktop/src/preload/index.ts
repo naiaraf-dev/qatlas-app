@@ -15,9 +15,11 @@ const invoke = (channel: IpcChannel, payload?: unknown): Promise<never> =>
 const api: QatlasApi = {
   app: {
     getInfo: () => invoke('app:getInfo'),
+    avisosDeTerceros: () => invoke('app:avisosDeTerceros'),
   },
   security: {
     getStatus: () => invoke('security:getStatus'),
+    firewall: () => invoke('security:firewall'),
   },
   appearance: {
     get: () => invoke('appearance:get'),

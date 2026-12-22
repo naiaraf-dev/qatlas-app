@@ -95,6 +95,66 @@ describe('TS-08 · Validación de la entrada', () => {
 });
 
 describe('TS-08 · Validación de la salida', () => {
+  it('los avisos de terceros (D11): sin parámetros, y nada fuera de lo declarado', async () => {
+    const avisos = createIpcHandler(
+      'app:avisosDeTerceros',
+      () => ({ disponible: true as const, texto: 'avisos' }),
+      { isAllowedSender },
+    );
+    expect(await avisos(fromApp, undefined)).toEqual({
+      ok: true,
+      data: { disponible: true, texto: 'avisos' },
+    });
+    expect(await avisos(fromApp, { ruta: 'C:\\Windows\\win.ini' })).toEqual({
+      ok: false,
+      error: 'ENTRADA_INVALIDA',
+    });
+    const conRuta = createIpcHandler(
+      'app:avisosDeTerceros',
+      () =>
+        ({ disponible: true, texto: 'avisos', ruta: 'C:\\Users\\ana' }) as unknown as {
+          disponible: true;
+          texto: string;
+        },
+      { isAllowedSender },
+    );
+    expect((await conRuta(fromApp, undefined)).ok).toBe(false);
+  });
+
+  it('el firewall (D7 a): sin parámetros, solo los estados declarados, y nunca una ruta ni la salida de reg.exe', async () => {
+    let llamadas = 0;
+    const firewall = createIpcHandler(
+      'security:firewall',
+      () => {
+        llamadas++;
+        return { estado: 'apagado' as const, perfiles: ['publico' as const] };
+      },
+      { isAllowedSender },
+    );
+    expect(await firewall(fromApp, undefined)).toEqual({
+      ok: true,
+      data: { estado: 'apagado', perfiles: ['publico'] },
+    });
+    // Nada de la interfaz llega al handler (ni, por él, a reg.exe).
+    for (const pedido of [{ clave: 'HKCU\\x' }, { argumentos: ['/s'] }, 'HKLM']) {
+      expect(await firewall(fromApp, pedido)).toEqual({ ok: false, error: 'ENTRADA_INVALIDA' });
+    }
+    expect(llamadas).toBe(1);
+    for (const respuesta of [
+      { estado: 'encendido', salida: 'HKEY_LOCAL_MACHINE\\SYSTEM' },
+      { estado: 'apagado', perfiles: [] },
+      { estado: 'apagado', perfiles: ['otro'] },
+      { estado: 'otro' },
+    ]) {
+      const fuga = createIpcHandler(
+        'security:firewall',
+        () => respuesta as unknown as { estado: 'encendido' },
+        { isAllowedSender },
+      );
+      expect((await fuga(fromApp, undefined)).ok, JSON.stringify(respuesta)).toBe(false);
+    }
+  });
+
   it('si un handler devuelve un campo no declarado (por ejemplo, un secreto), se bloquea', async () => {
     const leaky = createIpcHandler(
       'privacy:listConnections',
@@ -264,10 +324,10 @@ describe('TS-08 · Canales de proyectos y credenciales', () => {
   const ID = '6f1c2b3a-4d5e-4f60-8a7b-9c0d1e2f3a4b';
   const OTRO_ID = '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
   const PROYECTO = {
-    nombre: 'Lexora',
+    nombre: 'Tienda Demo',
     descripcion: '',
-    urlBase: 'https://app.lexora.test/',
-    dominios: ['app.lexora.test'],
+    urlBase: 'https://app.tienda-demo.test/',
+    dominios: ['app.tienda-demo.test'],
     maxRps: 2,
     maxPaginas: 200,
     maxProfundidad: 5,
@@ -290,7 +350,7 @@ describe('TS-08 · Canales de proyectos y credenciales', () => {
     rol: 'admin',
     estrategia: 'formulario',
     usuario: 'ana@example.com',
-    urlLogin: 'https://app.lexora.test/login',
+    urlLogin: 'https://app.tienda-demo.test/login',
     pasosLogin: [{ accion: 'click', selector: 'button' }],
   };
   const RESUMEN_CREDENCIAL = {
@@ -299,7 +359,7 @@ describe('TS-08 · Canales de proyectos y credenciales', () => {
     rol: 'admin',
     estrategia: 'formulario',
     usuario: 'ana@example.com',
-    urlLogin: 'https://app.lexora.test/login',
+    urlLogin: 'https://app.tienda-demo.test/login',
     pasosLogin: [],
     indicadorExito: null,
     secretoConfigurado: true,
@@ -327,7 +387,7 @@ describe('TS-08 · Canales de proyectos y credenciales', () => {
     ['validar una edición', 'proyectos:validar', { proyecto: PROYECTO, id: ID }],
     ['crear', 'proyectos:crear', { proyecto: PROYECTO, aceptacion: ACEPTACION }],
     ['actualizar', 'proyectos:actualizar', { id: ID, proyecto: PROYECTO }],
-    ['eliminar', 'proyectos:eliminar', { id: ID, nombreConfirmacion: 'Lexora' }],
+    ['eliminar', 'proyectos:eliminar', { id: ID, nombreConfirmacion: 'Tienda Demo' }],
     ['aceptar', 'proyectos:aceptarAutorizacion', { id: ID, aceptacion: ACEPTACION }],
     ['credencial nueva', 'credenciales:guardar', { ...CREDENCIAL, secreto: 'x' }],
     ['editar credencial', 'credenciales:guardar', { ...CREDENCIAL, credencialId: OTRO_ID }],
@@ -779,7 +839,7 @@ describe('TS-08 · Ejecuciones y prueba de login', () => {
       rol: 'admin',
       estrategia: 'formulario',
       usuario: 'ana@example.com',
-      urlLogin: 'https://app.lexora.test/login',
+      urlLogin: 'https://app.tienda-demo.test/login',
       pasosLogin: [],
       secreto: 'x',
     };
@@ -831,7 +891,7 @@ describe('TS-08 · Escaneo: hallazgos y progreso', () => {
     tipo: 'accesibilidad',
     severidad: 'alta',
     titulo: 'Accesibilidad: imagen sin texto alternativo',
-    url: 'https://app.lexora.test/x',
+    url: 'https://app.tienda-demo.test/x',
     urlOrigen: null,
     detalle: 'img.logo',
     secretosRedactados: 0,
@@ -856,7 +916,7 @@ describe('TS-08 · Escaneo: hallazgos y progreso', () => {
     const valido = {
       ejecucionId: '00000000-0000-4000-8000-000000000001',
       estado: 'en-curso',
-      paginaActual: 'https://app.lexora.test/x',
+      paginaActual: 'https://app.tienda-demo.test/x',
       paginasVisitadas: 1,
       hallazgos: 0,
       conexionesBloqueadas: 0,
@@ -1007,7 +1067,7 @@ describe('TS-08 · Hallazgos y comparación (semana 8)', () => {
   const FILA = {
     id: ID,
     proyectoId: OTRO,
-    proyectoNombre: 'Lexora',
+    proyectoNombre: 'Tienda Demo',
     tipo: 'accesibilidad',
     severidad: 'baja',
     severidadManual: false,

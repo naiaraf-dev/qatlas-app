@@ -197,7 +197,7 @@ export function PrimerInicio({ onListo }: { onListo: () => void }) {
         {carpetaSincronizada && (
           <Aviso tono="advertencia">
             La carpeta de datos parece estar sincronizada con la nube. La bóveda está cifrada, pero
-            se subiría a un servicio externo. Elegir otra ubicación llega en la semana 10.
+            se subiría a un servicio externo. Elegir otra ubicación. Llega en: fase 2.
           </Aviso>
         )}
         <CampoContrasena
@@ -236,7 +236,7 @@ export function PrimerInicio({ onListo }: { onListo: () => void }) {
 
         <Casilla
           etiqueta="Buscar actualizaciones."
-          ayuda="Llega en: semana 10. Hasta entonces, desactivado."
+          ayuda="Llega en: fase 2. Por ahora, la versión nueva se descarga a mano."
           deshabilitada
         />
 

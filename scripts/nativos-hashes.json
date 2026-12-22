@@ -32,13 +32,13 @@
     }
   },
   "@rolldown/binding-win32-x64-msvc": {
-    "1.2.15": {
-      "rolldown-binding.win32-x64-msvc.node": "d43e03f44c3351f8f75dcc535b5cdc79b231ed27401b9612095b2a321fc20d85"
+    "1.2.18": {
+      "rolldown-binding.win32-x64-msvc.node": "2aa1941052c95d82f29b09a9ccd8b22fc3d2ad8214653602071ebd8f12116176"
     }
   },
   "@rolldown/binding-linux-x64-gnu": {
-    "1.2.15": {
-      "rolldown-binding.linux-x64-gnu.node": "4ce83b61f7e4e8045bbc838891204936e0eedf091ffb5d765af680751d24ed75"
+    "1.2.18": {
+      "rolldown-binding.linux-x64-gnu.node": "aa33762a986a82647ac16b84264d1be4cc445b83f881be61d5dc386d901c67c4"
     }
   },
   "@tailwindcss/oxide-win32-x64-msvc": {

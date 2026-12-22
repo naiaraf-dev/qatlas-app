@@ -60,6 +60,20 @@ export function binariosDe(carpeta) {
 }
 
 /**
+ * Los `.node` de `build/`: los dos cargadores los prefieren a `prebuilds/` (argon2 por node-gyp-build;
+ * SQLCipher mira antes `build/Debug` y `build/Release`). En node_modules no tiene que haber ninguno: el
+ * instalador los pone solo mientras se arma (construir-instalador.mjs) y los saca al terminar.
+ */
+export function compiladosSueltos(carpeta) {
+  const base = path.join(carpeta, 'build');
+  if (!existsSync(base)) return [];
+  return readdirSync(base, { recursive: true, withFileTypes: true })
+    .filter((e) => e.isFile() && e.name.endsWith('.node'))
+    .map((e) => path.relative(carpeta, path.join(e.parentPath, e.name)).split(path.sep).join('/'))
+    .sort();
+}
+
+/**
  * Compara lo instalado con el registro. Devuelve los problemas (vacío si todo coincide): una versión
  * sin registrar, un binario que no está en el registro, uno registrado que falta, o un hash distinto.
  */
@@ -76,6 +90,11 @@ export function verificarInstalados(raiz, registro = leerRegistro(raiz)) {
           `${paquete} ${version}: versión no registrada en scripts/nativos-hashes.json`,
         );
         continue;
+      }
+      for (const archivo of compiladosSueltos(carpeta)) {
+        problemas.push(
+          `${paquete} ${version}: ${archivo} se cargaría antes que prebuilds/ y no está en el registro`,
+        );
       }
       const instalados = binariosDe(carpeta);
       for (const archivo of instalados) {

@@ -6,10 +6,14 @@
  * de publicación entre las claves del registro. El registro sirve las atestaciones con
  * `Cache-Control: max-age` de un año, npm las guarda en su caché, y `actions/setup-node` (`cache: npm`)
  * restaura esa caché en cada corrida con el mismo lockfile. Una respuesta incompleta guardada una vez se
- * reusaría en todas. Esto la muestra: paquete, tipos de atestación, `keyid` y cuándo se guardó.
+ * reusaría en todas. Esto la muestra: paquete, tipos de atestación, `keyid`, cuándo se guardó y los
+ * encabezados `date` y `last-modified` con los que llegó (el CDN del registro también la guarda: un
+ * `last-modified` viejo dice cuándo se generó la copia que sirvió).
  *
  *   node scripts/diagnostico-atestaciones.mjs --cache <carpeta de la caché de npm>
  *   node scripts/diagnostico-atestaciones.mjs --cache <carpeta> --todos   también las completas
+ *   node scripts/diagnostico-atestaciones.mjs --cache <carpeta> --paquete pkijs@3.4.3   también ese, aunque
+ *     esté completo (o «no está en la caché»); se puede repetir
  *
  * Sin rutas en la salida: el log del CI es público.
  */
@@ -92,12 +96,38 @@ export function atestacionesEnCache(cache) {
     const analisis = existsSync(ruta)
       ? analizarAtestaciones(readFileSync(ruta, 'utf8'))
       : { tipos: [], keyids: [], completa: false, motivo: 'falta el contenido en la caché' };
+    const encabezados = entrada.metadata?.resHeaders ?? {};
     return {
       paquete: entrada.paquete,
       guardada: new Date(entrada.time ?? 0).toISOString(),
+      fecha: typeof encabezados.date === 'string' ? encabezados.date : null,
+      modificada:
+        typeof encabezados['last-modified'] === 'string' ? encabezados['last-modified'] : null,
       ...analisis,
     };
   });
+}
+
+/**
+ * Las líneas del diagnóstico: el resumen; después las incompletas (o todas, con `todos`) y los paquetes
+ * pedidos, completos o no, sin repetir. Un paquete pedido que no está en la caché se dice: nunca se omite.
+ */
+export function lineasDelDiagnostico(todas, { todos = false, paquetes = [] } = {}) {
+  const incompletas = todas.filter((a) => !a.completa);
+  const lineas = [
+    `[atestaciones] ${String(todas.length)} respuestas de atestaciones en la caché de npm; ${String(incompletas.length)} incompletas.`,
+  ];
+  const elegidas = (todos ? todas : incompletas).slice();
+  for (const paquete of paquetes) {
+    const encontrada = todas.find((a) => a.paquete === paquete);
+    if (!encontrada) lineas.push(`[atestaciones] ${paquete} · no está en la caché`);
+    else if (!elegidas.includes(encontrada)) elegidas.push(encontrada);
+  }
+  for (const a of elegidas)
+    lineas.push(
+      `[atestaciones] ${a.paquete} · guardada ${a.guardada} · date: ${a.fecha ?? '?'} · last-modified: ${a.modificada ?? '?'} · ${a.motivo ?? 'completa'} · tipos: ${a.tipos.map((t) => t.replace(/^https:\/\//, '')).join(', ') || 'ninguno'} · keyid: ${a.keyids.join(', ') || 'ninguno'}`,
+    );
+  return lineas;
 }
 
 function principal() {
@@ -108,16 +138,15 @@ function principal() {
     console.log('[atestaciones] Falta --cache: no hay nada que mirar.');
     return;
   }
-  const todas = atestacionesEnCache(path.resolve(cache));
-  const incompletas = todas.filter((a) => !a.completa);
-  console.log(
-    `[atestaciones] ${String(todas.length)} respuestas de atestaciones en la caché de npm; ${String(incompletas.length)} incompletas.`,
+  const paquetes = argumentos.flatMap((a, j) =>
+    a === '--paquete' && argumentos[j + 1] ? [argumentos[j + 1]] : [],
   );
-  for (const a of argumentos.includes('--todos') ? todas : incompletas) {
-    console.log(
-      `[atestaciones] ${a.paquete} · guardada ${a.guardada} · ${a.motivo ?? 'completa'} · tipos: ${a.tipos.map((t) => t.replace(/^https:\/\//, '')).join(', ') || 'ninguno'} · keyid: ${a.keyids.join(', ') || 'ninguno'}`,
-    );
-  }
+  const todas = atestacionesEnCache(path.resolve(cache));
+  for (const linea of lineasDelDiagnostico(todas, {
+    todos: argumentos.includes('--todos'),
+    paquetes,
+  }))
+    console.log(linea);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url))

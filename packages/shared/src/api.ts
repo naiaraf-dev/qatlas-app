@@ -7,9 +7,11 @@ import type { IpcRequest, IpcResponse, IpcResult, ProgresoEjecucion } from './ip
 export interface QatlasApi {
   app: {
     getInfo(): Promise<IpcResult<IpcResponse<'app:getInfo'>>>;
+    avisosDeTerceros(): Promise<IpcResult<IpcResponse<'app:avisosDeTerceros'>>>;
   };
   security: {
     getStatus(): Promise<IpcResult<IpcResponse<'security:getStatus'>>>;
+    firewall(): Promise<IpcResult<IpcResponse<'security:firewall'>>>;
   };
   appearance: {
     get(): Promise<IpcResult<IpcResponse<'appearance:get'>>>;

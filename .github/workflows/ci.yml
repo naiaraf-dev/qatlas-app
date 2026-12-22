@@ -31,6 +31,12 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      # npm exacto de packageManager, con Corepack (ADR 040): lo baja del registro y verifica la firma del
+      # registro con las claves que trae Corepack, y el tarball contra el integrity firmado. Si no coincide, falla.
+      - name: npm de packageManager
+        run: corepack enable npm
+      - name: Versión de npm
+        run: node scripts/version-de-npm.mjs "$(npm --version)"
       # .npmrc tiene ignore-scripts=true: ningún paquete ejecuta código al instalarse.
       - run: npm ci
       # Las respuestas de atestaciones que trae la caché de npm (restaurada por setup-node): solo las muestra,
@@ -41,7 +47,16 @@ jobs:
       # el registro lo que tiene en caché (las atestaciones se cachean un año), así que se verifica contra
       # lo que el registro sirve hoy. La verificación es la misma: nada se saltea.
       - name: Firmas de los paquetes
+        id: firmas
         run: npm audit signatures --prefer-online
+      # Después de las firmas, pasen o fallen: qué respuestas de atestaciones acaba de recibir npm (las guarda
+      # en su caché aun con --prefer-online), y siempre la de pkijs@3.4.3, que el registro sirvió sin la
+      # atestación de publicación en dos corridas y completa en otra. Así hay una buena y una mala para
+      # comparar (date, last-modified). Solo lee; la caché de un job que falla no se guarda (setup-node:
+      # post-if: success()), así que el reintento vuelve a pedirlas al registro (ADR 044).
+      - name: Atestaciones recibidas (después de las firmas)
+        if: ${{ !cancelled() && (steps.firmas.outcome == 'success' || steps.firmas.outcome == 'failure') }}
+        run: node scripts/diagnostico-atestaciones.mjs --cache "$(npm config get cache)" --paquete pkijs@3.4.3
       # Cada .node de cada plataforma, contra el registro revisado (ADR 007).
       - name: Módulos nativos registrados
         run: npm run nativos:verificar
@@ -68,8 +83,45 @@ jobs:
         run: npx vitest run --project unit
       - name: Cobertura de crypto (RNF-11)
         run: npm run test:coverage
+      # La suite de seguridad lee el binario de Electron sin empaquetar (fuses, depuración remota) y la carpeta
+      # del navegador de pruebas (hash registrado). Se instalan con las mismas verificaciones que en los E2E
+      # (ADR 020 y 044); si falta alguno, esos tests fallan: nunca se saltean.
+      - name: Versiones de Electron y de Chromium
+        id: versiones
+        run: |
+          echo "electron=$(node -p "require('./node_modules/electron/package.json').version")" >> "$GITHUB_OUTPUT"
+          echo "playwright=$(node -p "require('./node_modules/playwright-core/package.json').version")" >> "$GITHUB_OUTPUT"
+          echo "chromium=$(node -p "require('./node_modules/playwright-core/browsers.json').browsers.find((b) => b.name === 'chromium').revision")" >> "$GITHUB_OUTPUT"
+          echo "electron_config_cache=$HOME/.cache/electron" >> "$GITHUB_ENV"
+      # Electron: la caché de @electron/get (la misma clave que los E2E). Se verifica contra checksums.json
+      # antes de instalar. Este job no la guarda: la guardan los E2E.
+      - name: Caché de Electron
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/electron
+          key: electron-${{ runner.os }}-${{ runner.arch }}-${{ steps.versiones.outputs.electron }}
+      - name: Verificar la caché de Electron
+        run: node scripts/verificar-cache-electron.mjs
+      - name: Scripts de instalación permitidos (binario de Electron)
+        run: npm run setup:native
+      # Chromium: solo la carpeta de la revisión, con su hash registrado (ADR 020). Sin dependencias del
+      # sistema: la suite lee los archivos, no lanza el navegador.
+      - name: Caché del navegador de pruebas
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright/chromium-${{ steps.versiones.outputs.chromium }}
+          key: chromium-${{ runner.os }}-${{ runner.arch }}-playwright-${{ steps.versiones.outputs.playwright }}-${{ steps.versiones.outputs.chromium }}
+      - name: Navegador de pruebas
+        run: npx playwright install --no-shell chromium
+      # El hash se compara con la primera descarga, venga de la descarga o de la caché (ADR 020 y 044).
+      - name: Verificar el navegador de pruebas
+        run: npm run navegador:verificar
       - name: Suite de seguridad (TS-xx)
         run: npm run test:security
+      # Si falló algún test: cada uno con su nombre y su error, del reporte de .artefactos/tests/ (sin rutas).
+      - name: Tests fallados
+        if: failure()
+        run: node scripts/reporte-de-tests.mjs --mostrar
       - name: Auditoría de dependencias
         run: npm run audit:deps
 
@@ -87,6 +139,12 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
+      # npm exacto de packageManager, con Corepack (ADR 040): lo baja del registro y verifica la firma del
+      # registro con las claves que trae Corepack, y el tarball contra el integrity firmado. Si no coincide, falla.
+      - name: npm de packageManager
+        run: corepack enable npm
+      - name: Versión de npm
+        run: node scripts/version-de-npm.mjs "$(npm --version)"
       # Electronegativity corre aislado con npx: sus dependencias tienen
       # vulnerabilidades conocidas y no deben entrar al lockfile del proyecto.
       - name: Electronegativity
@@ -136,6 +194,10 @@ jobs:
       - name: Crypto en Electron
         if: matrix.numero == 1
         run: xvfb-run -a npm run test:crypto:electron
+      # Si falló algún test: cada uno con su nombre y su error, del reporte de .artefactos/tests/ (sin rutas).
+      - name: Tests fallados
+        if: failure()
+        run: node scripts/reporte-de-tests.mjs --mostrar
       - name: Procesos y memoria de cada archivo
         if: always()
         run: |
@@ -182,6 +244,12 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      # npm exacto de packageManager, con Corepack (ADR 040): lo baja del registro y verifica la firma del
+      # registro con las claves que trae Corepack, y el tarball contra el integrity firmado. Si no coincide, falla.
+      - name: npm de packageManager
+        run: corepack enable npm
+      - name: Versión de npm
+        run: node scripts/version-de-npm.mjs "$(npm --version)"
       - run: npm ci
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -210,3 +278,116 @@ jobs:
         run: |
           echo "Al menos una parte del E2E falló: ${{ needs.e2e.result }}"
           exit 1
+
+  # D3: argon2 y SQLCipher compilados desde el tarball en dos runners, contra el registro.
+  nativos:
+    name: Nativos desde fuente
+    uses: ./.github/workflows/nativos.yml
+
+  # El instalador de Windows, armado, instalado y probado de verdad (ADR 051, D9). El runner es
+  # administrador: el instalador para toda la máquina corre en silencio (/S), sin diálogo de UAC.
+  # Este job NO sube artefactos: la copia con la fuse de inspección encendida (para el smoke) existe solo
+  # dentro del runner y se borra con él. Un test (instalador-ci.test.ts) lo exige.
+  instalador-windows:
+    name: Instalador de Windows
+    # Imagen fija, la misma de la medición de D4 (ADR 051): el compilador no cambia sin avisar.
+    runs-on: windows-2022
+    timeout-minutes: 45
+    # Recién con los compilados iguales en dos runners y al registro (D3).
+    needs: [calidad, nativos]
+    defaults:
+      run:
+        shell: bash
+    env:
+      INSTALADO: C:\Program Files\QAtlas
+      # El registro de las pruebas de lo instalado (en .artefactos/, ignorada por git; no se sube).
+      QATLAS_PRUEBAS_INSTALADO: .artefactos/pruebas-instalado.jsonl
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/preparar-e2e
+      # D3: los compilados de Windows de nativos.yml (copia a; la comparación ya exigió a = b = registro).
+      # construir-instalador.mjs los vuelve a verificar contra el registro antes de usarlos.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: nativos-windows-2022-a
+          path: ${{ runner.temp }}/nativos
+      # El bundle con el manifiesto de los compilados (build/Release), no el de los precompilados.
+      - run: npm run build
+        env:
+          QATLAS_NATIVOS: compilados
+      # Nativos compilados, herramientas por hash, guardia de procesos, fuses y contenido del paquete.
+      - run: node scripts/construir-instalador.mjs --nativos "$RUNNER_TEMP/nativos"
+      # Cada prueba registra su resultado; las que siguen corren aunque falle una anterior, y la que depende
+      # de una que no se aprobó queda «no se pudo probar» (probar-instalado.mjs, PRUEBAS). El resumen del final
+      # las lista todas y falla si alguna no se aprobó.
+      - name: Registro de las pruebas
+        id: iniciar
+        run: node scripts/probar-instalado.mjs iniciar
+      - name: Instalar en silencio
+        if: ${{ !cancelled() && steps.iniciar.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          $codigo = 1; $motivo = 'el instalador salió con error'
+          try {
+            $instalador = Get-ChildItem apps/desktop/release -Filter 'QAtlas-*-instalador-x64.exe' | Select-Object -First 1
+            if (-not $instalador) { $motivo = 'no se encontró el instalador' }
+            else {
+              $proceso = Start-Process -FilePath $instalador.FullName -ArgumentList '/S' -Wait -PassThru
+              $codigo = $proceso.ExitCode
+              if ($codigo -eq 0 -and -not (Test-Path "$env:INSTALADO\QAtlas.exe")) { $codigo = 1; $motivo = 'no quedó QAtlas.exe' }
+            }
+          } catch { $motivo = 'no se pudo lanzar el instalador' }
+          node scripts/probar-instalado.mjs registrar instalacion $codigo $motivo
+          if ($codigo -ne 0) { exit 1 }
+      # Fuses, contenido, navegador registrado y la regla de firewall (D7): cada una por su cuenta.
+      - if: ${{ !cancelled() && steps.iniciar.outcome == 'success' }}
+        run: node scripts/probar-instalado.mjs instalado "$INSTALADO"
+      # D10: con un puerto de depuración fijo, sondeado sin pausa mientras la app vive, el puerto nunca
+      # escucha; con --remote-debugging-pipe, nunca responde. Y sale con 1. El control: el Electron de
+      # desarrollo sí escucha y responde.
+      - if: ${{ !cancelled() && steps.iniciar.outcome == 'success' }}
+        run: node scripts/probar-instalado.mjs depuracion "$INSTALADO/QAtlas.exe" rechaza --prueba depuracion-instalado
+      - if: ${{ !cancelled() && steps.iniciar.outcome == 'success' }}
+        run: node scripts/probar-instalado.mjs depuracion node_modules/electron/dist/electron.exe acepta --prueba control-electron-dev
+      # D9: la copia con solo la fuse de inspección encendida acepta la depuración (el control) y el
+      # smoke corre sobre ella.
+      - if: ${{ !cancelled() && steps.iniciar.outcome == 'success' }}
+        run: node scripts/probar-instalado.mjs copia-smoke "$INSTALADO" "$RUNNER_TEMP/qatlas-smoke"
+      - if: ${{ !cancelled() && steps.iniciar.outcome == 'success' }}
+        run: node scripts/probar-instalado.mjs depuracion "$RUNNER_TEMP/qatlas-smoke/QAtlas.exe" acepta --prueba control-copia
+      - name: Smoke sobre lo instalado
+        if: ${{ !cancelled() && steps.iniciar.outcome == 'success' }}
+        run: |
+          if node scripts/probar-instalado.mjs puede smoke; then
+            export QATLAS_E2E_EJECUTABLE="$RUNNER_TEMP/qatlas-smoke/QAtlas.exe"
+            codigo=0
+            npm run test:e2e:smoke || codigo=$?
+            node scripts/probar-instalado.mjs registrar smoke "$codigo"
+          fi
+      - name: Desinstalar en silencio
+        if: ${{ !cancelled() && steps.iniciar.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          node scripts/probar-instalado.mjs puede desinstalacion
+          if ($LASTEXITCODE -ne 0) { exit 0 }
+          $codigo = 1; $motivo = 'el desinstalador salió con error'
+          try {
+            $proceso = Start-Process -FilePath "$env:INSTALADO\Uninstall QAtlas.exe" -ArgumentList '/S' -Wait -PassThru
+            $codigo = $proceso.ExitCode
+            # El desinstalador se copia a una carpeta temporal y sigue desde ahí: se espera a que termine.
+            if ($codigo -eq 0) {
+              for ($i = 0; $i -lt 60 -and (Test-Path "$env:INSTALADO\QAtlas.exe"); $i++) { Start-Sleep -Seconds 2 }
+              if (Test-Path "$env:INSTALADO\QAtlas.exe") { $codigo = 1; $motivo = 'la desinstalación no terminó' }
+            }
+          } catch { $motivo = 'no se pudo lanzar el desinstalador' }
+          node scripts/probar-instalado.mjs registrar desinstalacion $codigo $motivo
+          if ($codigo -ne 0) { exit 1 }
+      # D7: desinstalar sacó la regla.
+      - if: ${{ !cancelled() && steps.iniciar.outcome == 'success' }}
+        run: node scripts/probar-instalado.mjs sin-regla
+      # Todas las pruebas, aprobadas o no, y sale con 1 si alguna no se aprobó o no corrió.
+      - name: Resumen de las pruebas del instalado
+        if: ${{ !cancelled() && steps.iniciar.outcome == 'success' }}
+        run: node scripts/probar-instalado.mjs resumen ci

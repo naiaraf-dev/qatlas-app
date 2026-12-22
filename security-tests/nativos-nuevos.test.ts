@@ -241,9 +241,27 @@ describe('Paquetes nativos: cada entrada del registro, completa y coherente con 
     paquetes: { [nombre]: { ...REGISTRO.paquetes?.[nombre], ...cambio } },
   });
 
-  it('las 43 entradas tienen todos los campos, con valores válidos y coherentes', () => {
+  it('una peer obligatoria cuenta en la cadena; marcada como opcional, no (control)', () => {
+    const soloWinstaller: RegistroNativos = {
+      paquetes: { 'electron-winstaller': REGISTRO.paquetes?.['electron-winstaller'] ?? {} },
+    };
+    expect(problemasDelRegistro(soloWinstaller, LOCK, PERMITIDOS)).toEqual([]);
+    const conPeerOpcional = structuredClone(LOCK) as Lock & {
+      packages: Record<string, { peerDependenciesMeta?: Record<string, { optional: boolean }> }>;
+    };
+    const appBuilderLib = conPeerOpcional.packages['node_modules/app-builder-lib'];
+    if (!appBuilderLib) throw new Error('falta app-builder-lib en el lockfile');
+    appBuilderLib.peerDependenciesMeta = {
+      'electron-builder-squirrel-windows': { optional: true },
+    };
+    expect(problemasDelRegistro(soloWinstaller, conPeerOpcional, PERMITIDOS).join(' | ')).toMatch(
+      /no es una cadena del lockfile/,
+    );
+  });
+
+  it('las 45 entradas tienen todos los campos, con valores válidos y coherentes', () => {
     expect(PERMITIDOS).toEqual(['electron']);
-    expect(Object.keys(REGISTRO.paquetes ?? {})).toHaveLength(43);
+    expect(Object.keys(REGISTRO.paquetes ?? {})).toHaveLength(45);
     expect(problemasDelRegistro(REGISTRO, LOCK, PERMITIDOS)).toEqual([]);
     // Solo el de electron corre (allowed-install-scripts.mjs); los de la app son los que conocemos.
     const entradas = Object.entries(REGISTRO.paquetes ?? {});
@@ -319,6 +337,16 @@ describe('Paquetes nativos: cada entrada del registro, completa y coherente con 
       [
         'cadena sin workspace',
         con('argon2', { traidoPor: ['electron > argon2'] }),
+        /no es una cadena del lockfile/,
+      ],
+      [
+        // app-builder-lib declara dmg-builder como peer, pero no lo trae a electron-winstaller.
+        'cadena por una peer que no lo declara',
+        con('electron-winstaller', {
+          traidoPor: [
+            '@qatlas/desktop > electron-builder > app-builder-lib > dmg-builder > electron-winstaller',
+          ],
+        }),
         /no es una cadena del lockfile/,
       ],
       [

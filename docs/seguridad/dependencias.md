@@ -48,6 +48,17 @@ Si una actualización trae un paquete así, esa actualización espera. Se revisa
   falla; sin respuesta, también. La firma la verifica `npm audit signatures`. Los `sin-atestacion` hoy son
   electron, los 11 de Lightning CSS, fsevents y tesseract.js.
 
+## Regla: una versión mayor recién publicada espera 7 días
+
+Una versión mayor nueva de **cualquier** dependencia, nativa o no, directa o transitiva (también un
+`override`), entra recién cuando tiene **al menos 7 días desde su publicación**. Se elige la versión más
+vieja de esa mayor que resuelva lo que hace falta, no la última. La excepción es una urgencia de seguridad
+justificada: se documenta acá con el motivo. Vale además de la regla de 30 días de los nativos, que sigue
+siendo la más estricta.
+
+Se revisa a mano (`npm view <paquete> time --json`) con la skill `revision-dependencias`. Primer caso: el
+`override` de `tar` a la 8 (semana 10), que esperó a la 8.0.2 en vez de usar la 8.1.4 del mismo día.
+
 ## Hashes de los binarios de build y de instalación (ADR 007)
 
 Además de argon2 y SQLCipher, que van en la app, `scripts/nativos-hashes.json` registra binarios que se
@@ -109,6 +120,42 @@ de las fechas con la consulta simulada, con el caso del #45 como control.
 - **Qué se hizo:** la misma actualización, dentro de los rangos (^11.0.5 y ^11.0.1): queda `minimatch`
   11.0.10. Sus dependencias no cambian (`brace-expansion` y `@isaacs/nonrecursive-glob-match`, que ya
   estaban).
+
+## electron-builder: `tar` y `plist` por `overrides` (altas, semana 10)
+
+electron-builder 26.18.0 (solo build, ADR 051) trae dos paquetes con avisos altos que `audit:deps` no deja
+pasar. Ninguno corre al armar el instalador de Windows, pero el audit los cuenta igual: se fijan por
+`overrides`, con el motivo en `//overrides` del `package.json` de la raíz.
+
+- **`tar` 7.5.x → 8.0.2:** escapes por enlaces simbólicos al extraer, inyección en encabezados PAX y
+  agotamiento de memoria, corregidos recién en la 8. electron-builder lo usa para extraer sus toolsets, y
+  nosotros no se los dejamos bajar (las herramientas las extrae nuestro lector de tar). La 8.1.4 era del mismo
+  día; se eligió la 8.0.2, la más vieja de la 8 con más de 7 días que corrige todo. **Sacarlo** cuando
+  electron-builder pida `tar` 8.
+- **`plist` 3.1.0 → 5.0.1:** solo lo usa la firma y el empaquetado de macOS, que no armamos. La 5.0.1 tiene
+  atestación SLSA, se publicó el 2026-11-06 y es solo ESM: Node 22 la carga con `require` (comprobado:
+  electron-builder y su empaquetador de macOS cargan, y `parse` y `build` funcionan). Cambia su
+  dependencia a `@xmldom/xmldom` 0.9 y deja de traer `base64-js`. **Sacarlo** cuando electron-builder pida
+  un `plist` sin el aviso.
+- **Cómo se armó el lockfile:** desde el de la rama, con los `overrides` puestos antes de instalar
+  electron-builder (npm 10 no reemplaza lo que ya está bloqueado). Ningún paquete que ya estaba cambia.
+
+## Vite < 8.3.7: ejecución remota de código por el servidor de desarrollo (crítica)
+
+- **Estado:** resuelta el 2026-12-22, con Vite 8.3.8. Aviso GHSA-p4f5-76q4-ffq7: el servidor de desarrollo
+  (`vite`, `electron-vite dev` y el de Vitest) permite ejecutar código. La app no lo usa: solo el equipo de
+  desarrollo y el CI.
+- **Por qué 8.3.8 y no 8.4:** queda en la línea 8.3, sin `napi-windows-process-start-time` (ver abajo). Se
+  publicó el 2026-11-11, con atestación SLSA: no fue una urgencia de las que saltean la regla de los 7 días.
+- **rolldown 1.2.18 exacta, por `overrides`:** Vite 8.3.8 pide `~1.2.18`, y npm elegía la 1.2.19, que suma
+  `@rolldown/binding-wasm32-wasi` (un binding WebAssembly opcional, un paquete nativo nuevo) y cinco paquetes
+  más que lo acompañan, uno en beta (`@emnapi/core` 2.0.0-beta.2). La 1.2.18 cumple el rango, se publicó el
+  2026-11-09 y tiene atestación. Los hashes de sus binarios de win32-x64 y linux-x64 los aprobó la autora,
+  calculados del tarball verificado con su `integrity`. **Cuándo sacarlo:** cuando Vite o electron-vite pidan
+  un rolldown fuera de `~1.2.18`; se revisa qué trae la versión nueva antes.
+- **Cómo se armó el lockfile:** con el `override` desde el principio, npm 10 no reemplaza lo ya bloqueado (lo
+  mismo que con `tar`). Se instaló Vite 8.3.8 sin `override`, y después se volvió a resolver solo rolldown con
+  el `override` puesto. El resultado: solo cambian Vite, rolldown con sus bindings y `@oxc-project/types`.
 
 ## Vite 8.4.0: espera por `napi-windows-process-start-time` (2026-11-26)
 

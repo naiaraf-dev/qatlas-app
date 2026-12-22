@@ -41,3 +41,4 @@ export function verificarBinariosDeBuild(
   destino?: string,
   registro?: RegistroNativos,
 ): string[];
+export function compiladosSueltos(carpeta: string): string[];
