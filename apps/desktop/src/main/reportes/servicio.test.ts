@@ -932,7 +932,8 @@ describe('Paquete cifrado: importar (ENT-01, ENT-06, ENT-08)', () => {
         caso,
       ).toBe(esperado);
     }
-  });
+    // 13 paquetes, cada uno con Argon2id real al cifrar y al importar: entre 2 y 7 s según la carga.
+  }, 60_000);
 
   it('el importador cortado por tiempo, por memoria o porque se cayó: se rechaza con ese motivo', async () => {
     const { paquete, contrasena } = await paqueteExportado();
