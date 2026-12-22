@@ -13,11 +13,11 @@
  * Al final imprime lo que se lanzó (solo nombres de archivo). Si algo falla, sale con 1.
  */
 import { execFileSync } from 'node:child_process';
-import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { configuracion } from '../apps/desktop/instalador/configuracion.mjs';
+import { AVISOS, configuracion } from '../apps/desktop/instalador/configuracion.mjs';
 import { verificarCarpeta } from './contenido-del-paquete.mjs';
 import { problemasDeFuses } from './fuses.mjs';
 import { instalarGuardia } from './guardia-procesos.mjs';
@@ -58,6 +58,9 @@ function scriptNsis(revision) {
 }
 
 async function construir() {
+  // Los avisos de terceros salen del build (D11): sin ellos no se arma el instalador.
+  if (!existsSync(AVISOS))
+    throw new Error('faltan los avisos de terceros: correr npm run build antes');
   const datosNavegador = navegador();
   // De cero: la guardia solo deja correr un .exe generado DESPUÉS de empezar, y en Windows sobrescribir
   // un archivo conserva su fecha de creación.

@@ -123,6 +123,39 @@ ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
+## zxcvbn-ts
+
+- Proyecto: https://github.com/zxcvbn-ts/zxcvbn
+- Paquetes: @zxcvbn-ts/core, @zxcvbn-ts/language-common y @zxcvbn-ts/language-es-es (el medidor de
+  contraseñas, ADR 008).
+- Licencia: MIT. Los paquetes publicados en npm no traen el archivo de la licencia: el texto de abajo es
+  el `LICENSE.txt` del repositorio. Los avisos de los datos (`NOTICE.md` y `THIRD_PARTY_LICENSES.md` de
+  cada paquete) van en los avisos que arma el build, junto a cada paquete.
+
+```text
+Copyright (c) 2012-2016 Dan Wheeler and Dropbox, Inc.
+Copyright (c) 2021 @zxcvbn-ts
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
+LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
+
 ## Solo en desarrollo: OCR de los tests (no va en la app)
 
 Estos paquetes se usan únicamente en los tests de TS-06 y TS-01 (ADR 039). No forman parte de la

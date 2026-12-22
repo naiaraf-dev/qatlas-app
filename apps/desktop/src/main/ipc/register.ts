@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { app, ipcMain, nativeTheme, type BrowserWindow, type WebPreferences } from 'electron';
 import { IPC_CHANNELS, type IpcChannel } from '@qatlas/shared';
 import { createIpcHandler, type HandlerOptions, type IpcImplementation } from './create-handler';
@@ -47,6 +49,19 @@ function buildImplementations(deps: IpcDependencies): Implementations {
       chrome: process.versions.chrome,
       isPackaged: app.isPackaged,
     }),
+
+    // Los avisos de terceros del build, dentro del asar (D11). Sin BOM: es para mostrar.
+    'app:avisosDeTerceros': () => {
+      try {
+        const texto = readFileSync(
+          path.join(app.getAppPath(), 'out/avisos/THIRD_PARTY_NOTICES.txt'),
+          'utf8',
+        );
+        return { disponible: true as const, texto: texto.replace(/^\ufeff/, '') };
+      } catch {
+        return { disponible: false as const };
+      }
+    },
 
     // Reporta las preferencias con las que se creó la ventana. La interfaz
     // además verifica en vivo que no tiene acceso a Node (App.tsx).

@@ -727,6 +727,14 @@ const RechazoExportacion = z.enum([
 
 export const ipcContract = {
   'app:getInfo': { request: Empty, response: AppInfo },
+  // Los avisos de terceros que arma el build (D11), como texto plano. No disponible en un build viejo.
+  'app:avisosDeTerceros': {
+    request: Empty,
+    response: z.discriminatedUnion('disponible', [
+      z.object({ disponible: z.literal(true), texto: z.string().max(4_000_000) }).strict(),
+      z.object({ disponible: z.literal(false) }).strict(),
+    ]),
+  },
   'security:getStatus': { request: Empty, response: SecurityStatus },
   'privacy:listConnections': {
     request: z.object({ limit: z.number().int().min(1).max(500) }).strict(),

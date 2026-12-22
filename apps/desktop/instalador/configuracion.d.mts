@@ -1,4 +1,5 @@
 export const EXCLUIDOS: readonly string[];
+export const AVISOS: string;
 export function configuracion(opciones: {
   carpetaNavegador: string;
   revisionNavegador: string;

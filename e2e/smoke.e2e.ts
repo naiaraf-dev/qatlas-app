@@ -185,6 +185,22 @@ test(
 );
 
 test(
+  'los avisos de terceros del build se ven como texto plano (D11)',
+  { tag: ['@smoke', '@interfaz'] },
+  async () => {
+    await page.getByRole('button', { name: 'Privacidad y conexiones' }).click();
+    await page.getByRole('button', { name: 'Ver los avisos' }).click();
+    const avisos = page.getByLabel('Texto de los avisos de terceros');
+    await expect(avisos).toContainText('QAtlas · Avisos de terceros');
+    await expect(avisos).toContainText('--- react ');
+    await expect(avisos).toContainText('## gitleaks');
+    // Texto plano: ningún enlace adentro, aunque los avisos traen URLs.
+    await expect(avisos).toContainText('https://');
+    await expect(avisos.locator('a')).toHaveCount(0);
+  },
+);
+
+test(
   'el tema se puede cambiar a mano y vuelve a seguir al sistema',
   { tag: ['@smoke', '@seguridad'] },
   async () => {

@@ -95,6 +95,32 @@ describe('TS-08 · Validación de la entrada', () => {
 });
 
 describe('TS-08 · Validación de la salida', () => {
+  it('los avisos de terceros (D11): sin parámetros, y nada fuera de lo declarado', async () => {
+    const avisos = createIpcHandler(
+      'app:avisosDeTerceros',
+      () => ({ disponible: true as const, texto: 'avisos' }),
+      { isAllowedSender },
+    );
+    expect(await avisos(fromApp, undefined)).toEqual({
+      ok: true,
+      data: { disponible: true, texto: 'avisos' },
+    });
+    expect(await avisos(fromApp, { ruta: 'C:\\Windows\\win.ini' })).toEqual({
+      ok: false,
+      error: 'ENTRADA_INVALIDA',
+    });
+    const conRuta = createIpcHandler(
+      'app:avisosDeTerceros',
+      () =>
+        ({ disponible: true, texto: 'avisos', ruta: 'C:\\Users\\ana' }) as unknown as {
+          disponible: true;
+          texto: string;
+        },
+      { isAllowedSender },
+    );
+    expect((await conRuta(fromApp, undefined)).ok).toBe(false);
+  });
+
   it('si un handler devuelve un campo no declarado (por ejemplo, un secreto), se bloquea', async () => {
     const leaky = createIpcHandler(
       'privacy:listConnections',

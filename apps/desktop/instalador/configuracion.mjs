@@ -16,6 +16,8 @@ import { fusesDeElectronBuilder } from '../../../scripts/fuses.mjs';
 
 const ESCRITORIO = path.resolve(import.meta.dirname, '..');
 const RAIZ = path.resolve(ESCRITORIO, '../..');
+/** Los arma scripts/avisos-de-terceros.mjs al final del build (D11). */
+export const AVISOS = path.join(ESCRITORIO, 'out/avisos/THIRD_PARTY_NOTICES.txt');
 
 /**
  * Lo que electron-builder agregaría por ser dependencia de una dependencia, y la app no carga. El test
@@ -71,7 +73,11 @@ export function configuracion({ carpetaNavegador, revisionNavegador, include }) 
     asar: { smartUnpack: false },
     asarUnpack: ['**/*.node'],
     files: ['out/**', 'package.json', ...EXCLUIDOS.map((patron) => `!${patron}`)],
-    extraResources: [{ from: carpetaNavegador, to: `navegadores/${revisionNavegador}` }],
+    extraResources: [
+      { from: carpetaNavegador, to: `navegadores/${revisionNavegador}` },
+      // Los avisos de terceros, también como archivo en la instalación (D11).
+      { from: AVISOS, to: 'THIRD_PARTY_NOTICES.txt' },
+    ],
     publish: null,
     electronFuses: fusesDeElectronBuilder(),
     toolsets: { nsis: '1.2.1', winCodeSign: '1.1.0' },
@@ -93,6 +99,8 @@ export function configuracion({ carpetaNavegador, revisionNavegador, include }) 
       createStartMenuShortcut: true,
       runAfterFinish: false,
       artifactName: 'QAtlas-${version}-instalador-x64.${ext}',
+      // El instalador muestra los avisos de terceros antes de instalar (D11).
+      license: AVISOS,
       // Español (3082), sin selector de idioma.
       language: '3082',
       multiLanguageInstaller: false,

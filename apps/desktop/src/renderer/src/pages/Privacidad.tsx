@@ -27,7 +27,54 @@ export function Privacidad({
       <SecurityChecks status={status} />
       <NetworkTest onDone={onRefresh} />
       <ConnectionsTable connections={connections} onRefresh={onRefresh} />
+      <AvisosDeTerceros />
     </>
+  );
+}
+
+/**
+ * Los avisos de terceros que arma el build (D11), como texto plano: nada se interpreta como HTML ni se
+ * convierte en enlace.
+ */
+function AvisosDeTerceros() {
+  const [estado, setEstado] = useState<'cerrado' | 'cargando' | 'error' | { texto: string }>(
+    'cerrado',
+  );
+  const cargar = async () => {
+    setEstado('cargando');
+    const res = await window.qatlas.app.avisosDeTerceros();
+    setEstado(res.ok && res.data.disponible ? { texto: res.data.texto } : 'error');
+  };
+  return (
+    <Card
+      title="Avisos de terceros"
+      action={
+        typeof estado === 'object' ? undefined : (
+          <Button disabled={estado === 'cargando'} onClick={() => void cargar()}>
+            Ver los avisos
+          </Button>
+        )
+      }
+    >
+      <p className="text-muted">
+        Las licencias del código y los datos de terceros que van dentro de QAtlas. También están en
+        el archivo THIRD_PARTY_NOTICES.txt de la carpeta de instalación.
+      </p>
+      {estado === 'error' && (
+        <p role="alert" className="mt-3">
+          No se pudieron leer los avisos de esta versión.
+        </p>
+      )}
+      {typeof estado === 'object' && (
+        <pre
+          tabIndex={0}
+          aria-label="Texto de los avisos de terceros"
+          className="mt-3 max-h-[480px] overflow-auto rounded-md border border-border bg-surface-2 p-3 font-mono text-[12.5px] whitespace-pre-wrap"
+        >
+          {estado.texto}
+        </pre>
+      )}
+    </Card>
   );
 }
 
