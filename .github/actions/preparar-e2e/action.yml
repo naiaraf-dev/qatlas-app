@@ -11,6 +11,14 @@ runs:
       with:
         node-version: 22
         cache: npm
+    # npm exacto de packageManager, con Corepack (ADR 040): lo baja del registro y verifica la firma del
+    # registro con las claves que trae Corepack, y el tarball contra el integrity firmado. Si no coincide, falla.
+    - name: npm de packageManager
+      run: corepack enable npm
+      shell: bash
+    - name: Versión de npm
+      run: node scripts/version-de-npm.mjs "$(npm --version)"
+      shell: bash
     # .npmrc tiene ignore-scripts=true: ningún paquete ejecuta código al instalarse.
     - run: npm ci
       shell: bash
