@@ -7,6 +7,9 @@ const server = { deps: { inline: ['drizzle-orm'] } };
 
 export default defineConfig({
   test: {
+    // Además de la salida de siempre, cada test fallado con su nombre y su error en .artefactos/tests/:
+    // una falla aislada se puede identificar después (scripts/reporte-de-tests.mjs).
+    reporters: ['default', './scripts/reporte-de-tests.mjs'],
     // RNF-11: mínimo de 80 % en los paquetes críticos.
     coverage: {
       provider: 'v8',

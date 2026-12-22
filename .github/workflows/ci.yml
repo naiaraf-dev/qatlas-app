@@ -84,6 +84,10 @@ jobs:
         run: npm run test:coverage
       - name: Suite de seguridad (TS-xx)
         run: npm run test:security
+      # Si falló algún test: cada uno con su nombre y su error, del reporte de .artefactos/tests/ (sin rutas).
+      - name: Tests fallados
+        if: failure()
+        run: node scripts/reporte-de-tests.mjs --mostrar
       - name: Auditoría de dependencias
         run: npm run audit:deps
 
@@ -156,6 +160,10 @@ jobs:
       - name: Crypto en Electron
         if: matrix.numero == 1
         run: xvfb-run -a npm run test:crypto:electron
+      # Si falló algún test: cada uno con su nombre y su error, del reporte de .artefactos/tests/ (sin rutas).
+      - name: Tests fallados
+        if: failure()
+        run: node scripts/reporte-de-tests.mjs --mostrar
       - name: Procesos y memoria de cada archivo
         if: always()
         run: |
