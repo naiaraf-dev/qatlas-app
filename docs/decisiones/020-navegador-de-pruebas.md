@@ -70,3 +70,17 @@ es peor. No trae navegadores ni los descarga al instalarse.
   integridad llega con la firma del instalador» de arriba.
 - **Límite:** entre desbloqueos, solo se mira `chrome.exe`; un cambio en otro archivo se ve en la versión
   siguiente. Lo acota la instalación para toda la máquina.
+
+## El hash, en dos runners por sistema (2026-12-22)
+
+- **`navegador.yml`, que llama el CI:** en `windows-2022` y `ubuntu-26.04`, dos runners cada uno (copias a y b),
+  baja el Chromium del `playwright-core` del lockfile de cero, en una carpeta vacía y sin ninguna caché, y calcula
+  el hash de su carpeta con la misma función de `verificar-navegador.mjs`. Las dos copias de cada sistema tienen
+  que coincidir entre sí y con el registro (`scripts/navegador-ci.mjs comparar`); si no, falla. El resumen y el
+  log muestran el hash de cada copia y la URL de la que bajó.
+- **Al subir Playwright:** la revisión nueva falla por no estar registrada, con los cuatro hashes a la vista. La
+  autora los aprueba y recién ahí se registran. Reemplaza calcular el de Linux en Windows (límite de arriba).
+- **Playwright no publica checksums** de sus navegadores (su descarga solo mira el tamaño): la comparación es
+  entre runners distintos, no contra una fuente del fabricante. Sigue siendo confianza en la primera descarga,
+  ahora repetida en cuatro runners en cada CI.
+- **Control:** con la revisión 1255 ya registrada, la descarga de cero en local dio el mismo hash de win32-x64.

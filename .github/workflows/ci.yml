@@ -284,6 +284,11 @@ jobs:
     name: Nativos desde fuente
     uses: ./.github/workflows/nativos.yml
 
+  # El hash del navegador de pruebas, bajado de cero en dos runners por sistema, contra el registro (ADR 020).
+  navegador:
+    name: Navegador de pruebas
+    uses: ./.github/workflows/navegador.yml
+
   # El instalador de Windows, armado, instalado y probado de verdad (ADR 051, D9). El runner es
   # administrador: el instalador para toda la máquina corre en silencio (/S), sin diálogo de UAC.
   # Este job NO sube artefactos: la copia con la fuse de inspección encendida (para el smoke) existe solo
