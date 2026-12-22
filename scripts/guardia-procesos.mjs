@@ -9,7 +9,8 @@
  *
  * Todo lo demás falla cerrado, antes de crear el proceso: un comando sin ruta absoluta, `shell`, `exec`
  * (siempre usa una shell), un binario de electron-winstaller o de @electron/windows-sign, o el mismo de
- * una herramienta con un byte cambiado. Lo que se lanzó y lo que se rechazó queda en `lanzados`.
+ * una herramienta con un byte cambiado. Lo que se lanzó y lo que se rechazó queda en `lanzados`, con las
+ * opciones que se pueden mostrar sin rutas (`opcionesVisibles`).
  *
  * Límite: ve lo que lanza Node. Lo que lanza un ejecutable permitido por dentro no pasa por acá; de NSIS,
  * eso viene en el mismo archivo verificado por hash.
@@ -57,6 +58,27 @@ export function decidir(comando, opciones, { permitidos, salida, inicio }) {
   return { permitido: false, motivo: 'no registrado' };
 }
 
+/** Dónde empieza una ruta dentro de un argumento: unidad, barra, `./`, `../` o `~/`. */
+const INICIO_DE_RUTA = /[A-Za-z]:[\\/]|\.{1,2}[\\/]|~[\\/]|[\\/]/;
+
+/**
+ * Las opciones de una llamada que se pueden mostrar en el log público: solo las que empiezan con `-`, y
+ * desde donde empieza una ruta se cambia por `<ruta>`, también si viene pegada (`-o<ruta>`,
+ * `-DCARPETA=<ruta>`). Lo que no empieza con `-` (archivos, comandos, valores sueltos) no se muestra.
+ *
+ * @param {unknown} argumentos
+ * @returns {string[]}
+ */
+export function opcionesVisibles(argumentos) {
+  if (!Array.isArray(argumentos)) return [];
+  return argumentos
+    .filter((a) => typeof a === 'string' && a.startsWith('-'))
+    .map((a) => {
+      const ruta = INICIO_DE_RUTA.exec(a);
+      return ruta ? `${a.slice(0, ruta.index)}<ruta>` : a;
+    });
+}
+
 const NOMBRE = (comando) =>
   typeof comando === 'string' ? path.basename(comando) : String(comando);
 
@@ -67,9 +89,14 @@ const NOMBRE = (comando) =>
 export function instalarGuardia(contexto) {
   const originales = {};
   const lanzados = [];
-  const controlar = (comando, opciones) => {
+  const controlar = (comando, opciones, argumentos) => {
     const { permitido, motivo } = decidir(comando, opciones, contexto);
-    lanzados.push({ ejecutable: NOMBRE(comando), permitido, motivo });
+    lanzados.push({
+      ejecutable: NOMBRE(comando),
+      permitido,
+      motivo,
+      opciones: opcionesVisibles(argumentos),
+    });
     if (!permitido) {
       throw new Error(
         `[guardia] No se lanza ${NOMBRE(comando)}: ${motivo} (scripts/herramientas-build.json)`,
@@ -81,14 +108,23 @@ export function instalarGuardia(contexto) {
     originales[nombre] = childProcess[nombre];
     childProcess[nombre] = function (comando, ...args) {
       // `fork` lanza Node con un módulo: Node no está en el registro, así que se rechaza.
-      controlar(nombre === 'fork' ? process.execPath : comando, opcionesDe(args));
+      controlar(
+        nombre === 'fork' ? process.execPath : comando,
+        opcionesDe(args),
+        args.find((a) => Array.isArray(a)),
+      );
       return originales[nombre].call(this, comando, ...args);
     };
   }
   for (const nombre of ['exec', 'execSync']) {
     originales[nombre] = childProcess[nombre];
     childProcess[nombre] = function () {
-      lanzados.push({ ejecutable: 'shell', permitido: false, motivo: 'exec usa una shell' });
+      lanzados.push({
+        ejecutable: 'shell',
+        permitido: false,
+        motivo: 'exec usa una shell',
+        opciones: [],
+      });
       throw new Error(`[guardia] No se lanza una shell (${nombre})`);
     };
   }

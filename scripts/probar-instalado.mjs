@@ -2,7 +2,8 @@
  * Prueba QAtlas instalado de verdad (CI de Windows y workflow de versión; ADR 051). No se corre en el
  * equipo de desarrollo: necesita un instalador ya ejecutado con permisos de administrador.
  *
- *   node scripts/probar-instalado.mjs instalado <carpeta>   fuses, contenido, navegador y regla de firewall
+ *   node scripts/probar-instalado.mjs instalado <carpeta>   fuses, contenido (con la lista de .exe, .dll y
+ *       .node de scripts/ejecutables-instalados.json), navegador y regla de firewall
  *   node scripts/probar-instalado.mjs sin-regla             después de desinstalar: la regla ya no existe
  *   node scripts/probar-instalado.mjs copia-smoke <carpeta> <destino>
  *       copia lo instalado y enciende solo la fuse de inspección (D9): el único byte distinto, para que
@@ -46,6 +47,48 @@ import { FUSES, leerFuses, problemasDeFuses } from './fuses.mjs';
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const NOMBRE_DE_LA_REGLA = 'QAtlas - navegador de pruebas (entrada bloqueada)';
+
+/** Los `.exe`, `.dll` y `.node` esperados en lo instalado: un registro, como los de hashes (CLAUDE.md). */
+export const EJECUTABLES_ESPERADOS = path.join(RAIZ, 'scripts/ejecutables-instalados.json');
+
+const ES_EJECUTABLE = /\.(exe|dll|node)$/i;
+
+/**
+ * Los `.exe`, `.dll` y `.node` de una carpeta, por ruta relativa con `/`, ordenados.
+ *
+ * @param {string} carpeta
+ * @returns {string[]}
+ */
+export function listarEjecutables(carpeta) {
+  return readdirSync(carpeta, { recursive: true, withFileTypes: true })
+    .filter((e) => e.isFile() && ES_EJECUTABLE.test(e.name))
+    .map((e) => path.relative(carpeta, path.join(e.parentPath, e.name)).split(path.sep).join('/'))
+    .sort();
+}
+
+/**
+ * Lo que falta y lo que sobra contra la lista esperada, por nombre exacto. Una lista esperada vacía o mal
+ * formada falla: nunca se aprueba contra nada.
+ *
+ * @param {string[]} encontrados
+ * @param {unknown} esperados
+ * @returns {string[]}
+ */
+export function problemasDeEjecutables(encontrados, esperados) {
+  if (
+    !Array.isArray(esperados) ||
+    esperados.length === 0 ||
+    !esperados.every((e) => typeof e === 'string')
+  ) {
+    return ['la lista de ejecutables esperados está vacía o mal formada'];
+  }
+  const hay = new Set(encontrados);
+  const esperado = new Set(esperados);
+  return [
+    ...esperados.filter((e) => !hay.has(e)).map((e) => `falta un ejecutable: ${e}`),
+    ...encontrados.filter((e) => !esperado.has(e)).map((e) => `ejecutable no esperado: ${e}`),
+  ];
+}
 
 /**
  * Lo que no cumple la regla de firewall leída con PowerShell (`Get-NetFirewallRule` y sus filtros), como
@@ -148,7 +191,16 @@ function comprobacionesDeLoInstalado(carpeta) {
       prueba: 'fuses',
       correr: () => problemasDeFuses(readFileSync(path.join(carpeta, 'QAtlas.exe'))),
     },
-    { prueba: 'contenido', correr: () => verificarCarpeta(RAIZ, path.join(carpeta, 'resources')) },
+    {
+      prueba: 'contenido',
+      correr: () => [
+        ...verificarCarpeta(RAIZ, path.join(carpeta, 'resources')),
+        ...problemasDeEjecutables(
+          listarEjecutables(carpeta),
+          JSON.parse(readFileSync(EJECUTABLES_ESPERADOS, 'utf8')).archivos,
+        ),
+      ],
+    },
     {
       prueba: 'navegador',
       correr: () => {

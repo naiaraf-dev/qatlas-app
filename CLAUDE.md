@@ -62,6 +62,11 @@ privacidad) antes de cualquier cambio: es el requisito central del proyecto.
   procesos (`guardia-procesos.mjs`) solo deja lanzar esas herramientas, con su hash, y lo que genera el build. Ningún
   binario de electron-winstaller ni de @electron/windows-sign se ejecuta. Ese registro sigue la misma regla que
   nativos-revisados.json: nunca agregar, cambiar ni sacar una entrada sin el consentimiento explícito de la autora.
+  La guardia imprime las opciones de cada llamada sin rutas (`opcionesVisibles`).
+- La prueba «contenido» del instalado compara los `.exe`, `.dll` y `.node` de la carpeta instalada con
+  `scripts/ejecutables-instalados.json`, por nombre: falta uno o aparece otro, falla. Esa lista sigue la regla de
+  nativos-revisados.json: nunca agregar, cambiar ni sacar una entrada sin el consentimiento explícito de la autora,
+  aunque el CI falle (por ejemplo, al subir Playwright o Electron): se propone el cambio y se espera.
 - argon2 y SQLCipher del instalador se compilan desde el tarball con la receta fija de
   `scripts/compilar-nativos.mjs` (carpeta `C:\qb` o `/tmp/qb`, ADR 007), en dos runners, y tienen que coincidir
   con `scripts/nativos-compilados.json`. Ese registro (headers de Node, `node.lib`, herramientas y compilados) sigue

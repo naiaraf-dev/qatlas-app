@@ -156,3 +156,10 @@ documentado en `docs/seguridad/dependencias.md`.
     `tar` y `plist` siguen fijados por `overrides`.
   - **Lockfile:** se sacó y se volvió a agregar con npm 10.9.3. Con `npm install <paquete> -w`, npm la anidaba en
     `apps/desktop` y ahí no aplicaba los `overrides` (`tar` 7.5.24 y `plist` 3.1.0): así no se usa.
+- **2026-12-22, lista de ejecutables y opciones de la guardia.** La prueba «contenido» compara los `.exe`, `.dll` y
+  `.node` de la carpeta instalada con `scripts/ejecutables-instalados.json` (por ruta relativa, exacta): falta uno o
+  aparece otro, falla. Así se ve, por ejemplo, el ayudante de errores renombrado (`QAtlas_wer.dll`, no
+  `electron_wer.dll`) o un binario que un empaquetador nuevo sume sin avisar. La lista incluye el Chromium empaquetado,
+  así que cambia al subir Playwright; solo se cambia con el consentimiento de la autora, como los demás registros.
+  La guardia, además, registra las opciones de cada llamada (solo las que empiezan con `-`, con toda ruta, suelta o
+  pegada como en `-o<ruta>`, cambiada por `<ruta>`) y el armado las imprime: así queda a la vista qué recibe 7-Zip.

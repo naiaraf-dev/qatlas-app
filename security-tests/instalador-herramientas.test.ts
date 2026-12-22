@@ -22,7 +22,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { decidir, instalarGuardia } from '../scripts/guardia-procesos.mjs';
+import { decidir, instalarGuardia, opcionesVisibles } from '../scripts/guardia-procesos.mjs';
 import {
   archivosDeDescarga,
   CARPETA_CACHE,
@@ -361,6 +361,70 @@ describe('Guardia de procesos del build', () => {
     expect(guardia.lanzados.every((l) => !l.permitido)).toBe(true);
     expect([childProcess.spawn, childProcess.spawnSync, childProcess.execSync]).toEqual(originales);
     expect(childProcess.spawnSync(process.execPath, ['-e', '0']).status).toBe(0);
+  });
+
+  it('registra solo las opciones con «-», sin rutas sueltas ni pegadas', () => {
+    expect(
+      opcionesVisibles([
+        'a',
+        '-m0=LZMA2:c=4m',
+        '-mx=9',
+        'C:\\Users\\ana\\AppData\\Local\\QAtlas\\app.7z',
+        '-oC:\\Users\\ana\\AppData\\Local\\QAtlas',
+        '-o/home/ana/qatlas',
+        '-DCARPETA=D:\\demo\\release',
+        '--salida=../release',
+        '-i~/qatlas',
+        '-w\\\\servidor\\carpeta',
+        '/home/ana/qatlas/archivo',
+      ]),
+    ).toEqual([
+      '-m0=LZMA2:c=4m',
+      '-mx=9',
+      '-o<ruta>',
+      '-o<ruta>',
+      '-DCARPETA=<ruta>',
+      '--salida=<ruta>',
+      '-i<ruta>',
+      '-w<ruta>',
+    ]);
+    expect(opcionesVisibles(undefined)).toEqual([]);
+  });
+
+  it('control: sin el filtro, una opción con la ruta pegada se vería en el log', () => {
+    const opcion = '-oC:\\Users\\ana\\AppData\\Local\\QAtlas';
+    expect(opcion).toContain('ana');
+    expect(opcionesVisibles([opcion]).join(' ')).not.toContain('ana');
+  });
+
+  it('instalada, cada llamada queda con sus opciones sin rutas', () => {
+    const guardia = instalarGuardia({ permitidos: new Map(), salida, inicio });
+    try {
+      expect(() =>
+        childProcess.spawnSync('powershell.exe', [
+          '-NoProfile',
+          '-File',
+          'C:\\Users\\ana\\script.ps1',
+          '-oC:\\Users\\ana\\salida',
+        ]),
+      ).toThrow(/\[guardia\]/);
+    } finally {
+      guardia.sacar();
+    }
+    expect(guardia.lanzados).toEqual([
+      {
+        ejecutable: 'powershell.exe',
+        permitido: false,
+        motivo: 'sin ruta absoluta',
+        opciones: ['-NoProfile', '-File', '-o<ruta>'],
+      },
+    ]);
+    expect(JSON.stringify(guardia.lanzados)).not.toContain('ana');
+  });
+
+  it('el armado imprime las opciones de cada llamada', () => {
+    const fuente = readFileSync(path.join(RAIZ, 'scripts/construir-instalador.mjs'), 'utf8');
+    expect(fuente).toMatch(/opciones: \$\{opciones\.join/);
   });
 });
 

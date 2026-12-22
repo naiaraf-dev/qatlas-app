@@ -25,6 +25,9 @@ export function listaComoJson(expresion: string): string;
 export function comandoDeReglas(nombre: string): string;
 export const POWERSHELL: string;
 export function listaDePowershell(salida: string): unknown[];
+export const EJECUTABLES_ESPERADOS: string;
+export function listarEjecutables(carpeta: string): string[];
+export function problemasDeEjecutables(encontrados: string[], esperados: unknown): string[];
 export const PRUEBAS: Record<string, string[]>;
 export const CONJUNTOS: { ci: string[]; version: string[] };
 export interface Resultado {
