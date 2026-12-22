@@ -736,6 +736,25 @@ export const ipcContract = {
     ]),
   },
   'security:getStatus': { request: Empty, response: SecurityStatus },
+  // Estado del firewall de Windows (D7 a): sin parámetros. Lo lee el proceso principal con reg.exe y
+  // argumentos constantes (main/security/firewall.ts).
+  'security:firewall': {
+    request: Empty,
+    response: z.discriminatedUnion('estado', [
+      z.object({ estado: z.literal('encendido') }).strict(),
+      z
+        .object({
+          estado: z.literal('apagado'),
+          perfiles: z
+            .array(z.enum(['dominio', 'privado', 'publico']))
+            .min(1)
+            .max(3),
+        })
+        .strict(),
+      z.object({ estado: z.literal('no-se-pudo') }).strict(),
+      z.object({ estado: z.literal('no-aplica') }).strict(),
+    ]),
+  },
   'privacy:listConnections': {
     request: z.object({ limit: z.number().int().min(1).max(500) }).strict(),
     response: z.array(ConnectionEntry),

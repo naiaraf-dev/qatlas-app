@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { ConnectionEntry, SecurityStatus } from '@qatlas/shared';
 import { Icon } from '../ui/Icon';
 import { Button, Card, CheckItem, PageHeader, cx } from '../ui/components';
+import { TarjetaFirewall } from './Firewall';
 
 /** Comprobación en vivo, desde la propia interfaz, de que Node no está expuesto. */
 function interfaceHasNoNode(): boolean {
@@ -25,6 +26,7 @@ export function Privacidad({
         description="El estado real de las protecciones de QAtlas y cada conexión que la aplicación intentó hacer."
       />
       <SecurityChecks status={status} />
+      <TarjetaFirewall />
       <NetworkTest onDone={onRefresh} />
       <ConnectionsTable connections={connections} onRefresh={onRefresh} />
       <AvisosDeTerceros />

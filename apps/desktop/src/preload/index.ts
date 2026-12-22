@@ -19,6 +19,7 @@ const api: QatlasApi = {
   },
   security: {
     getStatus: () => invoke('security:getStatus'),
+    firewall: () => invoke('security:firewall'),
   },
   appearance: {
     get: () => invoke('appearance:get'),

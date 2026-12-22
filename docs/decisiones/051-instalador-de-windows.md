@@ -40,6 +40,13 @@ elegir. En riesgo salieron parecidos: electron-builder trae más paquetes pero m
 - **Regla de firewall de entrada** para el Chromium empaquetado, creada antes de copiar nada. Si no se puede
   crear, el instalador se cancela. Se saca al desinstalar, salvo en una actualización. La mira el job de
   Windows del CI. El socket de WebRTC sigue existiendo (ADR 045): lo que se cierra es la entrada.
+- **Aviso de firewall apagado (D7 a):** la regla solo sirve con el firewall encendido. La app lo lee con
+  `reg.exe` (ni Node ni Electron leen el registro; la API COM necesitaría código nativo): es el único proceso
+  que lanza el proceso principal. `%SystemRoot%\System32\reg.exe` con `SystemRoot` de la forma `X:\Windows`,
+  argumentos constantes (cinco consultas en el caso común, unos 120 ms), entorno solo con `SystemRoot`, sin
+  shell y oculto. Las directivas de grupo mandan sobre lo local, y un «no existe» se lee de la lista de la
+  clave padre, nunca de un error. Avisa en Inicio y en Privacidad y conexiones si algún perfil está apagado
+  (no sabe cuál está activo) o si no se pudo comprobar. `main/security/firewall.ts`.
 - **Desinstalar:** una casilla sin marcar borra los datos de QAtlas de **este** usuario, con advertencia. En
   modo silencioso nunca se borran.
 

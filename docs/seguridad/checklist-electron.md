@@ -41,6 +41,11 @@ Estados: **cumple** (con test), **cumple, sin test propio** (pendiente de test, 
   por versión y `chrome.exe` en cada desbloqueo (D5, `instalacion-verificada.test.ts`).
 - **Regla de firewall de entrada** para el navegador de pruebas, creada por el instalador (ADR 045, D7): la
   mira el job de Windows. El socket en sí sigue existiendo: el test de WebRTC sigue en `test.fail`.
+- **Procesos que lanza la app:** el proceso principal lanza uno solo, `reg.exe`, para leer el estado del
+  firewall (D7 a): ruta de `SystemRoot` validada, nunca de PATH; argumentos constantes; entorno mínimo y fijo;
+  sin shell; `windowsHide`. Si un perfil está apagado o no se puede comprobar, la app avisa. Lo prueban
+  `firewall.test.ts` (también que ningún otro archivo del principal, del preload ni de la interfaz toque
+  `child_process`) y TS-08.
 
 ## Pendientes
 

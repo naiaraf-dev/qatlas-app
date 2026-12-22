@@ -11,6 +11,7 @@ export interface QatlasApi {
   };
   security: {
     getStatus(): Promise<IpcResult<IpcResponse<'security:getStatus'>>>;
+    firewall(): Promise<IpcResult<IpcResponse<'security:firewall'>>>;
   };
   appearance: {
     get(): Promise<IpcResult<IpcResponse<'appearance:get'>>>;

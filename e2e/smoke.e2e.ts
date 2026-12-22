@@ -185,6 +185,26 @@ test(
 );
 
 test(
+  'el estado del firewall de Windows se lee de verdad: encendido o apagado, nunca «no se pudo» (D7 a)',
+  { tag: ['@smoke', '@seguridad'] },
+  async () => {
+    await page.getByRole('button', { name: 'Privacidad y conexiones' }).click();
+    const tarjeta = page.getByRole('region', { name: 'Firewall de Windows' });
+    // Sale de «Comprobando…»: reg.exe corrió con el entorno mínimo y su salida se entendió.
+    await expect(tarjeta.getByText('Comprobando…')).toHaveCount(0, { timeout: 15_000 });
+    const texto = (await tarjeta.innerText()).replace(/\s+/g, ' ');
+    if (process.platform === 'win32') {
+      expect(texto).toMatch(
+        /Encendido en los perfiles dominio, privado y público|El firewall de Windows está apagado en/,
+      );
+      expect(texto).not.toContain('No se pudo comprobar');
+    } else {
+      expect(texto).toContain('Esta comprobación es solo para Windows.');
+    }
+  },
+);
+
+test(
   'los avisos de terceros del build se ven como texto plano (D11)',
   { tag: ['@smoke', '@interfaz'] },
   async () => {

@@ -13,6 +13,7 @@ import type { ServicioInformes } from '../reportes/informes';
 import type { ServicioPaquetes } from '../paquetes/servicio';
 import type { ServicioProyectos } from '../proyectos/servicio';
 import { REQUIRED_PREFERENCE_VALUES } from '../security/web-preferences';
+import { leerFirewall } from '../security/firewall';
 import type { ConnectionLog } from '../security/network-policy';
 
 export interface IpcDependencies {
@@ -62,6 +63,10 @@ function buildImplementations(deps: IpcDependencies): Implementations {
         return { disponible: false as const };
       }
     },
+
+    // D7 a: el firewall de Windows, con argumentos constantes y SystemRoot validado (firewall.ts).
+    'security:firewall': () =>
+      leerFirewall({ plataforma: process.platform, systemRoot: process.env.SystemRoot }),
 
     // Reporta las preferencias con las que se creó la ventana. La interfaz
     // además verifica en vivo que no tiene acceso a Node (App.tsx).
