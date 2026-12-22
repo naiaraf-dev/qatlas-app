@@ -46,6 +46,8 @@ const CREDENCIAL = {
 
 /** Lo inverso de la migración 6, solo para fabricar la copia vieja. */
 const AL_ESQUEMA_5 = `
+  -- Lo de la versión 13 (semana 10, la verificación del navegador instalado).
+  ALTER TABLE configuracion DROP COLUMN instalacion_verificada;
   -- Lo de la versión 12 (semana 9b, paquetes y reporte de ejecución).
   DROP TABLE paquete_recibido;
   ALTER TABLE proyecto DROP COLUMN origen;
