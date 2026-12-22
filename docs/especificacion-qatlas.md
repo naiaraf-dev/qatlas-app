@@ -337,7 +337,7 @@ bloqueo automático.
 QAtlas solo se comunica con tres tipos de destino: el sistema probado
 (dentro de sus dominios permitidos), las integraciones que el usuario
 activó explícitamente y el servidor de actualizaciones, si el usuario
-activó las actualizaciones. Todo lo demás está bloqueado.
+activó las actualizaciones (fase 2; en la fase 1 no existe, 3.12). Todo lo demás está bloqueado.
 
 | **Capa**             | **Control**                                                                                                                                                                                                                                                                                             |
 |----------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -408,7 +408,8 @@ verifica automáticamente en CI (sección 3.15).
   texto en la ventana de QAtlas: no hay visor de Playwright ni nada que
   renderice el sitio.
 
-- Chromium viaja dentro del instalador firmado; los demás navegadores se
+- Chromium viaja dentro del instalador, y la app lo verifica contra su hash
+  registrado (ADR 020); los demás navegadores se
   descargan solo por una acción explícita, verificando su integridad, y
   nunca durante una ejecución (ADR 020).
 
@@ -548,8 +549,10 @@ tiene ese texto; si no se puede leer el portapapeles, se limpia igual.
   de terceros deshabilitados por defecto (ignore-scripts) con una lista
   explícita de excepciones.
 
-- Auditoría automática en CI: npm audit, OSV-Scanner y revisión de
-  licencias. Un hallazgo crítico bloquea el build.
+- Auditoría automática en CI: npm audit y revisión de licencias (los
+  avisos de terceros fallan con una licencia fuera de la lista permitida,
+  ADR 051). Un hallazgo alto o crítico bloquea el build. OSV-Scanner
+  llega en la fase 2.
 
 - Dependabot o Renovate para actualizaciones, revisadas manualmente.
 
@@ -557,24 +560,26 @@ tiene ese texto; si no se puede leer el portapapeles, se limpia igual.
   versión.
 
 - **Firma de código:** instaladores firmados (Authenticode en Windows;
-  firma y notarización en macOS). Checksums SHA-256 publicados.
+  firma y notarización en macOS). Checksums SHA-256 publicados. **Límite
+  de la fase 1:** sin certificado, el instalador sale sin firmar; la firma
+  queda configurada pero apagada, y se publican las sumas, el SBOM y la
+  atestación de procedencia del CI (ADR 051).
 
 - Builds generados solo en CI, nunca en equipos personales, con acciones
   de GitHub fijadas por hash de commit.
 
 ## 3.12 Actualizaciones
 
-- Desactivadas por defecto. En el primer inicio se pregunta si se desea
-  buscar actualizaciones.
+- **Fase 1:** sin actualización automática ni consulta. QAtlas no se
+  conecta a ningún servidor propio; la versión nueva se descarga a mano
+  desde la página de versiones y se verifica con SHA256SUMS y la
+  atestación (ADR 051). La casilla del primer inicio se ve deshabilitada.
 
-- Si se activan: solo se **consulta** si hay una versión nueva. La
-  descarga e instalación requieren confirmación del usuario.
-
-- Los paquetes de actualización se verifican por firma antes de
-  instalarse; si la verificación falla, no se instalan.
-
-- Alternativa sin conexión: descargar el instalador firmado manualmente
-  desde la página de versiones.
+- **Fase 2 (opcional):** desactivadas por defecto. En el primer inicio se
+  pregunta si se desea buscar actualizaciones. Si se activan, solo se
+  **consulta** si hay una versión nueva; la descarga e instalación
+  requieren confirmación del usuario, y los paquetes se verifican por
+  firma antes de instalarse.
 
 ## 3.13 Logs y diagnóstico
 
@@ -1634,7 +1639,7 @@ Vista de la calidad de cada proyecto en el tiempo, calculada localmente.
 <td><p>1. Abre QAtlas y ve el asistente de bienvenida.</p>
 <p>2. Define la contraseña maestra (con medidor de fortaleza).</p>
 <p>3. Lee y confirma que entiende que no hay recuperación.</p>
-<p>4. Elige si busca actualizaciones.</p>
+<p>4. Elige si busca actualizaciones (fase 2; en la fase 1 la opción se ve deshabilitada).</p>
 <p>5. QAtlas crea la bóveda cifrada y sugiere hacer una copia de
 seguridad.</p></td>
 </tr>
@@ -2179,7 +2184,7 @@ avisa.</td>
 
 | **ID** | **Categoría**               | **Requisito**                                                                                                                                       |
 |--------|-----------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------|
-| RNF-01 | Plataformas                 | Por ahora, solo Windows 10/11 x64 (ADR 005). Objetivo desde los instaladores (semana 10): Windows 10/11, macOS 13 o superior y Linux (Ubuntu 22.04 o superior), x64 y ARM64. |
+| RNF-01 | Plataformas                 | La fase 1 cierra con Windows 10/11 x64 (ADR 005 y 051). Objetivo de la fase 2: macOS 13 o superior y Linux (Ubuntu 22.04 o superior), x64 y ARM64. |
 | RNF-02 | Instalación                 | Instaladores firmados; sin permisos de administrador para la instalación por usuario.                                                               |
 | RNF-03 | Rendimiento                 | Inicio y desbloqueo en menos de 3 segundos; la interfaz responde en menos de 200 ms en operaciones comunes.                                         |
 | RNF-04 | Rendimiento                 | Un escaneo de 100 páginas termina en menos de 15 minutos con la configuración por defecto.                                                          |
@@ -2274,8 +2279,8 @@ puedan compartir sin exponer información.
 
 ### Entregables
 
-- Instalador firmado para Windows (y para las otras plataformas si se
-  cuenta con certificados).
+- Instalador para Windows x64, con SHA256SUMS, SBOM y atestación de
+  procedencia. Sin certificado, sale sin firmar (límite de la fase 1).
 
 - Suite de seguridad TS-01 a TS-10 y TS-14 pasando en CI.
 
@@ -2488,7 +2493,7 @@ privacidad, y medir la calidad en el tiempo.
 | Unitario    | Vitest                                              | Criptografía, redacción, detector de secretos, huella, normalización de URLs, políticas de red |
 | Integración | Vitest                                              | Bóveda real, proxy real, runner con la app de prueba                                           |
 | E2E         | Playwright (soporte de Electron)                    | Flujos de los casos de uso desde la interfaz de QAtlas                                         |
-| Seguridad   | Suite TS-01 a TS-14, Electronegativity, OSV-Scanner | Controles de la sección 3                                                                      |
+| Seguridad   | Suite TS-01 a TS-14, Electronegativity, npm audit   | Controles de la sección 3                                                                      |
 | Dogfooding  | QAtlas                                              | QAtlas escanea la app de prueba y sus propias pantallas de documentación                       |
 
 **App de prueba con errores y trampas plantadas:** un sitio pequeño
@@ -2631,14 +2636,14 @@ sin marcar.
 | **\#** | **Verificación**                                                       |
 |--------|------------------------------------------------------------------------|
 | 1      | Suite de seguridad TS-01 a TS-14 en verde                              |
-| 2      | npm audit y OSV-Scanner sin hallazgos críticos ni altos sin justificar |
+| 2      | npm audit (y OSV-Scanner, desde la fase 2) sin críticos ni altos sin justificar |
 | 3      | Electronegativity sin hallazgos nuevos                                 |
 | 4      | Fuses verificados en el binario final                                  |
 | 5      | CSP verificada en el build final                                       |
 | 6      | Electron en versión con soporte de seguridad vigente                   |
 | 7      | Dependencias nuevas revisadas y justificadas                           |
 | 8      | SBOM generado y publicado                                              |
-| 9      | Instaladores firmados y checksums publicados                           |
+| 9      | Checksums, SBOM y atestación publicados; firma, cuando haya certificado |
 | 10     | Modelo de amenazas revisado si hubo funcionalidades nuevas             |
 | 11     | Notas de versión con los cambios de seguridad                          |
 
