@@ -119,6 +119,12 @@ instalador use el binario (`.github/workflows/nativos.yml`).
 - **Fuentes:** el tarball de cada paquete y el de node-addon-api, del lockfile y verificados con su
   `integrity`. **Headers de Node** 22.24.0 y `win-x64/node.lib`, de nodejs.org con su SHA-256 registrado
   (coincide con el `SHASUMS256.txt` publicado), puestos donde node-gyp los busca: node-gyp no descarga nada.
+  **Firma verificada una vez (2026-12-22)** con una fuente independiente de nodejs.org: el `SHASUMS256.txt` de
+  la 22.24.0 (y su `.sig`) se verificó con el keyring `gpg-only-active-keys/pubring.kbx` del repositorio
+  `nodejs/release-keys` en GitHub (commit `47a8f4e30fa1951b69510aa070a3e2d70b80307b`). Firma válida de la clave EdDSA de
+  Antoine du Hamel, releaser de Node.js, huella `5BE8 A3F6 C8A5 C01D 106C 0AD8 20B1 A390 B168 D356`, que figura
+  en el `keys.list` y el README de ese repositorio. Los dos hashes registrados son los de ese archivo firmado.
+  Al cambiar de versión de Node, se repite: la firma, la clave y su huella van acá.
 - **Compilación:** el node-gyp de npm, `rebuild --release --target=22.24.0 -- -Dforce_build=1`. Windows:
   `CL=/Brepro` y `_LINK_=/Brepro /PDBALTPATH:%_PDB%`; Linux: `-ffile-prefix-map=<carpeta>=.`.
 - Solo va el `.node` que carga la app: `test_extension.node` de SQLCipher no.
