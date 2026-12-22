@@ -26,3 +26,10 @@ firmados y se apliquen los fuses (`@electron/fuses`).
 
 - La especificación debe actualizarse en la sección 4.1 cuando se decida el empaquetado.
 - Los fuses se verifican en el binario final (checklist de versión, ítem 4), no en desarrollo.
+
+## Semana 10 (2026-12-21)
+
+El empaquetador elegido es **electron-builder 26.18.0 con NSIS**, medido contra Electron Forge con WiX. Las
+condiciones (herramientas verificadas por hash, guardia de procesos, sin recompilar) y las fuses están en la
+[ADR 051](051-instalador-de-windows.md). Las fuses se verifican sobre el `.exe` al terminar el build y sobre lo
+instalado en el CI.

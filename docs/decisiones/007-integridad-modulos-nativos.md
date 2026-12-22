@@ -88,3 +88,12 @@ Los mensajes del script y del build no llevan rutas: el log del CI es público.
   del lockfile, tiene procedencia SLSA, y cada `.node` contiene la versión de SQLite y de Multiple Ciphers
   que anuncia la versión. El detalle, en la [ADR 006](006-sqlcipher-prebuild.md). Se reemplazó la entrada
   de 13.0.3: el registro solo guarda la versión instalada.
+
+## Semana 10 (2026-12-21)
+
+- **Fuses y asar:** la validación de integridad del asar y la carga solo desde el asar están encendidas, y
+  `asarUnpack` saca solo los `.node`. `construir-instalador.mjs` verifica las fuses y el contenido del paquete
+  (`contenido-del-paquete.test.ts`) sobre el binario final; el job de Windows, sobre lo instalado.
+- **Firma:** sigue sin certificado (D15). Hasta tenerla, quien puede escribir en Program Files puede cambiar
+  el ejecutable: lo acota la instalación para toda la máquina, que pide administrador.
+- **Compilar desde fuente:** pendiente de la medición de D4 ([ADR 051](051-instalador-de-windows.md)).

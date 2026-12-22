@@ -1,0 +1,112 @@
+# 051 — Instalador de Windows: empaquetador, herramientas, guardia, fuses y procedencia
+
+- **Estado:** aceptada (la compilación de los nativos desde fuente, D3 y D4, sigue abierta: ver «Pendiente»)
+- **Fecha:** 2026-12-21
+
+## Contexto
+
+La semana 10 cierra la fase 1 con un instalador. La especificación (3.6, 3.11) pide fuses, `asarUnpack` solo
+para los nativos, builds generados en el CI, SBOM, sumas y procedencia. El plan de la semana dejó dieciséis
+decisiones (D1 a D16), respondidas por la autora; esta ADR junta las del instalador. La fase 1 cierra con
+**Windows x64** (D8): Linux, con su namespace y el perfil de AppArmor, pasa a la fase 2.
+
+## Decisión
+
+### Empaquetador (D1)
+
+**electron-builder 26.18.0 con NSIS**, medido contra Electron Forge con WiX en `.artefactos/` antes de
+elegir. En riesgo salieron parecidos: electron-builder trae más paquetes pero menos nativos, y Forge depende de
+`electron-wix-msi` (sin publicar desde 2024, sin atestación) y de WiX por fuera del lockfile. Condiciones:
+
+- `npmRebuild: false` y sin compilar nada: los nativos son los verificados (ADR 007).
+- **Ninguna herramienta la descarga electron-builder.** `scripts/construir-instalador.mjs` es el único camino:
+  baja NSIS 3.12 (toolset `nsis` 1.2.1) y 7-Zip 24.09 de las URL fijas de `scripts/herramientas-build.json`,
+  verifica el SHA-256 del archivo **antes** de extraer, lo extrae con un lector de tar propio (sin el paquete
+  `tar`) y verifica cada ejecutable extraído. Las variables `ELECTRON_BUILDER_*` apuntan a esas carpetas;
+  rcedit apunta a una carpeta vacía (electron-builder 26 edita el `.exe` sin él).
+- **NSIS 3.12 y no el 3.0.4.1 por defecto:** la CVE-2023-37378 (carpeta temporal insegura del desinstalador,
+  escalada de privilegios) se corrigió en NSIS 3.09, y QAtlas se instala para toda la máquina.
+- **Guardia de procesos** (`scripts/guardia-procesos.mjs`): durante el build envuelve `child_process` y solo
+  deja lanzar los ejecutables registrados, en su ruta y con su hash, y lo que genera el build en `release/`
+  después de empezar. Ningún binario de `electron-winstaller` ni de `@electron/windows-sign` se ejecuta. Un
+  control positivo comprueba que rechaza uno no registrado.
+- El registro sigue la regla de `nativos-revisados.json`: ninguna entrada se agrega, cambia ni saca sin el
+  consentimiento de la autora.
+
+### Instalación (D2, D6, D7)
+
+- **Para toda la máquina:** Program Files, con UAC al instalar y al desinstalar. Un proceso del usuario no
+  puede modificar la app.
+- **Regla de firewall de entrada** para el Chromium empaquetado, creada antes de copiar nada. Si no se puede
+  crear, el instalador se cancela. Se saca al desinstalar, salvo en una actualización. La mira el job de
+  Windows del CI. El socket de WebRTC sigue existiendo (ADR 045): lo que se cierra es la entrada.
+- **Desinstalar:** una casilla sin marcar borra los datos de QAtlas de **este** usuario, con advertencia. En
+  modo silencioso nunca se borran.
+
+### Fuses y depuración remota (D9, D10)
+
+- Apagadas: `RunAsNode`, `EnableNodeOptionsEnvironmentVariable`, `EnableNodeCliInspectArguments`,
+  `LoadBrowserProcessSpecificV8Snapshot` y `GrantFileProtocolExtraPrivileges`. Encendidas: cifrado de
+  cookies, validación de integridad del asar y carga solo desde el asar. Se verifican sobre el `.exe` al
+  terminar el build y sobre lo instalado.
+- **Depuración remota:** ninguna fuse cubre `--remote-debugging-port`. La app sale con 1 si recibe un
+  argumento de depuración remota (con `--`, `-` o `/`, sin distinguir mayúsculas) y su fuse de inspección
+  está apagada; si no puede leer sus fuses, las trata como apagadas. Leerlas cuesta entre 50 y 140 ms, solo
+  cuando aparece uno de esos argumentos. Medido sobre la app empaquetada, en 20 corridas por modo: el puerto
+  nunca llegó a escuchar y el pipe nunca respondió; el Electron de desarrollo sí (el control).
+- **El smoke sobre lo instalado** corre sobre una copia con un solo byte distinto, el de la fuse de
+  inspección (Playwright la necesita). La copia vive solo en la carpeta temporal del runner y el job no sube
+  artefactos: un test lo exige.
+
+### Verificación en la app instalada (D5)
+
+La app instalada compara su navegador con el hash registrado (que el build mete en el bundle) una vez por
+versión, y guarda el resultado en la bóveda; en cada desbloqueo, solo `chrome.exe`. Mientras verifica o si no
+coincide, no se ejecuta nada y la interfaz dice por qué. Detalle en la ADR 020.
+
+### Avisos de terceros (D11)
+
+Un script propio arma `THIRD_PARTY_NOTICES.txt` desde lo que el build dejó en cada bundle y en el asar, más las
+notas curadas de `THIRD_PARTY_NOTICES.md`. Falla si una licencia no está en la lista permitida o falta su
+texto. El instalador lo muestra y lo copia; la app lo muestra como texto plano.
+
+### Versión publicable (D12, D15, D16)
+
+- `.github/workflows/version.yml`, con un tag `vX.Y.Z`: instala y prueba el instalador (fuses, contenido,
+  regla, rechazo de la depuración con su control), y publica como artefacto el instalador, el SBOM de npm
+  (CycloneDX, sin desarrollo) y `SHA256SUMS`. La atestación de procedencia corre en otro job, el único con
+  `id-token` y `attestations: write`, después de revisar las sumas. Sin `contents: write`: la release la crea
+  la autora.
+- **Sin firma (D15):** no hay certificado. `FIRMA = null` en la configuración; el build y el resumen del job lo
+  dicen. Activarla necesita registrar el hash del `signtool` y actualizar esta ADR.
+- **Sin actualizaciones (D16):** ni automática ni consulta. Se descarga el instalador a mano.
+
+### Imágenes fijas de los runners
+
+Los jobs del instalador, del workflow de versión y de la medición de D4 usan `windows-2022` y `ubuntu-26.04`,
+nunca `-latest`: `windows-latest` pasó a Visual Studio 2026, que `node-gyp` 11.5 no reconoce, y cambiar el
+compilador sin aviso invalida lo medido. **Cómo nos enteramos del retiro:** cuando GitHub retira una imagen,
+el job no encuentra runner y falla cerrado; se revisa, se elige la imagen siguiente a propósito y se vuelve a
+medir. Nunca se vuelve a `-latest`. Un test exige las imágenes fijas.
+
+## Pendiente
+
+- **D3 y D4, compilar argon2 y SQLCipher desde el tarball** verificado con el `integrity` del lockfile: espera
+  el resultado de la medición de reproducibilidad en el CI. Con eso se decide si el registro guarda el hash
+  de los compilados (D4 a) o solo el de las fuentes (D4 b). `node-gyp` baja los headers de Node y `node.lib`
+  de nodejs.org y los verifica solo contra el `SHASUMS256.txt` del mismo servidor: sus hashes van a nuestro
+  registro (aprobado).
+- La regla de firewall no se puede probar «desde afuera» en el CI (Windows no filtra lo que el equipo se manda
+  a sí mismo): queda la lectura de la regla.
+- Linux (paquete, AppArmor y network namespace) y macOS: fase 2.
+
+## Dependencias
+
+| Paquete                        | Para qué                | Script de instalación           | Licencia     | Mantenimiento                                    |
+| ------------------------------ | ----------------------- | ------------------------------- | ------------ | ------------------------------------------------ |
+| `electron-builder` 26.18.0     | Empaquetar y armar NSIS | No                              | MIT          | 1 cuenta, con atestación                         |
+| `electron-winstaller` 5.4.0    | Transitiva (Squirrel)   | Sí, no corre (`ignore-scripts`) | MIT          | electron; ningún binario corre                   |
+| `@electron/windows-sign` 1.2.2 | Transitiva (firma)      | No                              | BSD-2-Clause | 1 cuenta, con atestación; su `signtool` no corre |
+
+Todas de desarrollo: ninguna va en la app. `tar` queda en 8.0.2 por un `override` (avisos altos de la 7.x),
+documentado en `docs/seguridad/dependencias.md`.

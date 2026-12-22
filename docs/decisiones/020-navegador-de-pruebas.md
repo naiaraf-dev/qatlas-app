@@ -58,3 +58,15 @@ es peor. No trae navegadores ni los descarga al instalarse.
   calculó con la misma función sobre la descarga de `ubuntu24.04-x64`, y el de Windows coincide con el del
   script. Se sacó la revisión 1248, que esta versión ya no usa. Los cambios en lo que Playwright pasa a
   Chromium están en la [ADR 041](041-opciones-del-navegador.md).
+
+## Semana 10 (2026-12-21): el navegador en el instalador
+
+- El Chromium verificado va en `resources/navegadores/<revisión>` del instalador
+  ([ADR 051](051-instalador-de-windows.md)).
+- **Sin firma del instalador (D15), la integridad la cubre la app (D5):** el build mete en el bundle el hash
+  registrado. La app instalada recorre la carpeta del navegador una vez por versión (unos 1,1 s) y guarda en
+  la bóveda la versión y el hash de `chrome.exe`; en cada desbloqueo compara solo `chrome.exe` (unos 4 ms).
+  Mientras verifica o si no coincide, no lanza ejecuciones y la interfaz dice por qué. Esto reemplaza «la
+  integridad llega con la firma del instalador» de arriba.
+- **Límite:** entre desbloqueos, solo se mira `chrome.exe`; un cambio en otro archivo se ve en la versión
+  siguiente. Lo acota la instalación para toda la máquina.
