@@ -11,6 +11,7 @@ import {
   EJECUTABLES_ESPERADOS,
   listarEjecutables,
   problemasDeEjecutables,
+  problemasDeNativosDeLaLista,
 } from '../scripts/probar-instalado.mjs';
 
 const RAIZ = path.resolve(import.meta.dirname, '..');
@@ -53,6 +54,31 @@ describe('Lista de ejecutables de lo instalado', () => {
         .filter(Boolean),
     );
     expect([...enLaLista]).toEqual(registradas);
+  });
+
+  it('los .node de la lista son los compilados de nativos-compilados.json, en build/Release (ADR 007)', () => {
+    const registro = JSON.parse(
+      readFileSync(path.join(RAIZ, 'scripts/nativos-compilados.json'), 'utf8'),
+    ) as { compilados: Record<string, unknown> };
+    expect(problemasDeNativosDeLaLista(esperados(), Object.keys(registro.compilados))).toEqual([]);
+  });
+
+  it('control: con los precompilados de prebuilds/ en vez de los compilados, falla', () => {
+    const conPrecompilados = esperados()
+      .filter((a) => !a.endsWith('.node'))
+      .concat([
+        'resources/app.asar.unpacked/node_modules/argon2/prebuilds/win32-x64/argon2.glibc.node',
+        'resources/app.asar.unpacked/node_modules/better-sqlite3-multiple-ciphers/prebuilds/win32-x64.node',
+      ]);
+    const problemas = problemasDeNativosDeLaLista(conPrecompilados, [
+      'argon2',
+      'better-sqlite3-multiple-ciphers',
+    ]);
+    expect(problemas).toHaveLength(4);
+    expect(problemas[0]).toBe(
+      'falta en la lista: resources/app.asar.unpacked/node_modules/argon2/build/Release/argon2.node',
+    );
+    expect(problemasDeNativosDeLaLista(esperados(), [])).toHaveLength(1);
   });
 
   it('una carpeta con exactamente la lista pasa, y solo se cuentan .exe, .dll y .node', () => {

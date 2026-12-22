@@ -42,6 +42,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { destinoCompilado } from './compilar-nativos.mjs';
 import { verificarCarpeta } from './contenido-del-paquete.mjs';
 import { FUSES, leerFuses, problemasDeFuses } from './fuses.mjs';
 
@@ -87,6 +88,29 @@ export function problemasDeEjecutables(encontrados, esperados) {
   return [
     ...esperados.filter((e) => !hay.has(e)).map((e) => `falta un ejecutable: ${e}`),
     ...encontrados.filter((e) => !esperado.has(e)).map((e) => `ejecutable no esperado: ${e}`),
+  ];
+}
+
+/**
+ * Los `.node` de la lista tienen que ser exactamente los compilados de `nativos-compilados.json`, en el lugar
+ * donde los pone el armado (`destinoCompilado`): si cambia la receta y no la lista, falla en check.
+ *
+ * @param {string[]} lista
+ * @param {string[]} paquetes los paquetes de `compilados` en nativos-compilados.json
+ * @returns {string[]}
+ */
+export function problemasDeNativosDeLaLista(lista, paquetes) {
+  if (paquetes.length === 0) return ['nativos-compilados.json no tiene compilados'];
+  const esperados = paquetes.map(
+    (p) =>
+      `resources/app.asar.unpacked/node_modules/${p}/${destinoCompilado(/** @type {any} */ (p))}`,
+  );
+  const enLaLista = lista.filter((a) => /\.node$/i.test(a));
+  return [
+    ...esperados.filter((e) => !enLaLista.includes(e)).map((e) => `falta en la lista: ${e}`),
+    ...enLaLista
+      .filter((e) => !esperados.includes(e))
+      .map((e) => `no es un compilado registrado: ${e}`),
   ];
 }
 
