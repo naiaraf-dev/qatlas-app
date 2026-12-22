@@ -148,6 +148,24 @@ npm`) la restaura en cada corrida con el mismo lockfile. Si una vez llegó una r
   Un test exige los dos pasos alrededor de las firmas, con controles.
 - **Si con datos frescos igual fallara,** el problema sería del registro: entonces se evalúa una excepción
   acotada a ese paquete y versión, con vencimiento y el reporte del problema, y se consulta antes.
+- **El caso de `pkijs@3.4.3` (2026-12-22).** Con npm 10.9.3 por Corepack, el mismo lockfile y sin respuestas
+  de atestaciones en la caché antes de las firmas:
+  - **03:26 UTC (run 50963093999):** falló con `EMISSINGSIGNATUREKEY` en `pkijs@3.4.3` (todavía con npm 10.9.9).
+  - **05:23 UTC (run 50980474218):** falló igual. El diagnóstico de después mostró la respuesta recibida en la
+    corrida: solo `slsa.dev/provenance/v1`, sin la atestación de publicación y sin `keyid`. En local, la misma
+    URL trae las dos, la de publicación con `SHA256:DhQ8…` (12 de 12 pedidos).
+  - **09:21 UTC (run 51021053145):** las firmas pasaron.
+  - **Comprobado:** el registro sirvió a veces la respuesta sin la atestación de publicación; no fue una caché
+    nuestra. **Supuesto, sin confirmar:** una copia vieja en el CDN del registro (Cloudflare, `Cache-Control` de
+    un año), generada en los minutos entre las dos atestaciones del 2026-10-21. Para confirmarlo, el
+    diagnóstico corre ahora siempre después de las firmas, con `--paquete pkijs@3.4.3`, y muestra `date` y
+    `last-modified` de lo recibido: así hay una respuesta buena y una mala para comparar.
+- **Cuándo se relanza el job si «Firmas de los paquetes» falla.** Solo si el diagnóstico de después muestra
+  este patrón: un paquete cuya respuesta llegó sin la atestación de publicación, cuando en otras corridas
+  llega completa. Ese paquete y su versión se anotan acá con la fecha de la corrida. Cualquier otro error de
+  las firmas (otro código, una firma que no coincide, una clave desconocida en una atestación completa, o una
+  respuesta incompleta que se repite en cada corrida) no se relanza: se diagnostica. Las firmas nunca se
+  saltean, se pasan a advertencia ni se excluye un paquete sin consultar.
 
 ## Cuando no corre ninguna parte
 
