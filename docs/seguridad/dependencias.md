@@ -169,6 +169,12 @@ pasar. Ninguno corre al armar el instalador de Windows, pero el audit los cuenta
 - **Revisado de nuevo (2026-12-06, PR de Dependabot #42):** Vite 8.4.1 sigue pidiendo
   `napi-windows-process-start-time` ^0.1.0, y no hay otra versión del binario. Vite 8.4.1 y
   `@vitejs/plugin-react` 6.3.1 esperan hasta el 2026-12-13. El resto del grupo se actualizó.
+- **Revisado de nuevo (2026-12-22, PR de Dependabot #56):** `@vitejs/plugin-react` 6.3.1 entra (pide
+  `vite ^8.0.0`, anda con la 8.3.8). **Vite 8.4.4 espera, por decisión de la autora:** no corrige ningún
+  aviso (la 8.3.8 no tiene) y trae rolldown ~1.5.0 (habría que sacar el override de 1.2.18, con hashes nuevos
+  y el binding WebAssembly) y `napi-windows-process-start-time` 0.1.0 (dos `.node` de Windows, creado el
+  2026-11-13: ya cumple los 30 días, pero sería una entrada nueva en `nativos-revisados.json`). Mientras siga
+  afuera, Dependabot lo vuelve a proponer en el grupo.
 
 ## cross-spawn empaquetado dentro de playwright-core (sin alerta de npm audit)
 
