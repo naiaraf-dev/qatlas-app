@@ -48,6 +48,17 @@ Si una actualización trae un paquete así, esa actualización espera. Se revisa
   falla; sin respuesta, también. La firma la verifica `npm audit signatures`. Los `sin-atestacion` hoy son
   electron, los 11 de Lightning CSS, fsevents y tesseract.js.
 
+## Regla: una versión mayor recién publicada espera 7 días
+
+Una versión mayor nueva de **cualquier** dependencia, nativa o no, directa o transitiva (también un
+`override`), entra recién cuando tiene **al menos 7 días desde su publicación**. Se elige la versión más
+vieja de esa mayor que resuelva lo que hace falta, no la última. La excepción es una urgencia de seguridad
+justificada: se documenta acá con el motivo. Vale además de la regla de 30 días de los nativos, que sigue
+siendo la más estricta.
+
+Se revisa a mano (`npm view <paquete> time --json`) con la skill `revision-dependencias`. Primer caso: el
+`override` de `tar` a la 8 (semana 10), que esperó a la 8.0.2 en vez de usar la 8.1.4 del mismo día.
+
 ## Hashes de los binarios de build y de instalación (ADR 007)
 
 Además de argon2 y SQLCipher, que van en la app, `scripts/nativos-hashes.json` registra binarios que se
