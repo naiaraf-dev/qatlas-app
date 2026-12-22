@@ -19,6 +19,13 @@ import {
   ErrorCripto,
 } from '@qatlas/crypto';
 
+/**
+ * Argon2id real con los parámetros de producción (en la bóveda sellada): el límite es el de boveda-argon2.test.ts, 30 s por
+ * derivación. Con la máquina cargada (8 hilos al 100 % y 2 GiB ocupados, 2026-12-22) el más lento de estos tardó
+ * 5,8 s con tres derivaciones.
+ */
+const limite = (derivaciones: number) => derivaciones * 30_000;
+
 const CANARIO = 'CANARIO-8f3a91d27c4e4b0fa6';
 const CONTRASENA = 'contraseña-canaria-de-la-bóveda';
 
@@ -70,16 +77,20 @@ describe('TS-01 · Secreto canario en la salida cifrada', () => {
     expect(descifrarCampo(clave, 'credencial:1:secreto', sellado).toString()).toBe(CANARIO);
   });
 
-  it('la bóveda sellada no contiene la contraseña ni la clave maestra', async () => {
-    const { sellada, maestra } = await crearBoveda(contrasenaABuffer(CONTRASENA));
-    const serializada = Buffer.concat([
-      Buffer.from(JSON.stringify(sellada.kdf)),
-      sellada.salt,
-      sellada.maestraEnvuelta,
-    ]);
-    expectSinRastros(serializada, CONTRASENA);
-    expect(serializada.includes(maestra)).toBe(false);
-  });
+  it(
+    'la bóveda sellada no contiene la contraseña ni la clave maestra',
+    async () => {
+      const { sellada, maestra } = await crearBoveda(contrasenaABuffer(CONTRASENA));
+      const serializada = Buffer.concat([
+        Buffer.from(JSON.stringify(sellada.kdf)),
+        sellada.salt,
+        sellada.maestraEnvuelta,
+      ]);
+      expectSinRastros(serializada, CONTRASENA);
+      expect(serializada.includes(maestra)).toBe(false);
+    },
+    limite(1),
+  );
 
   it('la envoltura del proyecto no contiene su clave', () => {
     const { clave, envuelta } = crearClaveProyecto(Buffer.alloc(32, 1), 'proyecto');

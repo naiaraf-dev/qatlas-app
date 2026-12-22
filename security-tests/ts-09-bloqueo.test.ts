@@ -7,11 +7,24 @@
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CANALES_SIN_BOVEDA, IPC_CHANNELS, ipcContract, type IpcChannel } from '@qatlas/shared';
 import { DetectorInactividad } from '../apps/desktop/src/main/boveda/inactividad';
 import { BovedaBloqueada, ServicioBoveda } from '../apps/desktop/src/main/boveda/servicio';
 import { createIpcHandler, makeSenderCheck } from '../apps/desktop/src/main/ipc/create-handler';
+import { derivaciones } from '../apps/desktop/src/main/boveda/derivacion-rapida.solo-tests';
+
+// Prueba lógica, no la derivación: Argon2id real queda en los tests de criptografía
+// (derivacion-rapida.solo-tests.ts y security-tests/derivacion-rapida-aislada.test.ts).
+vi.mock('@qatlas/crypto', async (importarOriginal) =>
+  (
+    await import('../apps/desktop/src/main/boveda/derivacion-rapida.solo-tests')
+  ).conDerivacionRapida(importarOriginal),
+);
+// Testigo: la derivación que se usó fue la rápida.
+afterAll(() => {
+  expect(derivaciones.cantidad).toBeGreaterThan(0);
+});
 
 const CONTRASENA = 'tigre-morado-bajo-la-lluvia-73';
 

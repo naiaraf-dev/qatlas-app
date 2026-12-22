@@ -8,6 +8,13 @@ import {
   normalizarContrasenaPaquete,
 } from './paquetes';
 
+/**
+ * Argon2id real con los parámetros de producción (solo en «con Argon2id de verdad»): el límite es el de boveda-argon2.test.ts, 30 s por
+ * derivación. Con la máquina cargada (8 hilos al 100 % y 2 GiB ocupados, 2026-12-22) el más lento de estos tardó
+ * 5,8 s con tres derivaciones.
+ */
+const limite = (derivaciones: number) => derivaciones * 30_000;
+
 describe('Contraseña de un paquete', () => {
   it('128 bits en base32, en grupos de 4; una nueva cada vez', () => {
     const a = generarContrasenaPaquete();
@@ -91,11 +98,15 @@ describe('Clave de un paquete', () => {
     expect(llamadas).toBe(0);
   });
 
-  it('con Argon2id de verdad (la implementación de referencia)', async () => {
-    const contrasena = generarContrasenaPaquete();
-    const nueva = await crearClavePaquete(contrasena);
-    const abierta = await abrirClavePaquete(contrasena, nueva.salt, nueva.parametros);
-    expect(abierta.equals(nueva.clave)).toBe(true);
-    expect(nueva.clave).toHaveLength(32);
-  });
+  it(
+    'con Argon2id de verdad (la implementación de referencia)',
+    async () => {
+      const contrasena = generarContrasenaPaquete();
+      const nueva = await crearClavePaquete(contrasena);
+      const abierta = await abrirClavePaquete(contrasena, nueva.salt, nueva.parametros);
+      expect(abierta.equals(nueva.clave)).toBe(true);
+      expect(nueva.clave).toHaveLength(32);
+    },
+    limite(2),
+  );
 });

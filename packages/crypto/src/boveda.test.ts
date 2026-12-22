@@ -18,50 +18,71 @@ import { ErrorCripto } from './errores';
 import { PARAMETROS_POR_DEFECTO, type ImplementacionArgon2id } from './kdf';
 import { argon2idReferencia } from './kdf-argon2';
 import { borrar, contrasenaABuffer, igualesEnTiempoConstante } from './memoria';
+import { derivacionRapida } from '../../../apps/desktop/src/main/boveda/derivacion-rapida.solo-tests';
+
+/**
+ * Argon2id real con los parámetros de producción, solo en los tests que prueban la derivación o la criptografía:
+ * ida y vuelta, contraseña incorrecta y la implementación de referencia detrás de la interfaz. Su límite es el de
+ * boveda-argon2.test.ts, 30 s por derivación; con la máquina cargada (8 hilos al 100 % y 2 GiB ocupados,
+ * 2026-12-22) el más lento de estos tardó 4,0 s con dos. Los demás prueban lógica y usan la derivación rápida de
+ * los tests (no es Argon2id; nunca llega a la app).
+ */
+const limite = (derivaciones: number) => derivaciones * 30_000;
+const RAPIDA = { implementacion: derivacionRapida };
 
 const CONTRASENA = () => contrasenaABuffer('una contraseña larga de prueba');
 const OTRA = () => contrasenaABuffer('otra contraseña larga de prueba');
 const ceros = (buffer: Buffer) => buffer.every((byte) => byte === 0);
 
 describe('Bóveda', () => {
-  it('ida y vuelta con la clave maestra de 256 bits', async () => {
-    const { sellada, maestra } = await crearBoveda(CONTRASENA());
-    expect(maestra.length).toBe(32);
-    expect(await abrirBoveda(CONTRASENA(), sellada)).toEqual(maestra);
-  });
+  it(
+    'ida y vuelta con la clave maestra de 256 bits',
+    async () => {
+      const { sellada, maestra } = await crearBoveda(CONTRASENA());
+      expect(maestra.length).toBe(32);
+      expect(await abrirBoveda(CONTRASENA(), sellada)).toEqual(maestra);
+    },
+    limite(2),
+  );
 
   it('guarda los parámetros y un salt de 16 bytes junto al resultado', async () => {
-    const { sellada } = await crearBoveda(CONTRASENA());
+    const { sellada } = await crearBoveda(CONTRASENA(), RAPIDA);
     expect(sellada.kdf).toEqual(PARAMETROS_POR_DEFECTO);
     expect(sellada.salt.length).toBe(16);
   });
 
   it('dos bóvedas con la misma contraseña no comparten salt ni clave', async () => {
-    const a = await crearBoveda(CONTRASENA());
-    const b = await crearBoveda(CONTRASENA());
+    const a = await crearBoveda(CONTRASENA(), RAPIDA);
+    const b = await crearBoveda(CONTRASENA(), RAPIDA);
     expect(a.sellada.salt).not.toEqual(b.sellada.salt);
     expect(a.maestra).not.toEqual(b.maestra);
   });
 
-  it('rechaza una contraseña incorrecta sin detalles', async () => {
-    const { sellada } = await crearBoveda(CONTRASENA());
-    await expect(abrirBoveda(OTRA(), sellada)).rejects.toMatchObject({
-      codigo: 'AUTENTICACION',
-      message: 'No se pudieron autenticar los datos.',
-    });
-  });
+  it(
+    'rechaza una contraseña incorrecta sin detalles',
+    async () => {
+      const { sellada } = await crearBoveda(CONTRASENA());
+      await expect(abrirBoveda(OTRA(), sellada)).rejects.toMatchObject({
+        codigo: 'AUTENTICACION',
+        message: 'No se pudieron autenticar los datos.',
+      });
+    },
+    limite(2),
+  );
 
   it('rechaza una versión desconocida', async () => {
-    const { sellada } = await crearBoveda(CONTRASENA());
-    await expect(abrirBoveda(CONTRASENA(), { ...sellada, version: 2 })).rejects.toMatchObject({
+    const { sellada } = await crearBoveda(CONTRASENA(), RAPIDA);
+    await expect(
+      abrirBoveda(CONTRASENA(), { ...sellada, version: 2 }, derivacionRapida),
+    ).rejects.toMatchObject({
       codigo: 'VERSION',
     });
   });
 
   it('rechaza una rebaja de parámetros antes de derivar', async () => {
-    const { sellada } = await crearBoveda(CONTRASENA());
+    const { sellada } = await crearBoveda(CONTRASENA(), RAPIDA);
     const rebajada: BovedaSellada = { ...sellada, kdf: { ...sellada.kdf, iteraciones: 1 } };
-    await expect(abrirBoveda(CONTRASENA(), rebajada)).rejects.toMatchObject({
+    await expect(abrirBoveda(CONTRASENA(), rebajada, derivacionRapida)).rejects.toMatchObject({
       codigo: 'PARAMETROS',
     });
   });
@@ -81,54 +102,61 @@ describe('Bóveda', () => {
     });
   });
 
-  it('acepta otra implementación detrás de la interfaz, con el mismo resultado', async () => {
-    const llamadas: number[] = [];
-    const envuelta: ImplementacionArgon2id = (entrada) => {
-      llamadas.push(entrada.memoriaKiB);
-      return argon2idReferencia(entrada);
-    };
-    const { sellada, maestra } = await crearBoveda(CONTRASENA(), { implementacion: envuelta });
-    expect(llamadas).toEqual([65536]);
-    expect(await abrirBoveda(CONTRASENA(), sellada)).toEqual(maestra);
-  });
+  it(
+    'acepta otra implementación detrás de la interfaz, con el mismo resultado',
+    async () => {
+      const llamadas: number[] = [];
+      const envuelta: ImplementacionArgon2id = (entrada) => {
+        llamadas.push(entrada.memoriaKiB);
+        return argon2idReferencia(entrada);
+      };
+      const { sellada, maestra } = await crearBoveda(CONTRASENA(), { implementacion: envuelta });
+      expect(llamadas).toEqual([65536]);
+      expect(await abrirBoveda(CONTRASENA(), sellada)).toEqual(maestra);
+    },
+    limite(2),
+  );
 });
 
 describe('Cambio de contraseña', () => {
   it('conserva la clave maestra y deja de aceptar la contraseña vieja', async () => {
-    const { sellada, maestra } = await crearBoveda(CONTRASENA());
-    const nueva = await cambiarContrasena(CONTRASENA(), OTRA(), sellada);
-    expect(await abrirBoveda(OTRA(), nueva)).toEqual(maestra);
-    await expect(abrirBoveda(CONTRASENA(), nueva)).rejects.toThrow(ErrorCripto);
+    const { sellada, maestra } = await crearBoveda(CONTRASENA(), RAPIDA);
+    const nueva = await cambiarContrasena(CONTRASENA(), OTRA(), sellada, RAPIDA);
+    expect(await abrirBoveda(OTRA(), nueva, derivacionRapida)).toEqual(maestra);
+    await expect(abrirBoveda(CONTRASENA(), nueva, derivacionRapida)).rejects.toThrow(ErrorCripto);
     expect(nueva.salt).not.toEqual(sellada.salt);
   });
 
   it('los datos de un proyecto siguen abriéndose sin recifrarlos', async () => {
-    const { sellada, maestra } = await crearBoveda(CONTRASENA());
+    const { sellada, maestra } = await crearBoveda(CONTRASENA(), RAPIDA);
     const { clave, envuelta } = crearClaveProyecto(maestra, 'proyecto-1');
-    const nueva = await cambiarContrasena(CONTRASENA(), OTRA(), sellada);
-    const reabierta = await abrirBoveda(OTRA(), nueva);
+    const nueva = await cambiarContrasena(CONTRASENA(), OTRA(), sellada, RAPIDA);
+    const reabierta = await abrirBoveda(OTRA(), nueva, derivacionRapida);
     expect(abrirClaveProyecto(reabierta, 'proyecto-1', envuelta)).toEqual(clave);
   });
 
   it('exige la contraseña actual', async () => {
-    const { sellada } = await crearBoveda(CONTRASENA());
-    await expect(cambiarContrasena(OTRA(), OTRA(), sellada)).rejects.toMatchObject({
+    const { sellada } = await crearBoveda(CONTRASENA(), RAPIDA);
+    await expect(cambiarContrasena(OTRA(), OTRA(), sellada, RAPIDA)).rejects.toMatchObject({
       codigo: 'AUTENTICACION',
     });
   });
 
   it('permite subir los parámetros', async () => {
-    const { sellada, maestra } = await crearBoveda(CONTRASENA());
+    const { sellada, maestra } = await crearBoveda(CONTRASENA(), RAPIDA);
     const parametros = { ...PARAMETROS_POR_DEFECTO, iteraciones: 4 };
-    const nueva = await cambiarContrasena(CONTRASENA(), CONTRASENA(), sellada, { parametros });
+    const nueva = await cambiarContrasena(CONTRASENA(), CONTRASENA(), sellada, {
+      parametros,
+      ...RAPIDA,
+    });
     expect(nueva.kdf.iteraciones).toBe(4);
-    expect(await abrirBoveda(CONTRASENA(), nueva)).toEqual(maestra);
+    expect(await abrirBoveda(CONTRASENA(), nueva, derivacionRapida)).toEqual(maestra);
   });
 
   it('LIMITACIÓN documentada: una copia vieja sigue abriéndose con la contraseña vieja', async () => {
-    const { sellada, maestra } = await crearBoveda(CONTRASENA());
-    await cambiarContrasena(CONTRASENA(), OTRA(), sellada);
-    expect(await abrirBoveda(CONTRASENA(), sellada)).toEqual(maestra);
+    const { sellada, maestra } = await crearBoveda(CONTRASENA(), RAPIDA);
+    await cambiarContrasena(CONTRASENA(), OTRA(), sellada, RAPIDA);
+    expect(await abrirBoveda(CONTRASENA(), sellada, derivacionRapida)).toEqual(maestra);
   });
 });
 
@@ -214,7 +242,7 @@ describe('Higiene de memoria', () => {
   });
 
   it('la KEK se borra también si la contraseña es incorrecta', async () => {
-    const { sellada } = await crearBoveda(CONTRASENA());
+    const { sellada } = await crearBoveda(CONTRASENA(), RAPIDA);
     let kek = Buffer.alloc(0);
     const implementacion: ImplementacionArgon2id = () => {
       kek = Buffer.alloc(32, 9);

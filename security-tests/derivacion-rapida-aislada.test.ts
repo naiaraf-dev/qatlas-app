@@ -3,7 +3,8 @@
  * puede llegar a la app.
  *
  * - Solo un archivo de test (`*.test.ts` o `*.test.tsx`) puede importarla, y solo un archivo de test puede
- *   usar `vi.mock`. Se revisa todo el código del repo, sin `node_modules` ni salidas del build.
+ *   usar `vi.mock`. Se revisa todo el código del repo (también `packages/crypto`), sin `node_modules` ni
+ *   salidas del build.
  * - El módulo se niega a cargarse fuera de Vitest.
  * - `e2e/bundle.e2e.ts` comprueba que la salida del build no contiene su marca.
  *
@@ -77,18 +78,71 @@ describe('La derivación rápida no llega a la app', () => {
     expect(infractores(RAIZ)).toEqual([]);
   });
 
-  it('la usan los tests de lógica de la bóveda, y no el de Argon2id real', () => {
+  /**
+   * Los tests que prueban lógica usan la derivación rápida. Los que prueban la derivación o la criptografía
+   * siguen con Argon2id real y un límite propio de 30 s por derivación (2026-12-22): en este paquete, la
+   * bóveda (ida y vuelta, contraseña incorrecta, la implementación de referencia) y la clave de un paquete;
+   * en la app, boveda-argon2 y los formatos anteriores (sus fixtures se crearon con Argon2id); y TS-01 y TS-02.
+   */
+  const CON_DERIVACION_RAPIDA = [
+    'apps/desktop/src/main/boveda/boveda.test.ts',
+    'apps/desktop/src/main/boveda/freno.test.ts',
+    'apps/desktop/src/main/ejecuciones/ejecuciones.test.ts',
+    'apps/desktop/src/main/ejecuciones/redaccion.test.ts',
+    'apps/desktop/src/main/evidencias/servicio.test.ts',
+    'apps/desktop/src/main/hallazgos/huellas-guardadas.test.ts',
+    'apps/desktop/src/main/proyectos/migracion-credenciales.test.ts',
+    'apps/desktop/src/main/proyectos/proyectos.test.ts',
+    'apps/desktop/src/main/reportes/informes.test.ts',
+    'apps/desktop/src/main/reportes/servicio.test.ts',
+    'security-tests/secreto-credenciales.test.ts',
+    'security-tests/ts-09-bloqueo.test.ts',
+    'security-tests/ts-10-borrado-cripto.test.ts',
+    'security-tests/ts-10-evidencias.test.ts',
+    'security-tests/ts-10-reportes.test.ts',
+    // Mezcla: los de lógica la reciben como parámetro; los de criptografía, no.
+    'packages/crypto/src/boveda.test.ts',
+  ];
+  const CON_ARGON2_REAL = [
+    'apps/desktop/src/main/boveda/boveda-argon2.test.ts',
+    'apps/desktop/src/main/boveda/formatos-anteriores.test.ts',
+    'packages/crypto/src/paquetes.test.ts',
+    'security-tests/ts-01-canario-crypto.test.ts',
+    'security-tests/ts-02-base-cifrada.test.ts',
+  ];
+
+  it('la usan los tests de lógica, y no los de Argon2id real', () => {
     const lee = (relativo: string) => readFileSync(path.join(RAIZ, relativo), 'utf8');
-    for (const archivo of ['boveda.test.ts', 'freno.test.ts']) {
-      expect(IMPORTA_HELPER.test(lee(`apps/desktop/src/main/boveda/${archivo}`)), archivo).toBe(
-        true,
-      );
-    }
-    for (const archivo of ['boveda-argon2.test.ts', 'formatos-anteriores.test.ts']) {
-      const texto = lee(`apps/desktop/src/main/boveda/${archivo}`);
+    for (const archivo of CON_DERIVACION_RAPIDA)
+      expect(IMPORTA_HELPER.test(lee(archivo)), archivo).toBe(true);
+    for (const archivo of CON_ARGON2_REAL) {
+      const texto = lee(archivo);
       expect(IMPORTA_HELPER.test(texto), archivo).toBe(false);
       expect(USA_VI_MOCK.test(texto), archivo).toBe(false);
     }
+  });
+
+  it('en la bóveda del paquete, los tests de criptografía no la reciben', () => {
+    const texto = readFileSync(path.join(RAIZ, 'packages/crypto/src/boveda.test.ts'), 'utf8');
+    /** El cuerpo de un test del archivo: desde su nombre hasta el test siguiente o el final del bloque. */
+    const cuerpo = (nombre: string) => {
+      const inicio = texto.indexOf(`'${nombre}'`);
+      expect(inicio, nombre).toBeGreaterThan(-1);
+      const fin = [texto.indexOf('\n  it(', inicio), texto.indexOf('\n});', inicio)].filter(
+        (i) => i > -1,
+      );
+      return texto.slice(inicio, Math.min(...fin));
+    };
+    for (const nombre of [
+      'ida y vuelta con la clave maestra de 256 bits',
+      'rechaza una contraseña incorrecta sin detalles',
+      'acepta otra implementación detrás de la interfaz, con el mismo resultado',
+    ])
+      expect(cuerpo(nombre), nombre).not.toMatch(/derivacionRapida|RAPIDA/);
+    // Control: un test de lógica del mismo archivo sí la recibe, y el mismo recorrido lo ve.
+    expect(cuerpo('guarda los parámetros y un salt de 16 bytes junto al resultado')).toMatch(
+      /RAPIDA/,
+    );
   });
 
   it('control: un import de prueba en un archivo que no es un test se detecta', () => {

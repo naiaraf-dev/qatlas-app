@@ -13,7 +13,7 @@
 import { copyFileSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { crearDescifradorArchivo } from '@qatlas/crypto';
 import { insertarEjecucion, leerEvidenciaParaDescifrar } from '@qatlas/db';
 import { EXCLUSIONES_POR_DEFECTO, PROYECTO_POR_DEFECTO } from '@qatlas/shared';
@@ -23,6 +23,19 @@ import { ServicioBoveda } from '../apps/desktop/src/main/boveda/servicio';
 import { carpetaEvidencias } from '../apps/desktop/src/main/evidencias/almacen';
 import { ServicioEvidencias } from '../apps/desktop/src/main/evidencias/servicio';
 import { ServicioProyectos } from '../apps/desktop/src/main/proyectos/servicio';
+import { derivaciones } from '../apps/desktop/src/main/boveda/derivacion-rapida.solo-tests';
+
+// Prueba lógica, no la derivación: Argon2id real queda en los tests de criptografía
+// (derivacion-rapida.solo-tests.ts y security-tests/derivacion-rapida-aislada.test.ts).
+vi.mock('@qatlas/crypto', async (importarOriginal) =>
+  (
+    await import('../apps/desktop/src/main/boveda/derivacion-rapida.solo-tests')
+  ).conDerivacionRapida(importarOriginal),
+);
+// Testigo: la derivación que se usó fue la rápida.
+afterAll(() => {
+  expect(derivaciones.cantidad).toBeGreaterThan(0);
+});
 
 const CONTRASENA = 'tigre-morado-bajo-la-lluvia-73';
 const MARCA = Buffer.from(['captura', 'con', 'datos', 'inventados', '3391'].join('-'));
