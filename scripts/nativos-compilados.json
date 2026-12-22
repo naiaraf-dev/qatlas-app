@@ -24,5 +24,18 @@
       "ld": "GNU ld (GNU Binutils for Ubuntu) 2.46"
     }
   },
-  "compilados": {}
+  "compilados": {
+    "argon2": {
+      "0.45.2": {
+        "linux-x64": "8b1b49b36b23421a72262f7a6148c131c27ca3c425b6a9a7374ed3b099199397",
+        "win32-x64": "144ede9c1b10e692e6ea051d8e5b4838f013e178b3f1b05bfb44658d0ed33b57"
+      }
+    },
+    "better-sqlite3-multiple-ciphers": {
+      "13.2.0": {
+        "linux-x64": "fc5603cbedebed92e0ac65bd0281395b5451952f0564520216c8f2d6df5b2b0b",
+        "win32-x64": "60b8b8ff2afae3e6e1d503e10856d927a18c70895a74357409dab2c29bd3de53"
+      }
+    }
+  }
 }
