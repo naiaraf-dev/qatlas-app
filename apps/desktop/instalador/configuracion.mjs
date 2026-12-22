@@ -16,6 +16,15 @@ import { fusesDeElectronBuilder } from '../../../scripts/fuses.mjs';
 
 const ESCRITORIO = path.resolve(import.meta.dirname, '..');
 const RAIZ = path.resolve(ESCRITORIO, '../..');
+/**
+ * Firma de código (D15): configurada pero apagada en la fase 1, porque no hay certificado. Para encenderla:
+ * las opciones de `signtoolOptions` de electron-builder, el hash del signtool.exe que se use en
+ * scripts/herramientas-build.json (con el consentimiento de la autora) y la ADR 051 actualizada. Mientras
+ * sea null, el build avisa que sale sin firmar y la guardia rechaza cualquier signtool.
+ * @type {null | Record<string, unknown>}
+ */
+export const FIRMA = null;
+
 /** Los arma scripts/avisos-de-terceros.mjs al final del build (D11). */
 export const AVISOS = path.join(ESCRITORIO, 'out/avisos/THIRD_PARTY_NOTICES.txt');
 
@@ -87,6 +96,7 @@ export function configuracion({ carpetaNavegador, revisionNavegador, include }) 
       // rcedit escribe el ícono y la versión del .exe. Sin certificado no se firma (D15).
       signAndEditExecutable: true,
       verifyUpdateCodeSignature: false,
+      ...(FIRMA ? { signtoolOptions: FIRMA } : {}),
     },
     nsis: {
       oneClick: false,

@@ -17,7 +17,7 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { AVISOS, configuracion } from '../apps/desktop/instalador/configuracion.mjs';
+import { AVISOS, configuracion, FIRMA } from '../apps/desktop/instalador/configuracion.mjs';
 import { verificarCarpeta } from './contenido-del-paquete.mjs';
 import { problemasDeFuses } from './fuses.mjs';
 import { instalarGuardia } from './guardia-procesos.mjs';
@@ -104,6 +104,7 @@ try {
   const contenido = verificarCarpeta(RAIZ, path.join(ESCRITORIO, 'release/win-unpacked/resources'));
   if (contenido.length > 0) throw new Error(`contenido: ${contenido.join('; ')}`);
   console.log('[instalador] Contenido del paquete verificado.');
+  if (FIRMA === null) console.log('[instalador] SIN FIRMA (D15): no hay certificado configurado.');
 } catch (error) {
   console.error(`[instalador] ${error instanceof Error ? error.message : String(error)}`);
   process.exit(1);

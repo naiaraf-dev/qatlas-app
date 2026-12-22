@@ -1,5 +1,6 @@
 export const EXCLUIDOS: readonly string[];
 export const AVISOS: string;
+export const FIRMA: null | Record<string, unknown>;
 export function configuracion(opciones: {
   carpetaNavegador: string;
   revisionNavegador: string;
