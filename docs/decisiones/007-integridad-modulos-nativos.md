@@ -97,3 +97,32 @@ Los mensajes del script y del build no llevan rutas: el log del CI es público.
 - **Firma:** sigue sin certificado (D15). Hasta tenerla, quien puede escribir en Program Files puede cambiar
   el ejecutable: lo acota la instalación para toda la máquina, que pide administrador.
 - **Compilar desde fuente:** pendiente de la medición de D4 ([ADR 051](051-instalador-de-windows.md)).
+
+## D3 y D4: compilados desde el tarball, con una receta reproducible (2026-12-22)
+
+**Medido** (dos mediciones en el CI, cada copia en su propio runner): argon2 y SQLCipher salen idénticos en Linux
+siempre, y SQLCipher en Windows con `/Brepro` y `/PDBALTPATH` (sin ellas, la ruta de compilación queda dentro).
+argon2 en Windows es determinista (dos compilaciones en la misma carpeta dan lo mismo) pero **depende de la
+ruta**: en otra carpeta da otro binario; en la misma, el mismo en cualquier runner. Las herramientas eran
+idénticas en los dos runners (MSVC 19.44.35230, gcc 15.2.0).
+
+**Decisión (D4 a, los cuatro casos):** el hash de cada compilado se registra en `scripts/nativos-compilados.json`,
+revisado por la autora, y el CI exige que dos runners distintos lleguen a ese mismo hash antes de que el
+instalador use el binario (`.github/workflows/nativos.yml`).
+
+**La receta** (`scripts/compilar-nativos.mjs`), que cualquiera puede repetir para llegar al mismo hash:
+
+- **Carpeta fija y corta, fuera del checkout:** `C:\qb` en Windows y `/tmp/qb` en Linux. No depende de cómo
+  GitHub arma sus carpetas ni del nombre del repo. Adentro: `<paquete>/` (el tarball sin `package/` ni
+  `prebuilds/`), `node_modules/node-addon-api/` y `node-gyp/<versión de Node>/` (los headers). La carpeta no
+  puede existir antes.
+- **Fuentes:** el tarball de cada paquete y el de node-addon-api, del lockfile y verificados con su
+  `integrity`. **Headers de Node** 22.24.0 y `win-x64/node.lib`, de nodejs.org con su SHA-256 registrado
+  (coincide con el `SHASUMS256.txt` publicado), puestos donde node-gyp los busca: node-gyp no descarga nada.
+- **Compilación:** el node-gyp de npm, `rebuild --release --target=22.24.0 -- -Dforce_build=1`. Windows:
+  `CL=/Brepro` y `_LINK_=/Brepro /PDBALTPATH:%_PDB%`; Linux: `-ffile-prefix-map=<carpeta>=.`.
+- Solo va el `.node` que carga la app: `test_extension.node` de SQLCipher no.
+
+**Costo aceptado:** el hash depende del compilador. Un parche de MSVC en `windows-2022` o de gcc en
+`ubuntu-26.04` hace fallar la comparación con «cambió el compilador: X → Y» hasta que la autora revise y
+registre los hashes nuevos. Nunca se registra un hash que no salió igual en dos runners.

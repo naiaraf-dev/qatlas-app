@@ -1,0 +1,74 @@
+# Nativos compilados desde el tarball (D3 y D4, ADR 007 y 051).
+#
+# argon2 y SQLCipher se compilan con la receta fija de scripts/compilar-nativos.mjs en dos runners distintos
+# por sistema (copias a y b). Los dos binarios tienen que coincidir entre sí y con el hash registrado en
+# scripts/nativos-compilados.json; si no, falla, y si cambió el compilador lo dice («cambió el compilador:
+# X → Y»). Recién con eso el instalador puede usarlos.
+#
+# Lo llaman el CI y el workflow de versión (workflow_call). El push a la rama corre solo si cambia la
+# receta o el registro, para ver el resultado sin abrir un PR.
+#
+# Imágenes fijas (ADR 051): si GitHub retira una, el job falla cerrado y se revisa; un compilador nuevo
+# cambia los hashes y la autora los vuelve a aprobar.
+name: Nativos desde fuente
+
+on:
+  workflow_call:
+  push:
+    branches: [feat/instalador-empaquetado]
+    paths:
+      - .github/workflows/nativos.yml
+      - scripts/compilar-nativos.mjs
+      - scripts/nativos-compilados.json
+
+permissions:
+  contents: read
+
+jobs:
+  compilar:
+    name: Compilar · ${{ matrix.so }} · copia ${{ matrix.copia }}
+    runs-on: ${{ matrix.so }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        so: [windows-2022, ubuntu-26.04]
+        copia: [a, b]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Sin npm ci: la receta usa solo Node, el node-gyp de npm y los tarballs verificados.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Compilar desde el tarball con la receta fija
+        shell: bash
+        run: node scripts/compilar-nativos.mjs compilar "$RUNNER_TEMP/salida"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nativos-${{ matrix.so }}-${{ matrix.copia }}
+          path: ${{ runner.temp }}/salida
+          retention-days: 7
+          if-no-files-found: error
+
+  comparar:
+    name: Las dos copias y el registro
+    needs: compilar
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: nativos-*
+          path: ${{ runner.temp }}/resultados
+      # En el resumen del run y en el log; con pipefail, si no coincide, falla el paso.
+      - name: Comparar
+        shell: bash
+        run: node scripts/compilar-nativos.mjs comparar "$RUNNER_TEMP/resultados" | tee -a "$GITHUB_STEP_SUMMARY"

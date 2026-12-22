@@ -62,6 +62,11 @@ privacidad) antes de cualquier cambio: es el requisito central del proyecto.
   procesos (`guardia-procesos.mjs`) solo deja lanzar esas herramientas, con su hash, y lo que genera el build. Ningún
   binario de electron-winstaller ni de @electron/windows-sign se ejecuta. Ese registro sigue la misma regla que
   nativos-revisados.json: nunca agregar, cambiar ni sacar una entrada sin el consentimiento explícito de la autora.
+- argon2 y SQLCipher del instalador se compilan desde el tarball con la receta fija de
+  `scripts/compilar-nativos.mjs` (carpeta `C:\qb` o `/tmp/qb`, ADR 007), en dos runners, y tienen que coincidir
+  con `scripts/nativos-compilados.json`. Ese registro (headers de Node, `node.lib`, herramientas y compilados) sigue
+  la regla de nativos-revisados.json: nunca agregar, cambiar ni sacar una entrada sin el consentimiento explícito
+  de la autora. Si falla por «cambió el compilador», se propone la entrada nueva y se espera.
 - Toda actualización de SQLCipher tiene que abrir las bóvedas de formatos anteriores
   (`boveda/formatos-anteriores.test.ts`, en Node y en Electron). Antes de actualizar, crear el fixture de la
   versión vieja si no existe; los fixtures nunca se regeneran ni se borran (ADR 006).

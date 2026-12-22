@@ -1,0 +1,28 @@
+{
+  "$comentario": "D3 y D4 (ADR 007 y 051). Receta en scripts/compilar-nativos.mjs. Ninguna entrada se agrega, cambia ni saca sin el consentimiento de la autora.",
+  "cabecerasNode": {
+    "version": "22.24.0",
+    "descargas": {
+      "headers.tar.gz": {
+        "url": "https://nodejs.org/dist/v22.24.0/node-v22.24.0-headers.tar.gz",
+        "sha256": "f4a0e9f27df462f6a72eadc685fc5088fe2824191cdc8a370e1c24c3144a8e12"
+      },
+      "win-x64/node.lib": {
+        "url": "https://nodejs.org/dist/v22.24.0/win-x64/node.lib",
+        "sha256": "0f707862bdb35d9ed7cc7f558470fa19ee4dab3dee4c029cf58487b988c41c0b"
+      }
+    }
+  },
+  "herramientas": {
+    "win32-x64": {
+      "cl": "Microsoft (R) C/C++ Optimizing Compiler Version 19.44.35230 for x64",
+      "link": "Microsoft (R) Incremental Linker Version 14.44.35230.0"
+    },
+    "linux-x64": {
+      "gcc": "gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0",
+      "gxx": "g++ (Ubuntu 15.2.0-16ubuntu1) 15.2.0",
+      "ld": "GNU ld (GNU Binutils for Ubuntu) 2.46"
+    }
+  },
+  "compilados": {}
+}

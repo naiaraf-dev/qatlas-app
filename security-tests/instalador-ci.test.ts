@@ -100,10 +100,7 @@ describe('Job de Windows que instala QAtlas', () => {
 });
 
 describe('Imágenes fijas donde se compila (ADR 051)', () => {
-  const MEDIR = readFileSync(
-    path.join(RAIZ, '.github/workflows/medir-reproducibilidad.yml'),
-    'utf8',
-  );
+  const NATIVOS = readFileSync(path.join(RAIZ, '.github/workflows/nativos.yml'), 'utf8');
 
   /** Las imágenes que se mueven (-latest) en un workflow, sin contar comentarios. */
   function imagenesQueSeMueven(texto: string): string[] {
@@ -113,9 +110,9 @@ describe('Imágenes fijas donde se compila (ADR 051)', () => {
       .flatMap((l) => l.match(/\b[\w-]+-latest\b/g) ?? []);
   }
 
-  it('la medición de los nativos no usa imágenes -latest', () => {
-    expect(imagenesQueSeMueven(MEDIR)).toEqual([]);
-    expect(MEDIR).toContain('so: [windows-2022, ubuntu-26.04]');
+  it('la compilación de los nativos (D3) no usa imágenes -latest', () => {
+    expect(imagenesQueSeMueven(NATIVOS)).toEqual([]);
+    expect(NATIVOS).toContain('so: [windows-2022, ubuntu-26.04]');
   });
 
   it('control: detecta una imagen -latest', () => {

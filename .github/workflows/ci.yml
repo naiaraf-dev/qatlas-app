@@ -215,6 +215,11 @@ jobs:
   # administrador: el instalador para toda la máquina corre en silencio (/S), sin diálogo de UAC.
   # Este job NO sube artefactos: la copia con la fuse de inspección encendida (para el smoke) existe solo
   # dentro del runner y se borra con él. Un test (instalador-ci.test.ts) lo exige.
+  # D3: argon2 y SQLCipher compilados desde el tarball en dos runners, contra el registro.
+  nativos:
+    name: Nativos desde fuente
+    uses: ./.github/workflows/nativos.yml
+
   instalador-windows:
     name: Instalador de Windows
     # Imagen fija, la misma de la medición de D4 (ADR 051): el compilador no cambia sin avisar.
