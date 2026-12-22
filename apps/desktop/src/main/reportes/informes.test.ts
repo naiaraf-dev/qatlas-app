@@ -80,7 +80,7 @@ afterEach(() => {
 function crearProyecto(): string {
   const entrada = {
     ...PROYECTO_POR_DEFECTO,
-    nombre: 'Lexora',
+    nombre: 'Tienda Demo',
     descripcion: '',
     urlBase: 'https://example.test/',
     dominios: ['example.test'],

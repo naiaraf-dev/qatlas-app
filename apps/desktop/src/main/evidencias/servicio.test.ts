@@ -33,7 +33,7 @@ let evidencias: ServicioEvidencias;
 let alRunner: MensajeAlRunner[];
 let ahora: number;
 
-function crearProyecto(nombre = 'Lexora'): string {
+function crearProyecto(nombre = 'Tienda Demo'): string {
   const entrada = {
     ...PROYECTO_POR_DEFECTO,
     nombre,

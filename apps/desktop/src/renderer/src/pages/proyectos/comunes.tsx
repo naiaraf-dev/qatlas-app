@@ -22,8 +22,8 @@ export const MENSAJES: Record<MotivoValidacion, string> = {
   invalido: 'No tiene un formato válido.',
   'esquema-no-permitido': 'Solo se admiten direcciones http y https.',
   'credenciales-en-url': 'No puede incluir usuario ni contraseña.',
-  'comodin-invalido': 'Un comodín solo puede ir al principio, como *.lexora.test.',
-  'comodin-amplio': 'Ese comodín es demasiado amplio. Usá un dominio concreto, como *.lexora.test.',
+  'comodin-invalido': 'Un comodín solo puede ir al principio, como *.tienda-demo.test.',
+  'comodin-amplio': 'Ese comodín es demasiado amplio. Usá un dominio concreto, como *.tienda-demo.test.',
   'sufijo-publico': 'Es un sufijo público, no un dominio concreto.',
   'ip-no-canonica': 'Escribí la IP en forma decimal con puntos, como 192.168.1.20.',
   'ip-no-permitida': 'Esa IP no se admite: solo 127.0.0.1 y, en un sistema interno, IPs privadas.',
@@ -217,7 +217,7 @@ function CampoDominiosAutenticacion({
   return (
     <Campo
       etiqueta="Dominios de autenticación"
-      ayuda="Opcional. Uno por línea: el proveedor de identidad o el portal por donde se entra, como idp.lexora.test. Se usan solo durante el login; el escaneo nunca los visita. Si cambian, hay que aceptar la autorización de nuevo."
+      ayuda="Opcional. Uno por línea: el proveedor de identidad o el portal por donde se entra, como idp.tienda-demo.test. Se usan solo durante el login; el escaneo nunca los visita. Si cambian, hay que aceptar la autorización de nuevo."
       errores={errores}
     >
       {(props) => (

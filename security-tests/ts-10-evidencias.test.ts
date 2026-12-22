@@ -59,8 +59,8 @@ function crearProyecto(nombre: string): string {
     ...PROYECTO_POR_DEFECTO,
     nombre,
     descripcion: '',
-    urlBase: 'https://app.lexora.test/',
-    dominios: ['app.lexora.test'],
+    urlBase: 'https://app.tienda-demo.test/',
+    dominios: ['app.tienda-demo.test'],
     puertosLocales: [],
     exclusiones: [...EXCLUSIONES_POR_DEFECTO],
     selectoresSensibles: [],
@@ -133,7 +133,7 @@ async function descifrar(clave: Buffer, id: string, semilla: Buffer, archivo: st
 
 describe('TS-10 · Evidencias: borrado criptográfico por evidencia (EVI-06)', () => {
   it('control positivo: con la clave del proyecto y la semilla, la copia se descifra', async () => {
-    const proyectoId = crearProyecto('Lexora');
+    const proyectoId = crearProyecto('Tienda Demo');
     const { id, copia, semilla } = await capturaCopiada(proyectoId);
     const datos = await proyectos.conClaveProyecto(proyectoId, (clave) =>
       descifrar(Buffer.from(clave), id, semilla, copia),
@@ -142,7 +142,7 @@ describe('TS-10 · Evidencias: borrado criptográfico por evidencia (EVI-06)', (
   });
 
   it('borrada la semilla, la copia del archivo no se descifra aunque la clave del proyecto siga viva', async () => {
-    const proyectoId = crearProyecto('Lexora');
+    const proyectoId = crearProyecto('Tienda Demo');
     const { id, copia, semilla } = await capturaCopiada(proyectoId, 'snapshot-dom');
     // Control positivo, con lo mismo todavía disponible.
     const antes = await proyectos.conClaveProyecto(proyectoId, (clave) =>
@@ -174,11 +174,11 @@ describe('TS-10 · Evidencias: borrado criptográfico por evidencia (EVI-06)', (
   });
 
   it('eliminado el proyecto, ni con la semilla copiada se descifra; el control con otro proyecto sí', async () => {
-    const eliminado = crearProyecto('Lexora');
+    const eliminado = crearProyecto('Tienda Demo');
     const vivo = crearProyecto('Otro');
     const delEliminado = await capturaCopiada(eliminado);
     const delVivo = await capturaCopiada(vivo);
-    expect(proyectos.eliminar(eliminado, 'Lexora')).toEqual({ resultado: 'eliminado' });
+    expect(proyectos.eliminar(eliminado, 'Tienda Demo')).toEqual({ resultado: 'eliminado' });
     evidencias.despuesDeEliminarProyecto();
 
     // Su archivo ya no está en la carpeta; el del otro proyecto, sí.

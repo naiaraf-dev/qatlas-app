@@ -984,7 +984,7 @@ Registro de cada sistema a probar, con sus límites de seguridad.
   indicio; solo se reemplaza (ADR 013).
 
 - RN-PRY-05: no se permiten comodines amplios en dominios (por ejemplo,
-  \*.com); sí subdominios de un dominio concreto (\*.lexora.test). Se
+  \*.com); sí subdominios de un dominio concreto (\*.tienda-demo.test). Se
   normalizan a minúsculas y punycode, sin puerto ni ruta. Solo http y
   https. Se rechazan las IPs, salvo 127.0.0.1 y, con "Sistema interno",
   las privadas (ADR 011).
@@ -1470,7 +1470,7 @@ requiere extensión de navegador.
 
 **Fase:** 3
 
-Ejecutar desde QAtlas tests escritos en código, como los de lexora-qa.
+Ejecutar desde QAtlas tests escritos en código, como una suite de Playwright existente.
 
 ### Funcionalidades
 
@@ -2279,7 +2279,7 @@ puedan compartir sin exponer información.
 
 - Suite de seguridad TS-01 a TS-10 y TS-14 pasando en CI.
 
-- Escaneo de Lexora con hallazgos documentados.
+- Escaneo de una aplicación real con la app instalada, hecho por la autora fuera del repo.
 
 - SECURITY.md y modelo de amenazas publicado en el repositorio.
 
@@ -2372,10 +2372,10 @@ resultados en Excel y empezar a automatizar.
 - Una planilla real de casos (anonimizada) importada, ejecutada y
   exportada con resultados en su formato original.
 
-- Una ronda de UAT de Lexora con su acta en PDF.
+- Una ronda de UAT sobre el sitio del sandbox, con su acta en PDF.
 
-- Suite de regresión de Lexora creada desde la interfaz; comparación con
-  lexora-qa.
+- Suite de regresión del sitio del sandbox creada desde la interfaz; comparación con
+  una suite de Playwright escrita en código.
 
 ### Criterio de terminado
 
@@ -2431,11 +2431,11 @@ solas.
 
 ### Entregables
 
-- Suite de lexora-qa ejecutándose desde QAtlas.
+- Una suite de Playwright escrita en código ejecutándose desde QAtlas.
 
-- Regresión nocturna de Lexora programada.
+- Regresión nocturna del sitio del sandbox programada.
 
-- Bug de backend de Lexora detectado por el monitor de logs.
+- Bug de backend del sitio del sandbox detectado por el monitor de logs.
 
 ### Criterio de terminado
 
@@ -2467,7 +2467,7 @@ privacidad, y medir la calidad en el tiempo.
 
 ### Entregables
 
-- Bug de Lexora creado como issue de GitHub desde QAtlas, con revisión
+- Bug del sitio del sandbox creado como issue de GitHub desde QAtlas, con revisión
   previa.
 
 - Dashboard con al menos un mes de historial.

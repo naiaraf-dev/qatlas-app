@@ -5,7 +5,7 @@
 
 ## Contexto
 
-RN-PRY-05 prohíbe comodines amplios como `*.com` o `*.co.uk`, y acepta `*.lexora.test`. Saber que `co.uk`
+RN-PRY-05 prohíbe comodines amplios como `*.com` o `*.co.uk`, y acepta `*.tienda-demo.test`. Saber que `co.uk`
 es un sufijo no se puede deducir con reglas: hace falta la lista de sufijos públicos.
 
 ## Opciones
@@ -35,10 +35,10 @@ Funciones puras en `packages/shared/src/dominios.ts`. Lo dudoso se rechaza. La e
 minúsculas y punycode, sin esquema, puerto, ruta ni punto final.
 
 - **Comodín:** solo `*.` al principio, sobre un dominio registrable. Se usa la sección privada de la lista,
-  así que `*.github.io` también se rechaza. `*.lexora.test` no incluye a `lexora.test`.
+  así que `*.github.io` también se rechaza. `*.tienda-demo.test` no incluye a `tienda-demo.test`.
 - **Propuesta:** se propone el host exacto de la URL, no todo su dominio: no amplía el alcance por su cuenta.
-- **Pertenencia:** por etiquetas completas. `lexora.test.evil.com` y `evillexora.test` no pertenecen a
-  `lexora.test`.
+- **Pertenencia:** por etiquetas completas. `tienda-demo.test.evil.com` y `eviltienda-demo.test` no pertenecen a
+  `tienda-demo.test`.
 - **Formas de engañar al parser:** se rechazan `@`, `\`, espacios y controles. El parser de URL convierte
   `2130706433`, `0x7f.1` y `010.0.0.1` en una IPv4, así que se compara con lo escrito: solo vale la forma
   decimal con puntos. También deja pasar `*` en un host, y por eso se exige un nombre DNS.
@@ -60,7 +60,7 @@ como `com` o `test` tampoco se admite como nombre de una etiqueta.
 ## Consecuencias
 
 - **Tradeoff aceptado:** se confía en un paquete de un solo mantenedor, en su versión exacta.
-- Un error de tipeo en el TLD (`lexora.tesst`) se acepta: la lista no puede saber si existe, y por eso no
+- Un error de tipeo en el TLD (`tienda-demo.tesst`) se acepta: la lista no puede saber si existe, y por eso no
   rechaza TLDs desconocidos, como `.test` o `.local`.
 - **`127.0.0.1` sin puerto cubriría todos los servicios locales.** La lista guarda el dominio sin puerto, y
   **el proxy de la semana 5 debe limitar el acceso a loopback al puerto de la URL base**.

@@ -119,6 +119,15 @@ function emailPermitido(email: string, dominio: string): boolean {
 }
 
 /** Reglas que se incumplen en una línea, sin el contenido encontrado. */
+/**
+ * Nombres que no pueden aparecer en ningún archivo versionado, en ninguna forma (mayúsculas, dominios,
+ * pegados a otra palabra): el de un proyecto real. Se arma por partes para que este archivo no lo
+ * contenga. Los datos de ejemplo usan «Tienda Demo» y tienda-demo.test.
+ */
+const NOMBRES_PROHIBIDOS: { regla: string; patron: RegExp }[] = [
+  { regla: 'nombre de un proyecto real', patron: new RegExp(['lex', 'ora'].join(''), 'i') },
+];
+
 function reglasIncumplidas(
   linea: string,
   deMaquina: { regla: string; patron: RegExp }[],
@@ -134,7 +143,7 @@ function reglasIncumplidas(
   for (const [email, dominio] of linea.matchAll(EMAIL)) {
     if (!emailPermitido(email, dominio ?? '')) incumplidas.add('email no permitido');
   }
-  for (const { regla, patron } of deMaquina) {
+  for (const { regla, patron } of [...deMaquina, ...NOMBRES_PROHIBIDOS]) {
     if (patron.test(linea)) incumplidas.add(regla);
   }
   return [...incumplidas];
@@ -331,6 +340,21 @@ describe('Datos personales · el detector funciona', () => {
       'carpeta personal de la máquina',
     );
     expect(reglasIncumplidas('el admin del sistema', reglas)).toEqual([]);
+  });
+
+  it('detecta el nombre del proyecto real en cualquier forma, y no el nombre de ejemplo', () => {
+    const nombre = ['Lex', 'ora'].join('');
+    for (const linea of [
+      `proyecto: '${nombre}'`,
+      `https://app.${nombre.toLowerCase()}.test/`,
+      `${nombre.toUpperCase()}.Test`,
+      `evil${nombre.toLowerCase()}.test`,
+    ]) {
+      expect(reglasIncumplidas(linea, []), linea).toContain('nombre de un proyecto real');
+    }
+    expect(
+      reglasIncumplidas("proyecto: 'Tienda Demo' en https://app.tienda-demo.test/", []),
+    ).toEqual([]);
   });
 
   it('el resultado nunca incluye el valor encontrado', () => {

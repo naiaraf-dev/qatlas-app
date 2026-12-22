@@ -23,10 +23,10 @@ const CANARIO_NUEVO = 'CANARIO-secreto-reemplazado-91bc';
 
 const ENTRADA: ProyectoEntrada = {
   ...PROYECTO_POR_DEFECTO,
-  nombre: 'Lexora',
+  nombre: 'Tienda Demo',
   descripcion: '',
-  urlBase: 'https://app.lexora.test/',
-  dominios: ['app.lexora.test'],
+  urlBase: 'https://app.tienda-demo.test/',
+  dominios: ['app.tienda-demo.test'],
   puertosLocales: [],
   exclusiones: [...EXCLUSIONES_POR_DEFECTO],
   selectoresSensibles: [],
@@ -84,7 +84,7 @@ function crearConCredencial() {
     rol: 'admin',
     estrategia: 'formulario',
     usuario: 'ana@example.com',
-    urlLogin: 'https://app.lexora.test/login',
+    urlLogin: 'https://app.tienda-demo.test/login',
     pasosLogin: [{ accion: 'rellenar', selector: '#clave', origen: 'secreto' }],
     secreto: CANARIO,
   });
@@ -179,7 +179,7 @@ describe('TS-10: eliminar el proyecto', () => {
       ).s,
     }));
 
-    expect(proyectos.eliminar(id, 'Lexora')).toEqual({ resultado: 'eliminado' });
+    expect(proyectos.eliminar(id, 'Tienda Demo')).toEqual({ resultado: 'eliminado' });
 
     const todo = boveda.conAcceso((base) => {
       expect(base.pragma('freelist_count', { simple: true })).toBe(0);
@@ -187,9 +187,9 @@ describe('TS-10: eliminar el proyecto', () => {
     });
     expect(todo).not.toContain(envuelta.toString('latin1'));
     expect(todo).not.toContain(secreto.toString('latin1'));
-    expect(todo).not.toContain('app.lexora.test');
+    expect(todo).not.toContain('app.tienda-demo.test');
     expect(todo).not.toContain('ana@example.com');
-    expect(todo).not.toContain('Lexora');
+    expect(todo).not.toContain('Tienda Demo');
     expect(todo).toContain(id); // la lápida y la auditoría, solo con el UUID
 
     // Otra clave no abre lo que se guardó antes.
@@ -203,13 +203,13 @@ describe('TS-10: eliminar el proyecto', () => {
     const { id } = crearConCredencial();
     const copia = path.join(carpeta, 'copia.qatlas');
     boveda.crearCopia(copia);
-    proyectos.eliminar(id, 'Lexora');
+    proyectos.eliminar(id, 'Tienda Demo');
 
     expect(await boveda.restaurar(copia, CONTRASENA)).toEqual({ resultado: 'restaurada' });
 
     expect(proyectos.listar()).toEqual([]);
     const todo = boveda.conAcceso((base) => Object.values(volcar(base)).join('\n'));
-    expect(todo).not.toContain('app.lexora.test');
+    expect(todo).not.toContain('app.tienda-demo.test');
     expect(boveda.lapidas().map((l) => l.proyectoId)).toEqual([id]);
   });
 

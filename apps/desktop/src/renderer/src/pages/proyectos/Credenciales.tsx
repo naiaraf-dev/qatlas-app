@@ -112,7 +112,7 @@ const TIPOS_DE_INDICADOR = [
   {
     valor: 'url',
     texto: 'La URL coincide con un patrón',
-    ayuda: 'URL sin query, con * como comodín. Ejemplo: https://app.lexora.test/panel*',
+    ayuda: 'URL sin query, con * como comodín. Ejemplo: https://app.tienda-demo.test/panel*',
   },
   {
     valor: 'aparece',

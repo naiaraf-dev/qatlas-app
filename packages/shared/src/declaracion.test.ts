@@ -8,8 +8,8 @@ import {
 } from './declaracion';
 
 const ALCANCE = {
-  urlBase: 'https://app.lexora.test/',
-  dominios: ['app.lexora.test', '*.lexora.test'],
+  urlBase: 'https://app.tienda-demo.test/',
+  dominios: ['app.tienda-demo.test', '*.tienda-demo.test'],
   sistemaInterno: false,
   puertosLocales: [] as number[],
 };
@@ -26,7 +26,7 @@ describe('Declaración de autorización', () => {
 
   it('incluye el alcance real', () => {
     const texto = renderizarDeclaracion(ALCANCE);
-    expect(texto).toContain('https://app.lexora.test/ · app.lexora.test, *.lexora.test');
+    expect(texto).toContain('https://app.tienda-demo.test/ · app.tienda-demo.test, *.tienda-demo.test');
     expect(texto).not.toContain('{url_base}');
     expect(texto).not.toContain('{dominios}');
   });
@@ -72,9 +72,9 @@ describe('verificarAutorizacion (RN-PRY-01 y RN-PRY-03)', () => {
   });
 
   it.each([
-    ['otra URL base', { ...ALCANCE, urlBase: 'https://otra.lexora.test/' }],
+    ['otra URL base', { ...ALCANCE, urlBase: 'https://otra.tienda-demo.test/' }],
     ['un dominio más', { ...ALCANCE, dominios: [...ALCANCE.dominios, 'otra.test'] }],
-    ['un dominio menos', { ...ALCANCE, dominios: ['*.lexora.test'] }],
+    ['un dominio menos', { ...ALCANCE, dominios: ['*.tienda-demo.test'] }],
     ['la opción Sistema interno', { ...ALCANCE, sistemaInterno: true }],
   ])('cambiar %s invalida la autorización', (_nombre, alcance) => {
     expect(verificarAutorizacion(alcance, ACEPTADA)).toEqual({

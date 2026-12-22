@@ -36,7 +36,7 @@ afterEach(() => {
 function crearProyecto(): string {
   const entrada = {
     ...PROYECTO_POR_DEFECTO,
-    nombre: 'Lexora',
+    nombre: 'Tienda Demo',
     descripcion: '',
     urlBase: 'http://localhost:5173/',
     dominios: ['localhost'],

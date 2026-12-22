@@ -78,7 +78,7 @@ const pausa = () =>
     setTimeout(listo, 5);
   });
 
-function crearProyecto(nombre = 'Lexora'): string {
+function crearProyecto(nombre = 'Tienda Demo'): string {
   const entrada = {
     ...PROYECTO_POR_DEFECTO,
     nombre,

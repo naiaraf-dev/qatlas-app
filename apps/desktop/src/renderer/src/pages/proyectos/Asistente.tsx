@@ -203,7 +203,7 @@ export function Asistente({
                 setDominiosTexto(texto);
                 setDominiosEditados(true);
               }}
-              ayudaDominios="Se propone el de la URL. Uno por línea; *.lexora.test cubre sus subdominios. Toda conexión a otro dominio se bloquea y se registra."
+              ayudaDominios="Se propone el de la URL. Uno por línea; *.tienda-demo.test cubre sus subdominios. Toda conexión a otro dominio se bloquea y se registra."
             />
           )}
 

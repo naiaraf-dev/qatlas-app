@@ -14,8 +14,8 @@ import type { Browser } from 'playwright-core';
 import { coincideExclusion } from './chequeos';
 
 const POLITICA = {
-  urlBase: 'https://app.lexora.test/',
-  dominios: ['app.lexora.test', '*.api.lexora.test'],
+  urlBase: 'https://app.tienda-demo.test/',
+  dominios: ['app.tienda-demo.test', '*.api.tienda-demo.test'],
   sistemaInterno: false,
   puertosLocales: [],
 };
@@ -49,21 +49,21 @@ describe('depurarEstado (TS-06)', () => {
   const SECRETO = 'CANARIO-contrasena-07';
   const estado: EstadoSesion = {
     cookies: [
-      cookie('sesion', 'abc123', 'app.lexora.test'),
-      cookie('idp_sesion', 'xyz', 'idp.lexora.test'),
-      cookie('recordar', encodeURIComponent(SECRETO), '.app.lexora.test'),
-      cookie('api', 'k', 'v1.api.lexora.test'),
+      cookie('sesion', 'abc123', 'app.tienda-demo.test'),
+      cookie('idp_sesion', 'xyz', 'idp.tienda-demo.test'),
+      cookie('recordar', encodeURIComponent(SECRETO), '.app.tienda-demo.test'),
+      cookie('api', 'k', 'v1.api.tienda-demo.test'),
     ],
     origins: [
       {
-        origin: 'https://app.lexora.test',
+        origin: 'https://app.tienda-demo.test',
         localStorage: [
           { name: 'tema', value: 'oscuro' },
           { name: 'clave-recordada', value: SECRETO },
           { name: 'b64', value: `x${Buffer.from(SECRETO).toString('base64')}x` },
         ],
       },
-      { origin: 'https://idp.lexora.test', localStorage: [{ name: 'x', value: 'y' }] },
+      { origin: 'https://idp.tienda-demo.test', localStorage: [{ name: 'x', value: 'y' }] },
     ],
   };
 
@@ -71,13 +71,13 @@ describe('depurarEstado (TS-06)', () => {
     const { estado: limpio, encontrados } = depurarEstado(estado, POLITICA, [SECRETO]);
     expect(limpio.cookies.map((c) => c.name)).toEqual(['sesion', 'api']);
     expect(limpio.origins).toEqual([
-      { origin: 'https://app.lexora.test', localStorage: [{ name: 'tema', value: 'oscuro' }] },
+      { origin: 'https://app.tienda-demo.test', localStorage: [{ name: 'tema', value: 'oscuro' }] },
     ]);
     expect(JSON.stringify(limpio)).not.toContain('CANARIO');
     expect(encontrados).toEqual([
-      { tipo: 'cookie', nombre: 'recordar', origen: 'app.lexora.test' },
-      { tipo: 'localStorage', nombre: 'clave-recordada', origen: 'https://app.lexora.test' },
-      { tipo: 'localStorage', nombre: 'b64', origen: 'https://app.lexora.test' },
+      { tipo: 'cookie', nombre: 'recordar', origen: 'app.tienda-demo.test' },
+      { tipo: 'localStorage', nombre: 'clave-recordada', origen: 'https://app.tienda-demo.test' },
+      { tipo: 'localStorage', nombre: 'b64', origen: 'https://app.tienda-demo.test' },
     ]);
   });
 
@@ -87,7 +87,7 @@ describe('depurarEstado (TS-06)', () => {
 
   it('el hallazgo dice dónde, nunca el valor', () => {
     const { encontrados } = depurarEstado(estado, POLITICA, [SECRETO]);
-    const hallazgos = hallazgosDeSecretos(encontrados, 'https://app.lexora.test/login');
+    const hallazgos = hallazgosDeSecretos(encontrados, 'https://app.tienda-demo.test/login');
     expect(hallazgos.map((h) => [h.tipo, h.severidad, h.clave])).toEqual([
       ['secreto-en-almacenamiento', 'alta', 'cookie:recordar'],
       ['secreto-en-almacenamiento', 'alta', 'localStorage:clave-recordada'],
@@ -99,11 +99,11 @@ describe('depurarEstado (TS-06)', () => {
 
 describe('motivoDeSospecha (ADR 027)', () => {
   const DATOS = {
-    urlLogin: 'https://app.lexora.test/login',
-    dominiosAutenticacion: ['idp.lexora.test', '*.sso.lexora.test'],
+    urlLogin: 'https://app.tienda-demo.test/login',
+    dominiosAutenticacion: ['idp.tienda-demo.test', '*.sso.tienda-demo.test'],
   };
   const sana: SenalesDePagina = {
-    urlFinal: 'https://app.lexora.test/panel',
+    urlFinal: 'https://app.tienda-demo.test/panel',
     estado: 200,
     bloqueadaPorNosotros: false,
     navegacionesBloqueadas: [],
@@ -114,17 +114,17 @@ describe('motivoDeSospecha (ADR 027)', () => {
     ['una página normal', {}, null],
     [
       'terminó en la URL de login, con query',
-      { urlFinal: 'https://app.lexora.test/login?volver=/x' },
+      { urlFinal: 'https://app.tienda-demo.test/login?volver=/x' },
       'url-de-login',
     ],
     [
       'una redirección al proveedor, que cortamos',
-      { urlFinal: null, estado: null, navegacionesBloqueadas: ['idp.lexora.test'] },
+      { urlFinal: null, estado: null, navegacionesBloqueadas: ['idp.tienda-demo.test'] },
       'dominio-de-autenticacion',
     ],
     [
       'un comodín de autenticación',
-      { navegacionesBloqueadas: ['a.sso.lexora.test'] },
+      { navegacionesBloqueadas: ['a.sso.tienda-demo.test'] },
       'dominio-de-autenticacion',
     ],
     [
@@ -144,17 +144,17 @@ describe('motivoDeSospecha (ADR 027)', () => {
 
 describe('Exclusiones de cierre de sesión', () => {
   it.each([
-    [['https://app.lexora.test/logout']],
-    [['https://app.lexora.test/app/salir', 'Salir']],
+    [['https://app.tienda-demo.test/logout']],
+    [['https://app.tienda-demo.test/app/salir', 'Salir']],
     [['#', 'Cerrar sesión']],
-    [['https://app.lexora.test/auth/sign-out']],
+    [['https://app.tienda-demo.test/auth/sign-out']],
   ])('%j no se toca', (textos) => {
     expect(coincideExclusion(textos, EXCLUSIONES_DE_CIERRE)).toBe(true);
   });
 
   it('un link común sí', () => {
     expect(
-      coincideExclusion(['https://app.lexora.test/informes', 'Informes'], EXCLUSIONES_DE_CIERRE),
+      coincideExclusion(['https://app.tienda-demo.test/informes', 'Informes'], EXCLUSIONES_DE_CIERRE),
     ).toBe(false);
   });
 });

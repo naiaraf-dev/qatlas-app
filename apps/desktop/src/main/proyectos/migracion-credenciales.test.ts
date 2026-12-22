@@ -25,10 +25,10 @@ const SECRETO = 'CANARIO-secreto-de-la-semana-cinco-58';
 
 const ENTRADA: ProyectoEntrada = {
   ...PROYECTO_POR_DEFECTO,
-  nombre: 'Lexora',
+  nombre: 'Tienda Demo',
   descripcion: '',
-  urlBase: 'https://app.lexora.test/',
-  dominios: ['app.lexora.test'],
+  urlBase: 'https://app.tienda-demo.test/',
+  dominios: ['app.tienda-demo.test'],
   puertosLocales: [],
   exclusiones: [...EXCLUSIONES_POR_DEFECTO],
   selectoresSensibles: [],
@@ -40,7 +40,7 @@ const CREDENCIAL = {
   rol: 'admin',
   estrategia: 'formulario' as const,
   usuario: 'ana@example.com',
-  urlLogin: 'https://app.lexora.test/login',
+  urlLogin: 'https://app.tienda-demo.test/login',
   pasosLogin: [{ accion: 'rellenar' as const, selector: '#clave', origen: 'secreto' as const }],
 };
 

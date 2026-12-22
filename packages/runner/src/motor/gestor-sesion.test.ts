@@ -15,7 +15,7 @@ function navegadorFalso(indicadorVisible: () => boolean) {
   const contextos: { cerrado: boolean }[] = [];
   const pagina = {
     goto: () => Promise.resolve({ status: () => 200 }),
-    url: () => 'https://app.lexora.test/panel',
+    url: () => 'https://app.tienda-demo.test/panel',
     locator: () => ({ first: () => ({ isVisible: () => Promise.resolve(indicadorVisible()) }) }),
     close: () => Promise.resolve(),
   };
@@ -50,7 +50,7 @@ function armar(
   const opciones: OpcionesGestor = {
     datos: {
       estrategia: 'formulario',
-      urlLogin: 'https://app.lexora.test/login',
+      urlLogin: 'https://app.tienda-demo.test/login',
       pasos: [],
       indicador: { tipo: 'aparece', selector: '#menu' },
       usuario: 'ana@example.com',
@@ -60,15 +60,15 @@ function armar(
       ...datos,
     },
     politicaDelEscaneo: {
-      urlBase: 'https://app.lexora.test/',
-      dominios: ['app.lexora.test'],
+      urlBase: 'https://app.tienda-demo.test/',
+      dominios: ['app.tienda-demo.test'],
       sistemaInterno: false,
       puertosLocales: [],
     },
     soloLectura: true,
     alRegistrar: () => undefined,
     timeoutMs: 1000,
-    urlBase: 'https://app.lexora.test/',
+    urlBase: 'https://app.tienda-demo.test/',
     abrirVisible: () => Promise.reject(new Error('sin ventana')),
     pedirLogin: (motivo) => {
       pedidos.push(motivo);
@@ -76,8 +76,8 @@ function armar(
       return Promise.resolve({
         proxy: { servidor: 'http://127.0.0.1:1', usuario: 'u', clave: 'c' },
         politica: {
-          urlBase: 'https://app.lexora.test/',
-          dominios: ['app.lexora.test'],
+          urlBase: 'https://app.tienda-demo.test/',
+          dominios: ['app.tienda-demo.test'],
           sistemaInterno: false,
           puertosLocales: [],
         },
@@ -93,7 +93,7 @@ function armar(
       return Promise.resolve({
         resultado: 'ok',
         estado: ESTADO,
-        urlComprobacion: 'https://app.lexora.test/panel',
+        urlComprobacion: 'https://app.tienda-demo.test/panel',
         secretosEnAlmacenamiento: [],
       });
     },
@@ -197,8 +197,8 @@ describe('GestorDeSesion (ADR 026 y 027)', () => {
       }),
     ).toBe(false);
     // Su URL es una página protegida más: se recorre.
-    expect(gestor.esUrlDeLogin('https://app.lexora.test/login')).toBe(false);
-    expect(armar({}).gestor.esUrlDeLogin('https://app.lexora.test/login?x=1')).toBe(true);
+    expect(gestor.esUrlDeLogin('https://app.tienda-demo.test/login')).toBe(false);
+    expect(armar({}).gestor.esUrlDeLogin('https://app.tienda-demo.test/login?x=1')).toBe(true);
   });
 });
 

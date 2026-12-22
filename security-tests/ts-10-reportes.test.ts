@@ -99,7 +99,7 @@ const filas = (tabla: string, proyectoId: string) =>
 
 describe('TS-10 · Reportes: borrado criptográfico con el proyecto', () => {
   it('la copia del contenido está cifrada; control: en claro tiene la marca', () => {
-    const p = crearProyecto('Lexora');
+    const p = crearProyecto('Tienda Demo');
     const { id, sellado } = reporte(p);
     expect(sellado.toString('latin1')).not.toContain(MARCA);
     const [claro] = proyectos.descifrarDatos(p, [{ contexto: contextoReporte(p, id), sellado }]);
@@ -107,11 +107,11 @@ describe('TS-10 · Reportes: borrado criptográfico con el proyecto', () => {
   });
 
   it('eliminado el proyecto, sus reportes y exportaciones desaparecen y la copia no se descifra', () => {
-    const eliminado = crearProyecto('Lexora');
+    const eliminado = crearProyecto('Tienda Demo');
     const vivo = crearProyecto('Otro');
     const delEliminado = reporte(eliminado);
     const delVivo = reporte(vivo);
-    expect(proyectos.eliminar(eliminado, 'Lexora')).toEqual({ resultado: 'eliminado' });
+    expect(proyectos.eliminar(eliminado, 'Tienda Demo')).toEqual({ resultado: 'eliminado' });
 
     for (const tabla of ['reporte_bug', 'reporte_hallazgo', 'exportacion']) {
       expect(filas(tabla, eliminado), tabla).toBe(0);

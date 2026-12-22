@@ -22,7 +22,7 @@ const SECRETO = 'CANARIO-secreto-de-prueba-77';
 
 const ENTRADA: ProyectoEntrada = {
   ...PROYECTO_POR_DEFECTO,
-  nombre: 'Lexora',
+  nombre: 'Tienda Demo',
   descripcion: '',
   urlBase: 'http://localhost:5173/',
   dominios: ['localhost'],
@@ -137,7 +137,7 @@ const pausa = () =>
     setTimeout(listo, 5);
   });
 
-function crearProyecto(nombre = 'Lexora'): string {
+function crearProyecto(nombre = 'Tienda Demo'): string {
   const entrada = { ...ENTRADA, nombre };
   const { declaracion } = proyectos.validar(entrada);
   if (!declaracion) throw new Error('Entrada inválida');
@@ -762,7 +762,7 @@ describe('Resultados del escaneo', () => {
     runnerActual?.emitir(hallazgo());
     runnerActual?.emitir(terminado(1, 0));
     await pausa();
-    proyectos.eliminar(proyecto, 'Lexora');
+    proyectos.eliminar(proyecto, 'Tienda Demo');
     expect(ejecuciones.detalle(id)).toBeNull();
     boveda.conAcceso((base) => {
       for (const tabla of ['hallazgo', 'hallazgo_ocurrencia', 'pagina_visitada']) {
@@ -1226,7 +1226,7 @@ describe('Monitor de conexiones', () => {
     await pausa();
     alRegistrarProxy?.({ destino: 'evil.example:80', permitida: false, regla: 'x' });
     runnerActual?.emitir(terminado(1, 0));
-    proyectos.eliminar(proyecto, 'Lexora');
+    proyectos.eliminar(proyecto, 'Tienda Demo');
     expect(ejecuciones.detalle(id)).toBeNull();
     expect(ejecuciones.conexionesRecientes(10)).toEqual([]);
   });
@@ -1480,7 +1480,7 @@ describe('Probar login: límite de intentos', () => {
     const proyecto = crearProyecto();
     const credencial = guardarCredencial(proyecto);
     await intentar(servicio, proyecto, credencial);
-    proyectos.eliminar(proyecto, 'Lexora');
+    proyectos.eliminar(proyecto, 'Tienda Demo');
     const filas = boveda.conAcceso(
       (base) => base.prepare('SELECT count(*) AS n FROM intento_login').get() as { n: number },
     );

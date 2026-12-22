@@ -10,14 +10,14 @@ import {
 } from './reglas';
 
 const REMOTO: PoliticaDeRed = {
-  urlBase: 'https://app.lexora.test/',
-  dominios: ['app.example.com', '*.lexora.example'],
+  urlBase: 'https://app.tienda-demo.test/',
+  dominios: ['app.example.com', '*.tienda-demo.example'],
   sistemaInterno: false,
   puertosLocales: [],
 };
 const LOCAL: PoliticaDeRed = {
   urlBase: 'http://localhost:5173/',
-  dominios: ['localhost', '127.0.0.1', 'lexora.test'],
+  dominios: ['localhost', '127.0.0.1', 'tienda-demo.test'],
   sistemaInterno: false,
   puertosLocales: [3000],
 };
@@ -70,8 +70,8 @@ describe('decidirNombre: la lista, antes de cualquier DNS', () => {
   it.each([
     ['app.example.com', true],
     ['APP.example.com.', true],
-    ['x.lexora.example', true],
-    ['lexora.example', false],
+    ['x.tienda-demo.example', true],
+    ['tienda-demo.example', false],
     ['evil.example', false],
     ['app.example.com.evil.example', false],
     ['evilapp.example.com', false],
@@ -88,7 +88,7 @@ describe('decidirNombre: la lista, antes de cualquier DNS', () => {
 
   it('normaliza corchetes, mayúsculas y punto final', () => {
     expect(normalizarHost('[::1]')).toBe('::1');
-    expect(normalizarHost('LEXORA.test.')).toBe('lexora.test');
+    expect(normalizarHost('TIENDA-DEMO.test.')).toBe('tienda-demo.test');
   });
 });
 
@@ -184,7 +184,7 @@ describe('Loopback: solo los puertos declarados', () => {
   ])('puerto %i → %s', (puerto, permitida) => {
     expect(decidirResolucion('localhost', puerto, ['127.0.0.1'], LOCAL).permitida).toBe(permitida);
     expect(decidirResolucion('127.0.0.1', puerto, ['127.0.0.1'], LOCAL).permitida).toBe(permitida);
-    expect(decidirResolucion('lexora.test', puerto, ['127.0.0.1'], LOCAL).permitida).toBe(
+    expect(decidirResolucion('tienda-demo.test', puerto, ['127.0.0.1'], LOCAL).permitida).toBe(
       permitida,
     );
   });

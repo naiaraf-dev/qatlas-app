@@ -105,7 +105,7 @@ afterEach(() => {
   rmSync(carpeta, { recursive: true, force: true });
 });
 
-function crearProyecto(nombre = 'Lexora'): string {
+function crearProyecto(nombre = 'Tienda Demo'): string {
   const entrada = {
     ...PROYECTO_POR_DEFECTO,
     nombre,
@@ -585,7 +585,7 @@ describe('Retención y borrado criptográfico', () => {
     const creado = servicio().crear([hallazgoId]);
     if (creado.resultado !== 'creado') throw new Error('no se creó');
     await servicio().exportar(creado.reporteId, 'markdown', [ocurrenciaId], false);
-    proyectos.eliminar(proyecto, 'Lexora');
+    proyectos.eliminar(proyecto, 'Tienda Demo');
     for (const tabla of ['reporte_bug', 'reporte_hallazgo', 'exportacion']) {
       expect(
         boveda.conAcceso((b) => b.prepare(`SELECT COUNT(*) AS n FROM ${tabla}`).get()),
