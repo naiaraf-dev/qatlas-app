@@ -121,6 +121,23 @@ de las fechas con la consulta simulada, con el caso del #45 como control.
   11.0.10. Sus dependencias no cambian (`brace-expansion` y `@isaacs/nonrecursive-glob-match`, que ya
   estaban).
 
+## Vite < 8.3.7: ejecución remota de código por el servidor de desarrollo (crítica)
+
+- **Estado:** resuelta el 2026-12-22, con Vite 8.3.8. Aviso GHSA-p4f5-76q4-ffq7: el servidor de desarrollo
+  (`vite`, `electron-vite dev` y el de Vitest) permite ejecutar código. La app no lo usa: solo el equipo de
+  desarrollo y el CI.
+- **Por qué 8.3.8 y no 8.4:** queda en la línea 8.3, sin `napi-windows-process-start-time` (ver abajo). Se
+  publicó el 2026-11-11, con atestación SLSA: no fue una urgencia de las que saltean la regla de los 7 días.
+- **rolldown 1.2.18 exacta, por `overrides`:** Vite 8.3.8 pide `~1.2.18`, y npm elegía la 1.2.19, que suma
+  `@rolldown/binding-wasm32-wasi` (un binding WebAssembly opcional, un paquete nativo nuevo) y cinco paquetes
+  más que lo acompañan, uno en beta (`@emnapi/core` 2.0.0-beta.2). La 1.2.18 cumple el rango, se publicó el
+  2026-11-09 y tiene atestación. Los hashes de sus binarios de win32-x64 y linux-x64 los aprobó la autora,
+  calculados del tarball verificado con su `integrity`. **Cuándo sacarlo:** cuando Vite o electron-vite pidan
+  un rolldown fuera de `~1.2.18`; se revisa qué trae la versión nueva antes.
+- **Cómo se armó el lockfile:** con el `override` desde el principio, npm 10 no reemplaza lo ya bloqueado (lo
+  mismo que con `tar`). Se instaló Vite 8.3.8 sin `override`, y después se volvió a resolver solo rolldown con
+  el `override` puesto. El resultado: solo cambian Vite, rolldown con sus bindings y `@oxc-project/types`.
+
 ## Vite 8.4.0: espera por `napi-windows-process-start-time` (2026-11-26)
 
 - **Qué trae:** Vite 8.4.0 suma `napi-windows-process-start-time` 0.1.0 como `optionalDependency`: un

@@ -55,5 +55,9 @@
     "typescript": "6.0.3",
     "typescript-eslint": "8.74.0",
     "vitest": "5.1.2"
+  },
+  "//overrides": "rolldown 1.2.18 exacta: Vite 8.3.8 pide ~1.2.18 y npm elegiría la 1.2.19, que suma un binding WebAssembly opcional y cinco paquetes nuevos (uno en beta) que no usamos. Sacar el override cuando Vite o electron-vite pidan una versión de rolldown fuera de ~1.2.18, revisando qué trae la nueva. Ver docs/seguridad/dependencias.md.",
+  "overrides": {
+    "rolldown": "1.2.18"
   }
 }
