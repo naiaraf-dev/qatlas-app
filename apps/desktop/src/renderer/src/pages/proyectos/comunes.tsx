@@ -23,7 +23,8 @@ export const MENSAJES: Record<MotivoValidacion, string> = {
   'esquema-no-permitido': 'Solo se admiten direcciones http y https.',
   'credenciales-en-url': 'No puede incluir usuario ni contraseña.',
   'comodin-invalido': 'Un comodín solo puede ir al principio, como *.tienda-demo.test.',
-  'comodin-amplio': 'Ese comodín es demasiado amplio. Usá un dominio concreto, como *.tienda-demo.test.',
+  'comodin-amplio':
+    'Ese comodín es demasiado amplio. Usá un dominio concreto, como *.tienda-demo.test.',
   'sufijo-publico': 'Es un sufijo público, no un dominio concreto.',
   'ip-no-canonica': 'Escribí la IP en forma decimal con puntos, como 192.168.1.20.',
   'ip-no-permitida': 'Esa IP no se admite: solo 127.0.0.1 y, en un sistema interno, IPs privadas.',

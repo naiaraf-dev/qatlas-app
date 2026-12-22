@@ -66,7 +66,9 @@ describe('Estado HTTP de la página', () => {
       severidad: 'media',
       urlOrigen: 'https://app.tienda-demo.test/',
     });
-    expect(hallazgoDeEstado(410, URL_PAGINA, 'https://app.tienda-demo.test/')?.tipo).toBe('link-roto');
+    expect(hallazgoDeEstado(410, URL_PAGINA, 'https://app.tienda-demo.test/')?.tipo).toBe(
+      'link-roto',
+    );
   });
 
   it('un 404 sin origen, o cualquier otro 4xx, es un error HTTP', () => {

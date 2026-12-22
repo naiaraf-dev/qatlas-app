@@ -164,7 +164,11 @@ describe('Credencial de la ejecución', () => {
     await pedir(`http://tienda-demo.test:${puertoDestino}/`);
     await esperarGracia();
     expect(registros).toEqual([
-      { destino: `tienda-demo.test:${puertoDestino}`, permitida: true, regla: 'loopback-declarado' },
+      {
+        destino: `tienda-demo.test:${puertoDestino}`,
+        permitida: true,
+        regla: 'loopback-declarado',
+      },
     ]);
   });
 
@@ -345,15 +349,18 @@ describe('CONNECT: túnel sin interceptar', () => {
     ]);
   });
 
-  it.each(['sin-puerto', 'tienda-demo.test:', 'tienda-demo.test:99999', 'tienda-demo.test:0', ':443'])(
-    'un destino que no se entiende se rechaza: %s',
-    async (objetivo) => {
-      await iniciar();
-      const { linea, socket } = await conectar(objetivo);
-      socket.destroy();
-      expect(linea).toContain('400');
-    },
-  );
+  it.each([
+    'sin-puerto',
+    'tienda-demo.test:',
+    'tienda-demo.test:99999',
+    'tienda-demo.test:0',
+    ':443',
+  ])('un destino que no se entiende se rechaza: %s', async (objetivo) => {
+    await iniciar();
+    const { linea, socket } = await conectar(objetivo);
+    socket.destroy();
+    expect(linea).toContain('400');
+  });
 
   it('loopback a un puerto no declarado se bloquea', async () => {
     await iniciar();

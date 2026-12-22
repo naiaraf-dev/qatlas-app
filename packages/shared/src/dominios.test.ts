@@ -210,7 +210,11 @@ describe('validarDominio: nombres de una etiqueta', () => {
 describe('validarUrlBase', () => {
   it.each([
     ['https://tienda-demo.test', 'https://tienda-demo.test/', 'tienda-demo.test'],
-    ['HTTPS://TIENDA-DEMO.test/App?x=1#frag', 'https://tienda-demo.test/App?x=1', 'tienda-demo.test'],
+    [
+      'HTTPS://TIENDA-DEMO.test/App?x=1#frag',
+      'https://tienda-demo.test/App?x=1',
+      'tienda-demo.test',
+    ],
     ['https://tienda-demo.test./a', 'https://tienda-demo.test/a', 'tienda-demo.test'],
     ['http://127.0.0.1:43180/', 'http://127.0.0.1:43180/', '127.0.0.1'],
     ['http://localhost:3000', 'http://localhost:3000/', 'localhost'],
@@ -301,7 +305,11 @@ describe('validarAlcance (RN-PRY-02)', () => {
         puertosLocales: [],
         ...base,
         urlBase: 'HTTPS://APP.tienda-demo.test',
-        dominios: ['APP.tienda-demo.test', 'app.tienda-demo.test.', 'https://app.tienda-demo.test/x'],
+        dominios: [
+          'APP.tienda-demo.test',
+          'app.tienda-demo.test.',
+          'https://app.tienda-demo.test/x',
+        ],
       }),
     ).toEqual({
       ok: true,
@@ -313,16 +321,18 @@ describe('validarAlcance (RN-PRY-02)', () => {
   });
 
   it('acepta una URL cubierta por un comodín', () => {
-    expect(validarAlcance({ puertosLocales: [], ...base, dominios: ['*.tienda-demo.test'] }).ok).toBe(
-      true,
-    );
+    expect(
+      validarAlcance({ puertosLocales: [], ...base, dominios: ['*.tienda-demo.test'] }).ok,
+    ).toBe(true);
   });
 
   it('rechaza una URL fuera de los dominios', () => {
-    expect(validarAlcance({ puertosLocales: [], ...base, dominios: ['tienda-demo.test'] })).toEqual({
-      ok: false,
-      errores: [{ campo: 'urlBase', motivo: 'url-fuera-de-dominios' }],
-    });
+    expect(validarAlcance({ puertosLocales: [], ...base, dominios: ['tienda-demo.test'] })).toEqual(
+      {
+        ok: false,
+        errores: [{ campo: 'urlBase', motivo: 'url-fuera-de-dominios' }],
+      },
+    );
   });
 
   it('rechaza un dominio parecido', () => {
@@ -370,7 +380,10 @@ describe('validarAlcance (RN-PRY-02)', () => {
 });
 
 describe('validarUrlLogin', () => {
-  const opciones = { dominios: ['tienda-demo.test', '*.tienda-demo.test'], permitirLoginHttp: false };
+  const opciones = {
+    dominios: ['tienda-demo.test', '*.tienda-demo.test'],
+    permitirLoginHttp: false,
+  };
   const publico = { dominios: ['portal.example'], permitirLoginHttp: false };
 
   it('normaliza una URL dentro de los dominios', () => {

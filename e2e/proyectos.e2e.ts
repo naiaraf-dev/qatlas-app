@@ -115,7 +115,9 @@ test(
   { tag: ['@interfaz'] },
   async () => {
     await expect(page.getByText('Declaración de autorización')).toBeVisible();
-    await expect(page.getByText('https://app.tienda-demo.test/inicio · app.tienda-demo.test')).toBeVisible();
+    await expect(
+      page.getByText('https://app.tienda-demo.test/inicio · app.tienda-demo.test'),
+    ).toBeVisible();
     const casilla = page.getByRole('checkbox', { name: 'Acepto esta declaración' });
     await expect(casilla).not.toBeChecked();
     await expect(boton('Crear proyecto')).toBeDisabled();
@@ -313,7 +315,9 @@ test(
 
     await expect(page.getByText('Cambió el alcance: hay que aceptarla de nuevo')).toBeVisible();
     await expect(page.getByText('no se puede ejecutar nada')).toBeVisible();
-    await expect(page.getByText('https://app.tienda-demo.test/otra · app.tienda-demo.test')).toBeVisible();
+    await expect(
+      page.getByText('https://app.tienda-demo.test/otra · app.tienda-demo.test'),
+    ).toBeVisible();
 
     const casilla = page.getByRole('checkbox', { name: 'Acepto esta declaración' });
     await expect(casilla).not.toBeChecked();

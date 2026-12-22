@@ -38,7 +38,9 @@ describe('normalizarUrl (RN-ESC-04)', () => {
   });
 
   it('sinQuery deja origen y ruta', () => {
-    expect(sinQuery('https://app.tienda-demo.test/x?token=abc')).toBe('https://app.tienda-demo.test/x');
+    expect(sinQuery('https://app.tienda-demo.test/x?token=abc')).toBe(
+      'https://app.tienda-demo.test/x',
+    );
   });
 
   it('la forma reemplaza los segmentos con números', () => {

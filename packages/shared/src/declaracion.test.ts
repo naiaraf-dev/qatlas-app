@@ -26,7 +26,9 @@ describe('Declaración de autorización', () => {
 
   it('incluye el alcance real', () => {
     const texto = renderizarDeclaracion(ALCANCE);
-    expect(texto).toContain('https://app.tienda-demo.test/ · app.tienda-demo.test, *.tienda-demo.test');
+    expect(texto).toContain(
+      'https://app.tienda-demo.test/ · app.tienda-demo.test, *.tienda-demo.test',
+    );
     expect(texto).not.toContain('{url_base}');
     expect(texto).not.toContain('{dominios}');
   });

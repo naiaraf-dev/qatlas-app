@@ -154,7 +154,10 @@ describe('Exclusiones de cierre de sesión', () => {
 
   it('un link común sí', () => {
     expect(
-      coincideExclusion(['https://app.tienda-demo.test/informes', 'Informes'], EXCLUSIONES_DE_CIERRE),
+      coincideExclusion(
+        ['https://app.tienda-demo.test/informes', 'Informes'],
+        EXCLUSIONES_DE_CIERRE,
+      ),
     ).toBe(false);
   });
 });
