@@ -83,4 +83,10 @@ es peor. No trae navegadores ni los descarga al instalarse.
 - **Playwright no publica checksums** de sus navegadores (su descarga solo mira el tamaño): la comparación es
   entre runners distintos, no contra una fuente del fabricante. Sigue siendo confianza en la primera descarga,
   ahora repetida en cuatro runners en cada CI.
+- **Límite: los cuatro runners comparan contra el mismo CDN.** Todos bajan de `cdn.playwright.dev`, desde la red
+  de GitHub. Detectan una descarga que cambia de un runner a otro (un error de transferencia, un nodo del CDN con
+  otra copia), pero si el CDN sirviera el mismo archivo alterado a todos, los cuatro coincidirían con él. Una
+  descarga desde otra red (el equipo de la autora, con otro nodo del CDN) suma una comparación fuera de GitHub:
+  se hace en local al subir Playwright, solo para win32-x64, y no es el origen del registro. Linux no tiene esa
+  segunda red.
 - **Control:** con la revisión 1255 ya registrada, la descarga de cero en local dio el mismo hash de win32-x64.
