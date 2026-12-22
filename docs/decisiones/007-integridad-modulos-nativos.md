@@ -129,6 +129,29 @@ instalador use el binario (`.github/workflows/nativos.yml`).
   `CL=/Brepro` y `_LINK_=/Brepro /PDBALTPATH:%_PDB%`; Linux: `-ffile-prefix-map=<carpeta>=.`.
 - Solo va el `.node` que carga la app: `test_extension.node` de SQLCipher no.
 
+**argon2 en Windows: qué condición importa para reproducirlo (2026-12-22).** El hash registrado
+(`144ede9c…`) salió en `C:\qb\argon2` en los dos runners de `nativos.yml`, y es el mismo que dio la copia b
+de la primera medición, en otra carpeta y otra unidad (`D:\a\qatlas-app\qatlas-app\.artefactos\medir\otra-carpeta-mas-larga-b\…`,
+en `base` y en `reproducible`). Con las cuatro corridas (nueve carpetas distintas) salieron solo cuatro
+binarios distintos:
+
+- **No es la unidad:** la copia a de la primera medición estaba en la misma unidad que la b y dio otro
+  binario; `C:\qb` está en otra unidad y dio el mismo que la b.
+- **No es el largo de la ruta:** las nueve rutas no se agrupan por largo ni por largo módulo n (probado de 2 a 64).
+- **Tampoco la profundidad** respecto de node-addon-api ni la carpeta de los headers: cambian entre carpetas
+  que dieron el mismo binario.
+- **Lo comprobado:** en una misma carpeta da siempre lo mismo (recompilado de cero y en dos runners), y las
+  diferencias entre los cuatro binarios son mínimas (2 a 13 bytes de código, y en `.rdata` lo que deriva del
+  hash de `/Brepro`), sin texto legible: la ruta no queda escrita.
+- **Hipótesis, sin comprobar:** algo derivado del texto de la ruta, como el nombre que MSVC le da a un
+  namespace anónimo (`argon2.cpp` declara su worker en uno), cambia el orden en que el enlazador acomoda o
+  pliega funciones idénticas. Eso da pocos resultados posibles, y dos rutas distintas pueden caer en el mismo:
+  la coincidencia con la copia b sería eso, no una condición compartida.
+
+**Para reproducir el hash, la condición es la receta completa:** la carpeta `C:\qb` con `argon2`,
+`node_modules\node-addon-api` y `node-gyp\22.24.0` adentro, como las arma `compilar-nativos.mjs`. Otra carpeta
+puede dar otro binario, aunque sea correcto.
+
 **Costo aceptado:** el hash depende del compilador. Un parche de MSVC en `windows-2022` o de gcc en
 `ubuntu-26.04` hace fallar la comparación con «cambió el compilador: X → Y» hasta que la autora revise y
 registre los hashes nuevos. Nunca se registra un hash que no salió igual en dos runners.
