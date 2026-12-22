@@ -236,7 +236,7 @@ export function PrimerInicio({ onListo }: { onListo: () => void }) {
 
         <Casilla
           etiqueta="Buscar actualizaciones."
-          ayuda="Llega en: semana 10. Hasta entonces, desactivado."
+          ayuda="Llega en: fase 2. Por ahora, la versión nueva se descarga a mano."
           deshabilitada
         />
 

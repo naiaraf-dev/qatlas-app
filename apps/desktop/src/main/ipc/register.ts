@@ -110,7 +110,7 @@ function buildImplementations(deps: IpcDependencies): Implementations {
     }),
     'vault:create': async ({ contrasena, confirmacion }) => {
       if (contrasena !== confirmacion) return { resultado: 'rechazada', motivo: 'no-coincide' };
-      // Esta decisión la toma el asistente cuando las actualizaciones existan (semana 10).
+      // Sin consulta de actualizaciones en la fase 1 (ADR 051, D16): la decide el asistente cuando exista.
       return boveda.crear(contrasena, false);
     },
     'vault:unlock': ({ contrasena }) => boveda.desbloquear(contrasena),

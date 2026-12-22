@@ -129,13 +129,15 @@ test(
  * 0.0.0.0, en un puerto efímero. El CI de Linux lo mostró así en dos intentos: «UDP · local 0.0.0.0
  * puerto 53086 / 38423 · remoto 0.0.0.0 puerto 0 · estado sin conectar». No es un sondeo conectado:
  * acepta paquetes de cualquier interfaz mientras existe. No hay opción de Chromium que lo evite. La
- * solución es la regla de firewall de entrada del instalador para el Chromium empaquetado (semana 10).
+ * regla de firewall de entrada del instalador (semana 10, D7) bloquea lo que entra al Chromium empaquetado,
+ * pero no impide ligar el socket, que es lo que mide este test: la marca sigue. En Linux, el network
+ * namespace llega en la fase 2.
  *
  * Marcado con `test.fail`, como la fuga de la básica: lo de abajo es lo que debería pasar. Si un día deja
  * de fallar, el test falla y avisa: hay que revisar el ADR 045 y sacar la marca.
  */
 test(
-  'brecha conocida (semana 10): el navegador de la app no escucha fuera de loopback mientras una página usa WebRTC',
+  'brecha conocida (ADR 045): el navegador de la app no escucha fuera de loopback mientras una página usa WebRTC',
   { tag: ['@seguridad'] },
   async () => {
     test.fail();
