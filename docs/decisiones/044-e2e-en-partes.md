@@ -148,23 +148,32 @@ npm`) la restaura en cada corrida con el mismo lockfile. Si una vez llegó una r
   Un test exige los dos pasos alrededor de las firmas, con controles.
 - **Si con datos frescos igual fallara,** el problema sería del registro: entonces se evalúa una excepción
   acotada a ese paquete y versión, con vencimiento y el reporte del problema, y se consulta antes.
-- **El caso de `pkijs@3.4.3` (2026-12-22).** Con npm 10.9.3 por Corepack, el mismo lockfile y sin respuestas
-  de atestaciones en la caché antes de las firmas:
+- **El caso de `pkijs@3.4.3` (2026-12-22): una copia vieja en el CDN del registro (comprobado).** Con el mismo
+  lockfile y sin respuestas de atestaciones en la caché antes de las firmas, fallaron 3 de las 6 corridas del día:
   - **03:26 UTC (run 50963093999):** falló con `EMISSINGSIGNATUREKEY` en `pkijs@3.4.3` (todavía con npm 10.9.9).
-  - **05:23 UTC (run 50980474218):** falló igual. El diagnóstico de después mostró la respuesta recibida en la
-    corrida: solo `slsa.dev/provenance/v1`, sin la atestación de publicación y sin `keyid`. En local, la misma
-    URL trae las dos, la de publicación con `SHA256:DhQ8…` (12 de 12 pedidos).
+  - **05:23 UTC (run 50980474218):** falló igual, con npm 10.9.3 por Corepack. La respuesta recibida: solo
+    `slsa.dev/provenance/v1`, sin la atestación de publicación y sin `keyid`.
   - **09:21 UTC (run 51021053145):** las firmas pasaron.
-  - **Comprobado:** el registro sirvió a veces la respuesta sin la atestación de publicación; no fue una caché
-    nuestra. **Supuesto, sin confirmar:** una copia vieja en el CDN del registro (Cloudflare, `Cache-Control` de
-    un año). Para confirmarlo, el diagnóstico corre ahora siempre después de las firmas, con
-    `--paquete pkijs@3.4.3`, y muestra `date` y `last-modified` de lo recibido: así hay una respuesta buena y
-    una mala para comparar.
-  - **15:21 UTC (run 51094241848), la respuesta buena:** las firmas pasaron y `pkijs@3.4.3` llegó completa (las
-    dos atestaciones, la de publicación con `SHA256:DhQ8…`), con `date` del 2026-12-22 15:21:13 GMT y
-    `last-modified` del 2026-11-24 10:25:15 GMT. Una respuesta servida desde la caché del CDN trae como
-    `last-modified` la hora en que el CDN guardó su copia (en local, un minuto antes del pedido), no la de la
-    atestación: falta el de una respuesta mala para comparar.
+  - **15:20 UTC (run 51094241848):** pasaron; `pkijs@3.4.3` llegó completa, con `last-modified` del 2026-11-24
+    10:25:15 GMT.
+  - **16:21 UTC (run 51108112874):** pasaron.
+  - **17:07 UTC (run 51118415338):** falló. La respuesta mala, con `last-modified` del **2026-10-21 12:54:08 GMT**:
+    solo la procedencia, sin la atestación de publicación ni `keyid`.
+  - **Los tiempos del 2026-10-21 (UTC),** del registro y de Rekor: la procedencia se registra a las 12:51:11, la
+    versión se publica a las 12:53:58 y la atestación de publicación se registra a las 12:54:00. La copia mala
+    se generó 8 segundos después, antes de que el registro listara la atestación de publicación.
+  - **Las copias completas** que se vieron: `last-modified` del 2026-10-21 13:18:33, del 2026-11-24 10:25:15 y
+    del 2026-12-22 03:34:38 GMT, todas con la atestación de publicación y `SHA256:DhQ8…`.
+  - **Por qué a veces sí y a veces no:** el registro sirve las atestaciones con `Cache-Control` de un año, y
+    Cloudflare tiene guardadas varias copias de la misma URL (`CF-Cache-Status: HIT`, `Age` de semanas); cuál
+    toca depende del nodo y de los encabezados del pedido (supuesto sobre el reparto, no sobre las copias).
+  - **No hay forma de saltear la copia desde el cliente:** un parámetro en la URL, `Cache-Control: no-cache` y
+    `Pragma: no-cache` devuelven igual una copia guardada (Cloudflare ignora el parámetro y no revalida). npm
+    no puede pedir la respuesta completa, y verificar `pkijs` por otro lado sería criptografía propia o una
+    dependencia nueva. `npm audit signatures` tampoco excluye un paquete. Lo que corresponde es que npm borre
+    esa copia de su CDN.
+  - **Reportado a npm por la autora el 2026-12-22,** con la URL, las dos copias y los tiempos. Sin respuesta
+    todavía. Mientras tanto, se aplica la regla de abajo: es el patrón que permite relanzar.
 - **Cuándo se relanza el job si «Firmas de los paquetes» falla.** Solo si el diagnóstico de después muestra
   este patrón: un paquete cuya respuesta llegó sin la atestación de publicación, cuando en otras corridas
   llega completa. Ese paquete y su versión se anotan acá con la fecha de la corrida. Cualquier otro error de
