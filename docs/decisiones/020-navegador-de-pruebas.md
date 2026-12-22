@@ -66,7 +66,8 @@ es peor. No trae navegadores ni los descarga al instalarse.
   - linux-x64 `8f9f5da051c34aee66fc50f9297ff934744d03d59fbe15db6bf94d72c99f81a6`: copias a y b de
     `ubuntu-26.04`, iguales, sin comparación desde otra red.
   - Origen: `cdn.playwright.dev/builds/cft/161.0.8219.4/` (`win64/chrome-win64.zip` y
-    `linux64/chrome-linux64.zip`). La revisión 1255 sigue en el registro hasta que la autora decida sacarla.
+    `linux64/chrome-linux64.zip`). La revisión 1255 se sacó del registro el mismo día, a pedido de la autora: esta
+    versión ya no la usa.
 
 ## Semana 10 (2026-12-21): el navegador en el instalador
 
