@@ -6,7 +6,9 @@
  * de publicación entre las claves del registro. El registro sirve las atestaciones con
  * `Cache-Control: max-age` de un año, npm las guarda en su caché, y `actions/setup-node` (`cache: npm`)
  * restaura esa caché en cada corrida con el mismo lockfile. Una respuesta incompleta guardada una vez se
- * reusaría en todas. Esto la muestra: paquete, tipos de atestación, `keyid` y cuándo se guardó.
+ * reusaría en todas. Esto la muestra: paquete, tipos de atestación, `keyid`, cuándo se guardó y los
+ * encabezados `date` y `last-modified` con los que llegó (el CDN del registro también la guarda: un
+ * `last-modified` viejo dice cuándo se generó la copia que sirvió).
  *
  *   node scripts/diagnostico-atestaciones.mjs --cache <carpeta de la caché de npm>
  *   node scripts/diagnostico-atestaciones.mjs --cache <carpeta> --todos   también las completas
@@ -92,9 +94,13 @@ export function atestacionesEnCache(cache) {
     const analisis = existsSync(ruta)
       ? analizarAtestaciones(readFileSync(ruta, 'utf8'))
       : { tipos: [], keyids: [], completa: false, motivo: 'falta el contenido en la caché' };
+    const encabezados = entrada.metadata?.resHeaders ?? {};
     return {
       paquete: entrada.paquete,
       guardada: new Date(entrada.time ?? 0).toISOString(),
+      fecha: typeof encabezados.date === 'string' ? encabezados.date : null,
+      modificada:
+        typeof encabezados['last-modified'] === 'string' ? encabezados['last-modified'] : null,
       ...analisis,
     };
   });
@@ -115,7 +121,7 @@ function principal() {
   );
   for (const a of argumentos.includes('--todos') ? todas : incompletas) {
     console.log(
-      `[atestaciones] ${a.paquete} · guardada ${a.guardada} · ${a.motivo ?? 'completa'} · tipos: ${a.tipos.map((t) => t.replace(/^https:\/\//, '')).join(', ') || 'ninguno'} · keyid: ${a.keyids.join(', ') || 'ninguno'}`,
+      `[atestaciones] ${a.paquete} · guardada ${a.guardada} · date: ${a.fecha ?? '?'} · last-modified: ${a.modificada ?? '?'} · ${a.motivo ?? 'completa'} · tipos: ${a.tipos.map((t) => t.replace(/^https:\/\//, '')).join(', ') || 'ninguno'} · keyid: ${a.keyids.join(', ') || 'ninguno'}`,
     );
   }
 }

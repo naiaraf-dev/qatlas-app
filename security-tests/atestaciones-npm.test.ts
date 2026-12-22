@@ -60,7 +60,13 @@ describe('La caché de npm (cacache)', () => {
   });
 
   /** Guarda una respuesta como lo hace npm: el contenido por su integridad y una línea en el índice. */
-  function guardar(cache: string, url: string, cuerpo: string, time: number) {
+  function guardar(
+    cache: string,
+    url: string,
+    cuerpo: string,
+    time: number,
+    resHeaders?: Record<string, string>,
+  ) {
     const integridad = `sha512-${createHash('sha512').update(cuerpo).digest('base64')}`;
     const ruta = rutaDelContenido(cache, integridad);
     mkdirSync(path.dirname(ruta), { recursive: true });
@@ -71,6 +77,7 @@ describe('La caché de npm (cacache)', () => {
       key: `make-fetch-happen:request-cache:${url}`,
       integrity: integridad,
       time,
+      ...(resHeaders ? { metadata: { resHeaders } } : {}),
     });
     writeFileSync(path.join(indice, createHash('sha1').update(url).digest('hex')), `x\t${linea}\n`);
   }
@@ -79,12 +86,21 @@ describe('La caché de npm (cacache)', () => {
     carpeta = mkdtempSync(path.join(os.tmpdir(), 'qatlas-npm-cache-'));
     const base = 'https://registry.npmjs.org/-/npm/v1/attestations/';
     guardar(carpeta, `${base}paquete-a@1.0.0`, COMPLETA, 1000);
-    guardar(carpeta, `${base}@ambito%2fpaquete-b@2.0.0`, SIN_PUBLICACION, 2000);
+    guardar(carpeta, `${base}@ambito%2fpaquete-b@2.0.0`, SIN_PUBLICACION, 2000, {
+      date: 'Tue, 22 Dec 2026 05:23:42 GMT',
+      'last-modified': 'Wed, 21 Oct 2026 12:52:30 GMT',
+    });
     const resultado = atestacionesEnCache(carpeta);
     expect(resultado).toHaveLength(2);
     expect(resultado.filter((a) => !a.completa).map((a) => a.paquete)).toEqual([
       '@ambito/paquete-b@2.0.0',
     ]);
+    // Los encabezados con los que llegó: un last-modified viejo es una copia guardada en el CDN.
+    const incompleta = resultado.find((a) => !a.completa);
+    expect(incompleta?.modificada).toBe('Wed, 21 Oct 2026 12:52:30 GMT');
+    expect(incompleta?.fecha).toBe('Tue, 22 Dec 2026 05:23:42 GMT');
+    // Sin encabezados guardados, no se inventan.
+    expect(resultado.find((a) => a.completa)?.modificada).toBeNull();
     expect(atestacionesEnCache(path.join(carpeta, 'no-existe'))).toEqual([]);
   });
 });
