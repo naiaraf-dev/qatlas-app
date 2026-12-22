@@ -170,10 +170,10 @@ describe('react-aria-components (ADR 042)', () => {
     const app = JSON.parse(readFileSync(path.join(RAIZ, 'apps/desktop/package.json'), 'utf8')) as {
       devDependencies: Record<string, string>;
     };
-    expect(app.devDependencies['react-aria-components']).toBe('1.22.1');
+    expect(app.devDependencies['react-aria-components']).toBe('1.23.0');
     expect(
       (lock.packages['node_modules/react-aria-components'] as { version?: string }).version,
-    ).toBe('1.22.1');
+    ).toBe('1.23.0');
   });
 
   it('sus 13 paquetes no tienen script de instalación ni binding.gyp', () => {

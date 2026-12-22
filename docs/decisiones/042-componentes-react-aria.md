@@ -71,3 +71,12 @@ Medido sobre el build, solo con los componentes importados:
 Al subirla: revisar el árbol (el test exige 13 paquetes), buscar `<style>` inyectados también en
 `react-aria` (no solo en `react-aria-components`), correr el E2E de la CSP y actualizar esta ADR y los
 avisos.
+
+### Actualizaciones
+
+- **1.23.0** (2026-12-22, reemplaza el grupo de Dependabot #56): sigue con 13 paquetes (`react-aria`
+  3.54.0, `react-stately` 3.52.0, `@react-types/shared` 3.37.1, `@internationalized/number` 3.6.10).
+  Los únicos `<style>` siguen siendo los de antes: `usePress` (`#react-aria-pressable-style`, cubierto
+  por el `<template>`), `usePreventScroll` y `TokenField`, que no usamos. `usePress` cambia cómo trata
+  Enter y Espacio cuando el navegador hace su propio clic. Suma `ProgressList` y `Wizard`, que no usamos.
+  Verificado con `check` y los E2E de componentes, barra lateral, bundle (CSP) y el smoke.
