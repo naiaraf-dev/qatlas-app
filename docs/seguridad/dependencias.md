@@ -121,6 +121,25 @@ de las fechas con la consulta simulada, con el caso del #45 como control.
   11.0.10. Sus dependencias no cambian (`brace-expansion` y `@isaacs/nonrecursive-glob-match`, que ya
   estaban).
 
+## electron-builder: `tar` y `plist` por `overrides` (altas, semana 10)
+
+electron-builder 26.18.0 (solo build, ADR 051) trae dos paquetes con avisos altos que `audit:deps` no deja
+pasar. Ninguno corre al armar el instalador de Windows, pero el audit los cuenta igual: se fijan por
+`overrides`, con el motivo en `//overrides` del `package.json` de la raíz.
+
+- **`tar` 7.5.x → 8.0.2:** escapes por enlaces simbólicos al extraer, inyección en encabezados PAX y
+  agotamiento de memoria, corregidos recién en la 8. electron-builder lo usa para extraer sus toolsets, y
+  nosotros no se los dejamos bajar (las herramientas las extrae nuestro lector de tar). La 8.1.4 era del mismo
+  día; se eligió la 8.0.2, la más vieja de la 8 con más de 7 días que corrige todo. **Sacarlo** cuando
+  electron-builder pida `tar` 8.
+- **`plist` 3.1.0 → 5.0.1:** solo lo usa la firma y el empaquetado de macOS, que no armamos. La 5.0.1 tiene
+  atestación SLSA, se publicó el 2026-11-06 y es solo ESM: Node 22 la carga con `require` (comprobado:
+  electron-builder y su empaquetador de macOS cargan, y `parse` y `build` funcionan). Cambia su
+  dependencia a `@xmldom/xmldom` 0.9 y deja de traer `base64-js`. **Sacarlo** cuando electron-builder pida
+  un `plist` sin el aviso.
+- **Cómo se armó el lockfile:** desde el de la rama, con los `overrides` puestos antes de instalar
+  electron-builder (npm 10 no reemplaza lo que ya está bloqueado). Ningún paquete que ya estaba cambia.
+
 ## Vite < 8.3.7: ejecución remota de código por el servidor de desarrollo (crítica)
 
 - **Estado:** resuelta el 2026-12-22, con Vite 8.3.8. Aviso GHSA-p4f5-76q4-ffq7: el servidor de desarrollo

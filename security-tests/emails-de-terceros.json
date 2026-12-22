@@ -1,0 +1,11 @@
+{
+  "comentario": "Emails de terceros aceptados en el aviso de obsolescencia (\"deprecated\") que el registro de npm copia a package-lock.json. Cada par es exacto: paquete, versión y SHA-256 del email en minúsculas (el email no se escribe en otro archivo del repo). Solo con el consentimiento explícito de la autora (CLAUDE.md). Un email nuevo, otra versión o un par que ya no está en el lockfile hacen fallar security-tests/privacidad-repo.test.ts.",
+  "pares": [
+    {
+      "paquete": "glob",
+      "version": "7.2.3",
+      "emailSha256": "b0373516d594ddd199b25c3655332b354837e065c5cc232f5043189897900ca7",
+      "motivo": "Email público del autor de glob, publicado por él en npm dentro del aviso de obsolescencia de esa versión. No es un dato de la autora. Llega con electron-builder (semana 10)."
+    }
+  ]
+}

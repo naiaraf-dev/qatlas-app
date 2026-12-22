@@ -90,7 +90,14 @@ privacidad) antes de cualquier cambio: es el requisito central del proyecto.
   gráficos propios en SVG y la paleta derivada de los tokens; traza y HAR en el ZIP y el paquete; paquete cifrado
   `.qatlas-paquete` con importación aislada a un proyecto de solo lectura; TS-01 sobre el PDF con OCR. Ver las ADR 049
   y 050.
-- Próximo: semana 10, firma e instaladores (ver los pendientes de abajo).
+- Fase 1, semana 10a terminada: instalador de Windows con electron-builder, NSIS y 7-Zip verificados y la guardia
+  de procesos (ADR 051); argon2 y SQLCipher compilados desde el tarball (ADR 007); fuses y rechazo de la
+  depuración remota; regla de firewall y aviso de firewall apagado; avisos de terceros; navegador empaquetado y
+  verificado por la app; workflow de versión sin firma (D15); job de Windows que instala y prueba.
+- Próximo: semana 10b (ver los pendientes de abajo y `docs/fase-2.md`).
+- El proceso principal lanza un solo proceso: `reg.exe`, para leer el firewall (`main/security/firewall.ts`):
+  ruta de `SystemRoot` validada, argumentos constantes, entorno fijo, sin shell. Un test prohíbe `child_process`
+  en cualquier otro archivo del principal, del preload o de la interfaz.
 - La contraseña de un paquete nunca viaja a la interfaz: la muestra el proceso principal (`mostrarContrasena`) y
   ninguna respuesta del IPC la trae. Lo que llega de afuera se abre solo en `packages/importers` (proceso aislado):
   ese código no importa red, archivos, procesos, `electron`, la base ni Argon2id (un test lo verifica, transitivo).
@@ -150,14 +157,12 @@ privacidad) antes de cualquier cambio: es el requisito central del proyecto.
 - Cada tabla nueva con `proyecto_id` va en `TABLAS_DE_PROYECTO` (un test lo verifica), y un canal IPC
   nuevo queda bloqueado con la bóveda bloqueada salvo que se agregue a `CANALES_SIN_BOVEDA`.
 - La auditoría guarda solo IDs y nombres de campos (ADR 015).
-- Pendientes de la semana 10: compilar SQLCipher desde fuente para los instaladores (ADR 006),
-  `asarUnpack` con verificación sobre el binario final (ADR 007), avisos de terceros del instalador, a partir
-  de `THIRD_PARTY_NOTICES.md` (gitleaks, axe-core y la Public Suffix List; el OCR es solo de desarrollo y no
-  va) más el resto de las dependencias, y empaquetar Chromium en `resources/navegadores`, firmado
-  (ADR 020). En Linux, el sandbox de Chromium necesita configuración (en CI se usa `sysctl`): si algún día
-  se distribuye para Linux, resolverlo en el instalador sin relajar la seguridad del equipo del usuario.
-  Como segunda capa de la superficie de entrada (ADR 045): una regla de firewall de entrada que bloquee
-  el Chromium empaquetado, creada por el instalador, y en Linux el network namespace sin salida de abajo.
+- Pendientes de la semana 10b: lo que sigue del plan de 10 (D13, D14 y el cierre de la fase 1). La firma del
+  instalador y del Chromium empaquetado espera un certificado (D15, `FIRMA = null`): activarla registra el
+  hash de `signtool`. En Linux, el sandbox de Chromium necesita configuración (en CI se usa `sysctl`): si
+  algún día se distribuye para Linux, resolverlo en el instalador sin relajar la seguridad del equipo del
+  usuario, con el network namespace sin salida de abajo como segunda capa de la superficie de entrada (ADR
+  045).
 - Pendientes de la fase 3: los `.spec.ts` importados son código de terceros y necesitan aislamiento a
   nivel del sistema operativo (ADR 017).
 - Pendiente (sin semana): confiar en el certificado de un sistema interno por su huella exacta, como opción por
@@ -212,6 +217,10 @@ privacidad) antes de cualquier cambio: es el requisito central del proyecto.
   - Nunca partir de un valor real para redactarlo o abreviarlo (ni iniciales). Inventarlo desde cero.
   - Si un comando muestra una ruta o dato real de la máquina, no copiarlo a ningún archivo ni repetirlo
     en resúmenes: decir "la ruta local". `security-tests/privacidad-repo.test.ts` lo verifica.
+  - La única excepción son los pares exactos paquete@versión + SHA-256 del email de
+    `security-tests/emails-de-terceros.json` (el email público de un autor en el aviso `"deprecated"` del
+    lockfile). **Nunca agregar, cambiar ni sacar un par sin el consentimiento explícito de la autora**, aunque
+    el CI falle por un email nuevo: se propone el par y se espera.
 
 ## Reglas de Git (no negociables)
 

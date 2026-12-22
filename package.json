@@ -56,8 +56,15 @@
     "typescript-eslint": "8.74.0",
     "vitest": "5.1.2"
   },
-  "//overrides": "rolldown 1.2.18 exacta: Vite 8.3.8 pide ~1.2.18 y npm elegiría la 1.2.19, que suma un binding WebAssembly opcional y cinco paquetes nuevos (uno en beta) que no usamos. Sacar el override cuando Vite o electron-vite pidan una versión de rolldown fuera de ~1.2.18, revisando qué trae la nueva. Ver docs/seguridad/dependencias.md.",
+  "//overrides": [
+    "rolldown 1.2.18 exacta: Vite 8.3.8 pide ~1.2.18 y npm elegiría la 1.2.19, que suma un binding WebAssembly opcional y cinco paquetes nuevos (uno en beta) que no usamos. Sacarlo cuando Vite o electron-vite pidan una versión de rolldown fuera de ~1.2.18, revisando qué trae la nueva.",
+    "tar 8.0.2 exacta: electron-builder 26.18.0 trae tar 7.5.x, con avisos altos (escapes por enlaces al extraer, inyección en encabezados PAX, agotamiento de memoria) corregidos recién en la 8; la 8.0.2 tenía más de 7 días. electron-builder solo lo usa para extraer sus toolsets, que no usamos (las herramientas las extrae nuestro lector). Sacarlo cuando electron-builder pida tar 8.",
+    "plist 5.0.1 exacta: electron-builder 26.18.0 trae plist 3.1.0, con un aviso alto; solo se usa para firmar en macOS, que no armamos. La 5.0.1 tiene atestación y más de 7 días. Sacarlo cuando electron-builder pida un plist sin el aviso.",
+    "Ver docs/seguridad/dependencias.md."
+  ],
   "overrides": {
-    "rolldown": "1.2.18"
+    "rolldown": "1.2.18",
+    "tar": "8.0.2",
+    "plist": "5.0.1"
   }
 }
