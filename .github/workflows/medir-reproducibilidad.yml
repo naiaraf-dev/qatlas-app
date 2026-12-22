@@ -51,7 +51,7 @@ jobs:
           COPIA: ${{ matrix.copia }}
         run: |
           for paquete in argon2 better-sqlite3-multiple-ciphers; do
-            for variante in base reproducible; do
+            for variante in base reproducible reproducible-otra-vez; do
               node scripts/medir-reproducibilidad.mjs compilar "$paquete" "$variante" "$COPIA" "$RUNNER_TEMP/salida"
             done
           done

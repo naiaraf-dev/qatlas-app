@@ -32,9 +32,46 @@ import { fileURLToPath } from 'node:url';
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PAQUETES = ['argon2', 'better-sqlite3-multiple-ciphers'];
-const VARIANTES = ['base', 'reproducible'];
-/** Carpetas distintas en nombre y largo para cada copia (dentro del repo, para resolver node-addon-api). */
-const CARPETAS = { a: '.artefactos/medir/a', b: '.artefactos/medir/otra-carpeta-mas-larga-b' };
+const VARIANTES = ['base', 'reproducible', 'reproducible-otra-vez'];
+/**
+ * Carpetas distintas en nombre y largo para cada copia (dentro del repo, para resolver node-addon-api). La
+ * última parte es una marca que no aparece por casualidad en un binario: el detector de «ruta dentro» la
+ * busca a ella. (La primera medición usaba «a», una sola letra, que está en cualquier binario.)
+ */
+const CARPETAS = {
+  a: '.artefactos/medir/qatlasmarcacopiaa',
+  b: '.artefactos/medir/qatlasmarcaotracopiamaslargab',
+};
+const MARCA = /** @type {Record<string, string>} */ ({
+  a: 'qatlasmarcacopiaa',
+  b: 'qatlasmarcaotracopiamaslargab',
+});
+
+/** ¿Está la marca en el binario, en ASCII o UTF-16, sin distinguir mayúsculas? */
+export function contieneMarca(datos, marca) {
+  const texto = datos.toString('latin1').toLowerCase();
+  const ancho = datos.toString('utf16le').toLowerCase();
+  return (
+    texto.includes(marca) ||
+    ancho.includes(marca) ||
+    datos.subarray(1).toString('utf16le').toLowerCase().includes(marca)
+  );
+}
+
+// Control del detector antes de medir: con la marca la ve, sin ella no, y una letra suelta no cuenta.
+for (const marca of Object.values(MARCA)) {
+  const relleno = Buffer.alloc(4096, 0x61);
+  if (
+    !contieneMarca(
+      Buffer.concat([relleno, Buffer.from(`C:\\x\\${marca.toUpperCase()}\\y`, 'latin1')]),
+      marca,
+    ) ||
+    !contieneMarca(Buffer.concat([relleno, Buffer.from(`/x/${marca}/y`, 'utf16le')]), marca) ||
+    contieneMarca(relleno, marca)
+  ) {
+    throw new Error('el detector de la ruta no pasa su control');
+  }
+}
 
 const sha256 = (datos) => createHash('sha256').update(datos).digest('hex');
 
@@ -63,6 +100,22 @@ function archivosNode(carpeta) {
   return encontrados;
 }
 
+/** Hash de cada objeto intermedio (`.obj`, `.o`, `.lib`, `.a`), por nombre de archivo. */
+function objetosIntermedios(carpeta) {
+  /** @type {Record<string, string>} */
+  const salida = {};
+  const recorrer = (actual) => {
+    for (const entrada of readdirSync(actual, { withFileTypes: true })) {
+      const ruta = path.join(actual, entrada.name);
+      if (entrada.isDirectory()) recorrer(ruta);
+      else if (/\.(obj|o|lib|a)$/.test(entrada.name))
+        salida[entrada.name] = sha256(readFileSync(ruta)).slice(0, 16);
+    }
+  };
+  if (existsSync(carpeta)) recorrer(carpeta);
+  return salida;
+}
+
 async function compilar(paquete, variante, copia, salida) {
   if (!PAQUETES.includes(paquete)) throw new Error(`paquete desconocido: ${paquete}`);
   if (!VARIANTES.includes(variante)) throw new Error(`variante desconocida: ${variante}`);
@@ -74,8 +127,13 @@ async function compilar(paquete, variante, copia, salida) {
   if (integrity !== entrada.integrity)
     throw new Error(`${paquete}: el tarball no coincide con el lockfile`);
 
-  const carpeta = path.join(RAIZ, CARPETAS[copia], variante, paquete);
-  if (existsSync(carpeta)) throw new Error('la carpeta de compilación ya existe');
+  // «reproducible-otra-vez» recompila de cero en la carpeta de «reproducible», con las mismas opciones.
+  const otraVez = variante === 'reproducible-otra-vez';
+  const carpeta = path.join(RAIZ, CARPETAS[copia], otraVez ? 'reproducible' : variante, paquete);
+  if (otraVez) {
+    if (!existsSync(carpeta)) throw new Error('primero hay que compilar la variante reproducible');
+    rmSync(carpeta, { recursive: true, force: true });
+  } else if (existsSync(carpeta)) throw new Error('la carpeta de compilación ya existe');
   mkdirSync(carpeta, { recursive: true });
   writeFileSync(path.join(carpeta, 'paquete.tgz'), tgz);
   execFileSync('tar', ['-xzf', 'paquete.tgz'], { cwd: carpeta });
@@ -83,7 +141,7 @@ async function compilar(paquete, variante, copia, salida) {
   rmSync(path.join(fuente, 'prebuilds'), { recursive: true, force: true });
 
   const env = { ...process.env };
-  if (variante === 'reproducible') {
+  if (variante !== 'base') {
     if (process.platform === 'win32') {
       env.CL = '/Brepro';
       env._LINK_ = '/Brepro /PDBALTPATH:%_PDB%';
@@ -134,13 +192,51 @@ async function compilar(paquete, variante, copia, salida) {
       bytes: datos.length,
       segundos,
       // ¿Quedó la carpeta de compilación dentro del binario? Solo sí o no: nunca la ruta.
-      conRuta:
-        datos.includes(Buffer.from(CARPETAS[copia].split('/').at(-1) ?? '', 'latin1')) ||
-        datos.includes(Buffer.from(CARPETAS[copia].split('/').at(-1) ?? '', 'utf16le')),
+      conRuta: contieneMarca(datos, MARCA[copia]),
+      // Qué objeto cambió: el hash de cada .obj / .o intermedio, por nombre (sin la ruta).
+      objetos: objetosIntermedios(path.join(fuente, 'build/Release')),
     };
     writeFileSync(path.join(salida, `${nombre}.json`), JSON.stringify(resultado));
     console.log(JSON.stringify(resultado));
   }
+}
+
+/** Las secciones de un PE: nombre y rango en el archivo. Vacío si no es un PE. */
+function seccionesPe(datos) {
+  if (datos[0] !== 0x4d || datos[1] !== 0x5a || datos.length < 0x40) return [];
+  const pe = datos.readUInt32LE(0x3c);
+  const cantidad = datos.readUInt16LE(pe + 6);
+  const tabla = pe + 24 + datos.readUInt16LE(pe + 20);
+  const secciones = [];
+  for (let i = 0; i < cantidad; i++) {
+    const s = tabla + i * 40;
+    const nombre = datos
+      .subarray(s, s + 8)
+      .toString('latin1')
+      .replace(/\0+$/, '');
+    const desde = datos.readUInt32LE(s + 20);
+    secciones.push({ nombre, desde, hasta: desde + datos.readUInt32LE(s + 16) });
+  }
+  return secciones;
+}
+
+/**
+ * El texto imprimible que rodea un desplazamiento, clasificado sin mostrar rutas: un nombre de RTTI de MSVC
+ * (`.?AV…`, con el hash `?A0x…` de un namespace anónimo) se muestra tal cual; algo con forma de ruta, solo
+ * su largo.
+ */
+function textoAlrededor(datos, i) {
+  const imprimible = (c) => c >= 0x20 && c < 0x7f;
+  if (!imprimible(datos[i] ?? 0)) return null;
+  let desde = i;
+  let hasta = i;
+  while (desde > 0 && imprimible(datos[desde - 1])) desde--;
+  while (hasta < datos.length - 1 && imprimible(datos[hasta + 1])) hasta++;
+  const texto = datos.subarray(desde, hasta + 1).toString('latin1');
+  if (texto.length < 4) return null;
+  if (/[\\/]/.test(texto) && /[:.]/.test(texto)) return `ruta (${String(texto.length)} caracteres)`;
+  if (/^\.\?A|\?A0x[0-9a-f]{8}/i.test(texto)) return `RTTI ${texto.slice(0, 80)}`;
+  return `texto de ${String(texto.length)} caracteres`;
 }
 
 /** Dónde difieren dos binarios: cantidad de bytes y los primeros rangos, y si es la fecha del PE. */
@@ -164,7 +260,24 @@ function diferencias(a, b) {
       ? ' (incluye la fecha del encabezado PE)'
       : '';
   }
-  return `${String(distintos)} bytes en ${String(rangos.length)} rangos${fechaPe}; primeros: ${rangos
+  const secciones = seccionesPe(a);
+  /** @type {Record<string, number>} */
+  const porSeccion = {};
+  const textos = new Set();
+  for (const [d, h] of rangos) {
+    const s = secciones.find((x) => d >= x.desde && d < x.hasta)?.nombre ?? 'encabezados';
+    porSeccion[s] = (porSeccion[s] ?? 0) + (h - d + 1);
+    for (const datos of [a, b]) {
+      const texto = textoAlrededor(datos, d);
+      if (texto && textos.size < 8) textos.add(texto);
+    }
+  }
+  const resumenSecciones = Object.entries(porSeccion)
+    .map(([s, n]) => `${s} ${String(n)}`)
+    .join(', ');
+  const resumenTextos =
+    textos.size > 0 ? `; texto en las diferencias: ${[...textos].join(' | ')}` : '';
+  return `${String(distintos)} bytes en ${String(rangos.length)} rangos${fechaPe}; por sección: ${resumenSecciones}${resumenTextos}; primeros: ${rangos
     .slice(0, 6)
     .map(([d, h]) => `0x${d.toString(16)}-0x${h.toString(16)}`)
     .join(
@@ -207,7 +320,36 @@ function comparar(carpeta) {
       lineas.push(
         `  - difieren en ${diferencias(readFileSync(a.binario), readFileSync(b.binario))}`,
       );
+      const objetos = Object.keys({ ...a.objetos, ...b.objetos })
+        .filter((o) => a.objetos?.[o] !== b.objetos?.[o])
+        .sort();
+      lineas.push(
+        `  - objetos intermedios distintos: ${objetos.length > 0 ? objetos.join(', ') : 'ninguno'}`,
+      );
     }
+  }
+  // La misma copia, la misma carpeta y las mismas opciones, compilada dos veces: ¿es determinista?
+  lineas.push('', '### Dos compilaciones en el mismo runner y la misma carpeta', '');
+  for (const r of resultados
+    .filter((x) => x.variante === 'reproducible')
+    .sort((x, y) =>
+      `${x.so}${x.paquete}${x.archivo}${x.copia}`.localeCompare(
+        `${y.so}${y.paquete}${y.archivo}${y.copia}`,
+      ),
+    )) {
+    const otra = resultados.find(
+      (x) =>
+        x.variante === 'reproducible-otra-vez' &&
+        x.so === r.so &&
+        x.copia === r.copia &&
+        x.paquete === r.paquete &&
+        x.archivo === r.archivo,
+    );
+    if (!otra) continue;
+    const igual = otra.sha256 === r.sha256;
+    lineas.push(
+      `- **${r.so} · ${r.paquete} · ${r.archivo} · copia ${r.copia}:** ${igual ? 'IGUALES' : 'DISTINTOS'}${igual ? '' : ` · ${diferencias(readFileSync(r.binario), readFileSync(otra.binario))}`}`,
+    );
   }
   console.log(lineas.join('\n'));
 }
