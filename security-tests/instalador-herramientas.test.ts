@@ -102,7 +102,49 @@ describe('Lector de tar propio', () => {
     expect(archivos.get('a/uno.txt')?.toString()).toBe('uno');
   });
 
+  it('lee el nombre largo de GNU (L) y el formato GNU, como el tar de headers de Node', () => {
+    const largo = `node-v1/include/node/${'x'.repeat(120)}.h`;
+    const gnu = (e: Buffer) => {
+      const copia = Buffer.from(e);
+      copia.write('ustar  \0', 257, 'latin1');
+      // Basura en 345 (en GNU no es un prefijo): no tiene que entrar en el nombre.
+      copia.write('../../basura', 345);
+      return copia;
+    };
+    const archivos = leerTar(
+      tar(
+        gnu(entrada('././@LongLink', 'L', Buffer.from(`${largo}\0`))),
+        gnu(entrada(largo.slice(0, 100), '0', Buffer.from('h'))),
+        gnu(entrada('node-v1/corto.h', '0', Buffer.from('c'))),
+      ),
+    );
+    expect([...archivos.keys()]).toEqual([largo, 'node-v1/corto.h']);
+  });
+
   it.each([
+    [
+      'un nombre largo GNU inseguro',
+      tar(
+        entrada('././@LongLink', 'L', Buffer.from('../../afuera\0')),
+        entrada('a', '0', Buffer.from('x')),
+      ),
+    ],
+    [
+      'un enlace largo GNU (K)',
+      tar(
+        entrada('././@LongLink', 'K', Buffer.from('/etc\0')),
+        entrada('a', '2', Buffer.alloc(0), 'b'),
+      ),
+    ],
+    [
+      'dos nombres largos seguidos',
+      tar(
+        entrada('././@LongLink', 'L', Buffer.from('a\0')),
+        entrada('././@LongLink', 'L', Buffer.from('b\0')),
+        entrada('c', '0', Buffer.from('x')),
+      ),
+    ],
+    ['un nombre largo sin entrada', tar(entrada('././@LongLink', 'L', Buffer.from('a\0')))],
     ['un enlace simbólico', tar(entrada('a/enlace', '2', Buffer.alloc(0), '../../afuera'))],
     ['un enlace duro', tar(entrada('a/duro', '1', Buffer.alloc(0), 'a/uno'))],
     ['una ruta con ..', tar(entrada('a/../../afuera.txt', '0', Buffer.from('x')))],

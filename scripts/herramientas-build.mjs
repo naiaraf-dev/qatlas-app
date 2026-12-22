@@ -69,19 +69,26 @@ function leerPax(datos) {
 
 /**
  * Lee un tar (ya descomprimido) en memoria. Devuelve los archivos comunes por nombre. Falla ante cualquier
- * otro tipo de entrada (enlaces, dispositivos, GNU largos), una ruta insegura, un nombre repetido o un
- * archivo truncado.
+ * otro tipo de entrada (enlaces, dispositivos, el enlace largo de GNU), una ruta insegura, un nombre
+ * repetido o un archivo truncado. Acepta el nombre largo de GNU (`L`, que usan los headers de Node) y el
+ * formato GNU, cuyo campo 345 no es un prefijo: el prefijo se lee solo en POSIX ustar (`ustar\0`).
  */
 export function leerTar(tar) {
   const archivos = new Map();
   let i = 0;
   let pax = {};
+  /** @type {string | null} */
+  let nombreLargo = null;
   while (i + 512 <= tar.length) {
     const bloque = tar.subarray(i, i + 512);
-    if (bloque.every((b) => b === 0)) return archivos;
+    if (bloque.every((b) => b === 0)) {
+      if (nombreLargo !== null) throw new Error('tar: nombre largo sin entrada');
+      return archivos;
+    }
     const tamano = octal(bloque, 124, 12);
     const tipo = String.fromCharCode(bloque[156] || 0x30);
-    const ustar = texto(bloque, 257, 6).startsWith('ustar');
+    // POSIX ustar: «ustar\0»; GNU: «ustar  \0», sin prefijo en 345.
+    const ustar = bloque.subarray(257, 263).toString('latin1') === 'ustar\0';
     const prefijo = ustar ? texto(bloque, 345, 155) : '';
     const inicio = i + 512;
     const fin = inicio + tamano;
@@ -90,6 +97,12 @@ export function leerTar(tar) {
     i = inicio + Math.ceil(tamano / 512) * 512;
     if (tipo === 'x') {
       pax = leerPax(contenido);
+      continue;
+    }
+    if (tipo === 'L') {
+      // El nombre de la entrada siguiente, terminado en \0. Dos seguidos, o uno sin entrada, falla.
+      if (nombreLargo !== null) throw new Error('tar: dos nombres largos seguidos');
+      nombreLargo = texto(contenido, 0, contenido.length);
       continue;
     }
     if (tipo === 'g') {
@@ -101,7 +114,10 @@ export function leerTar(tar) {
       continue;
     }
     const nombre =
-      pax.path ?? (prefijo ? `${prefijo}/${texto(bloque, 0, 100)}` : texto(bloque, 0, 100));
+      pax.path ??
+      nombreLargo ??
+      (prefijo ? `${prefijo}/${texto(bloque, 0, 100)}` : texto(bloque, 0, 100));
+    nombreLargo = null;
     const limpio = nombre.replace(/^\.\//, '');
     if (pax.linkpath !== undefined) throw new Error('tar: entrada con enlace');
     pax = {};
