@@ -139,6 +139,13 @@ npm`) la restaura en cada corrida con el mismo lockfile. Si una vez llegó una r
   - Antes, `scripts/diagnostico-atestaciones.mjs` muestra las respuestas de atestaciones que trae la caché
     y marca las incompletas. Solo lee; con eso la próxima corrida confirma si la caché tenía la respuesta
     incompleta.
+- **El diagnóstico también después (2026-12-22).** En el PR de la semana 10a falló igual con
+  `pkijs@3.4.3` (que llega con electron-builder), con la caché vacía: npm recibió la respuesta fresca del
+  registro, y el diagnóstico de antes no vio nada. En local, con caché vacía y npm 10.9.3 y 10.9.9 (la del
+  CI), se verifica con la clave vigente. Por eso, si las firmas fallan, el diagnóstico corre otra vez después
+  (`if: failure() && steps.firmas.outcome == 'failure'`) y muestra lo que npm acaba de recibir. La caché de
+  un job que falla no se guarda (`setup-node`: `post-if: success()`), así que el reintento la vuelve a pedir.
+  Un test exige los dos pasos alrededor de las firmas, con controles.
 - **Si con datos frescos igual fallara,** el problema sería del registro: entonces se evalúa una excepción
   acotada a ese paquete y versión, con vencimiento y el reporte del problema, y se consulta antes.
 

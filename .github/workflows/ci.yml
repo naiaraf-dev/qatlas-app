@@ -41,7 +41,15 @@ jobs:
       # el registro lo que tiene en caché (las atestaciones se cachean un año), así que se verifica contra
       # lo que el registro sirve hoy. La verificación es la misma: nada se saltea.
       - name: Firmas de los paquetes
+        id: firmas
         run: npm audit signatures --prefer-online
+      # Si fallaron las firmas: qué respuestas de atestaciones acaba de recibir npm (las guarda en su caché aun
+      # con --prefer-online). El diagnóstico de arriba corre antes y, con la caché vacía, no ve nada. Solo lee;
+      # la caché de un job que falla no se guarda (setup-node: post-if: success()), así que el reintento
+      # vuelve a pedirlas al registro (ADR 044).
+      - name: Atestaciones recibidas (si fallaron las firmas)
+        if: failure() && steps.firmas.outcome == 'failure'
+        run: node scripts/diagnostico-atestaciones.mjs --cache "$(npm config get cache)"
       # Cada .node de cada plataforma, contra el registro revisado (ADR 007).
       - name: Módulos nativos registrados
         run: npm run nativos:verificar

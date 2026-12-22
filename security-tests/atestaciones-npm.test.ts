@@ -3,9 +3,12 @@
  * respuesta de atestaciones completa de una que no trae la atestación de publicación o su `keyid`, que es
  * lo que hace fallar `npm audit signatures` con EMISSINGSIGNATUREKEY. Todo inventado, en una carpeta
  * temporal con la forma de cacache.
+ *
+ * En el CI, el diagnóstico corre antes de las firmas (lo que trajo la caché restaurada) y, si las firmas
+ * fallan, otra vez después (lo que npm acaba de recibir del registro). Las firmas nunca se saltean.
  */
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -83,5 +86,74 @@ describe('La caché de npm (cacache)', () => {
       '@ambito/paquete-b@2.0.0',
     ]);
     expect(atestacionesEnCache(path.join(carpeta, 'no-existe'))).toEqual([]);
+  });
+});
+
+const CI = readFileSync(
+  path.resolve(import.meta.dirname, '..', '.github/workflows/ci.yml'),
+  'utf8',
+);
+const DIAGNOSTICO =
+  'run: node scripts/diagnostico-atestaciones.mjs --cache "$(npm config get cache)"';
+
+/** Los pasos de un workflow, en orden: cada uno desde su `- ` hasta el siguiente, sin comentarios. */
+function pasos(texto: string): string[] {
+  const sinComentarios = texto
+    .split('\n')
+    .filter((l) => !/^\s*#/.test(l))
+    .join('\n');
+  return sinComentarios.split(/\n(?= {6}- )/).slice(1);
+}
+
+/** Lo que no cumple el paso de las firmas y sus dos diagnósticos. Vacío: está bien. */
+function problemasDeLasFirmas(texto: string): string[] {
+  const lista = pasos(texto);
+  const i = lista.findIndex((p) => /name: Firmas de los paquetes\n/.test(p));
+  if (i === -1) return ['no está el paso de las firmas'];
+  const firmas = lista[i] ?? '';
+  const problemas: string[] = [];
+  if (!/\n {8}id: firmas\n/.test(firmas)) problemas.push('las firmas no tienen id: firmas');
+  if (!/\n {8}run: npm audit signatures --prefer-online\s*$/.test(firmas))
+    problemas.push('las firmas no corren npm audit signatures --prefer-online');
+  if (/continue-on-error|\n {8}if:/.test(firmas)) problemas.push('las firmas se pueden saltear');
+  if (!(lista[i - 1] ?? '').includes(DIAGNOSTICO)) problemas.push('falta el diagnóstico de antes');
+  const despues = lista[i + 1] ?? '';
+  if (!despues.includes(DIAGNOSTICO)) problemas.push('falta el diagnóstico de después');
+  if (!/\n {8}if: failure\(\) && steps\.firmas\.outcome == 'failure'\n/.test(despues))
+    problemas.push('el diagnóstico de después no corre solo si fallaron las firmas');
+  return problemas;
+}
+
+describe('Firmas de npm en el CI', () => {
+  it('el diagnóstico corre antes y, si fallan las firmas, también después', () => {
+    expect(problemasDeLasFirmas(CI)).toEqual([]);
+  });
+
+  it('control: sin el diagnóstico de después, salteable, o corriendo siempre, falla', () => {
+    const sinDespues = CI.replace(
+      /\n {6}- name: Atestaciones recibidas[^\n]*\n( {8}[^\n]*\n)+/,
+      '\n',
+    );
+    expect(sinDespues).not.toBe(CI);
+    expect(problemasDeLasFirmas(sinDespues)).toContain('falta el diagnóstico de después');
+
+    const salteable = CI.replace(
+      '        id: firmas\n',
+      '        id: firmas\n        continue-on-error: true\n',
+    );
+    expect(problemasDeLasFirmas(salteable)).toContain('las firmas se pueden saltear');
+
+    const siempre = CI.replace(
+      "if: failure() && steps.firmas.outcome == 'failure'",
+      'if: always()',
+    );
+    expect(problemasDeLasFirmas(siempre)).toContain(
+      'el diagnóstico de después no corre solo si fallaron las firmas',
+    );
+
+    const otraOrden = CI.replace('npm audit signatures --prefer-online', 'npm audit signatures');
+    expect(problemasDeLasFirmas(otraOrden)).toContain(
+      'las firmas no corren npm audit signatures --prefer-online',
+    );
   });
 });
