@@ -157,9 +157,14 @@ npm`) la restaura en cada corrida con el mismo lockfile. Si una vez llegó una r
   - **09:21 UTC (run 51021053145):** las firmas pasaron.
   - **Comprobado:** el registro sirvió a veces la respuesta sin la atestación de publicación; no fue una caché
     nuestra. **Supuesto, sin confirmar:** una copia vieja en el CDN del registro (Cloudflare, `Cache-Control` de
-    un año), generada en los minutos entre las dos atestaciones del 2026-10-21. Para confirmarlo, el
-    diagnóstico corre ahora siempre después de las firmas, con `--paquete pkijs@3.4.3`, y muestra `date` y
-    `last-modified` de lo recibido: así hay una respuesta buena y una mala para comparar.
+    un año). Para confirmarlo, el diagnóstico corre ahora siempre después de las firmas, con
+    `--paquete pkijs@3.4.3`, y muestra `date` y `last-modified` de lo recibido: así hay una respuesta buena y
+    una mala para comparar.
+  - **15:21 UTC (run 51094241848), la respuesta buena:** las firmas pasaron y `pkijs@3.4.3` llegó completa (las
+    dos atestaciones, la de publicación con `SHA256:DhQ8…`), con `date` del 2026-12-22 15:21:13 GMT y
+    `last-modified` del 2026-11-24 10:25:15 GMT. Una respuesta servida desde la caché del CDN trae como
+    `last-modified` la hora en que el CDN guardó su copia (en local, un minuto antes del pedido), no la de la
+    atestación: falta el de una respuesta mala para comparar.
 - **Cuándo se relanza el job si «Firmas de los paquetes» falla.** Solo si el diagnóstico de después muestra
   este patrón: un paquete cuya respuesta llegó sin la atestación de publicación, cuando en otras corridas
   llega completa. Ese paquete y su versión se anotan acá con la fecha de la corrida. Cualquier otro error de
