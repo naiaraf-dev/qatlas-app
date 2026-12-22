@@ -13,3 +13,7 @@ export function atestacionesEnCache(cache: string): (AnalisisDeAtestaciones & {
   fecha: string | null;
   modificada: string | null;
 })[];
+export function lineasDelDiagnostico(
+  todas: ReturnType<typeof atestacionesEnCache>,
+  opciones?: { todos?: boolean; paquetes?: string[] },
+): string[];

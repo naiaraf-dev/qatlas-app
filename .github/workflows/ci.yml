@@ -49,13 +49,14 @@ jobs:
       - name: Firmas de los paquetes
         id: firmas
         run: npm audit signatures --prefer-online
-      # Si fallaron las firmas: qué respuestas de atestaciones acaba de recibir npm (las guarda en su caché aun
-      # con --prefer-online). El diagnóstico de arriba corre antes y, con la caché vacía, no ve nada. Solo lee;
-      # la caché de un job que falla no se guarda (setup-node: post-if: success()), así que el reintento
-      # vuelve a pedirlas al registro (ADR 044).
-      - name: Atestaciones recibidas (si fallaron las firmas)
-        if: failure() && steps.firmas.outcome == 'failure'
-        run: node scripts/diagnostico-atestaciones.mjs --cache "$(npm config get cache)"
+      # Después de las firmas, pasen o fallen: qué respuestas de atestaciones acaba de recibir npm (las guarda
+      # en su caché aun con --prefer-online), y siempre la de pkijs@3.4.3, que el registro sirvió sin la
+      # atestación de publicación en dos corridas y completa en otra. Así hay una buena y una mala para
+      # comparar (date, last-modified). Solo lee; la caché de un job que falla no se guarda (setup-node:
+      # post-if: success()), así que el reintento vuelve a pedirlas al registro (ADR 044).
+      - name: Atestaciones recibidas (después de las firmas)
+        if: ${{ !cancelled() && (steps.firmas.outcome == 'success' || steps.firmas.outcome == 'failure') }}
+        run: node scripts/diagnostico-atestaciones.mjs --cache "$(npm config get cache)" --paquete pkijs@3.4.3
       # Cada .node de cada plataforma, contra el registro revisado (ADR 007).
       - name: Módulos nativos registrados
         run: npm run nativos:verificar

@@ -12,6 +12,8 @@
  *
  *   node scripts/diagnostico-atestaciones.mjs --cache <carpeta de la caché de npm>
  *   node scripts/diagnostico-atestaciones.mjs --cache <carpeta> --todos   también las completas
+ *   node scripts/diagnostico-atestaciones.mjs --cache <carpeta> --paquete pkijs@3.4.3   también ese, aunque
+ *     esté completo (o «no está en la caché»); se puede repetir
  *
  * Sin rutas en la salida: el log del CI es público.
  */
@@ -106,6 +108,28 @@ export function atestacionesEnCache(cache) {
   });
 }
 
+/**
+ * Las líneas del diagnóstico: el resumen; después las incompletas (o todas, con `todos`) y los paquetes
+ * pedidos, completos o no, sin repetir. Un paquete pedido que no está en la caché se dice: nunca se omite.
+ */
+export function lineasDelDiagnostico(todas, { todos = false, paquetes = [] } = {}) {
+  const incompletas = todas.filter((a) => !a.completa);
+  const lineas = [
+    `[atestaciones] ${String(todas.length)} respuestas de atestaciones en la caché de npm; ${String(incompletas.length)} incompletas.`,
+  ];
+  const elegidas = (todos ? todas : incompletas).slice();
+  for (const paquete of paquetes) {
+    const encontrada = todas.find((a) => a.paquete === paquete);
+    if (!encontrada) lineas.push(`[atestaciones] ${paquete} · no está en la caché`);
+    else if (!elegidas.includes(encontrada)) elegidas.push(encontrada);
+  }
+  for (const a of elegidas)
+    lineas.push(
+      `[atestaciones] ${a.paquete} · guardada ${a.guardada} · date: ${a.fecha ?? '?'} · last-modified: ${a.modificada ?? '?'} · ${a.motivo ?? 'completa'} · tipos: ${a.tipos.map((t) => t.replace(/^https:\/\//, '')).join(', ') || 'ninguno'} · keyid: ${a.keyids.join(', ') || 'ninguno'}`,
+    );
+  return lineas;
+}
+
 function principal() {
   const argumentos = process.argv.slice(2);
   const i = argumentos.indexOf('--cache');
@@ -114,16 +138,15 @@ function principal() {
     console.log('[atestaciones] Falta --cache: no hay nada que mirar.');
     return;
   }
-  const todas = atestacionesEnCache(path.resolve(cache));
-  const incompletas = todas.filter((a) => !a.completa);
-  console.log(
-    `[atestaciones] ${String(todas.length)} respuestas de atestaciones en la caché de npm; ${String(incompletas.length)} incompletas.`,
+  const paquetes = argumentos.flatMap((a, j) =>
+    a === '--paquete' && argumentos[j + 1] ? [argumentos[j + 1]] : [],
   );
-  for (const a of argumentos.includes('--todos') ? todas : incompletas) {
-    console.log(
-      `[atestaciones] ${a.paquete} · guardada ${a.guardada} · date: ${a.fecha ?? '?'} · last-modified: ${a.modificada ?? '?'} · ${a.motivo ?? 'completa'} · tipos: ${a.tipos.map((t) => t.replace(/^https:\/\//, '')).join(', ') || 'ninguno'} · keyid: ${a.keyids.join(', ') || 'ninguno'}`,
-    );
-  }
+  const todas = atestacionesEnCache(path.resolve(cache));
+  for (const linea of lineasDelDiagnostico(todas, {
+    todos: argumentos.includes('--todos'),
+    paquetes,
+  }))
+    console.log(linea);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url))
