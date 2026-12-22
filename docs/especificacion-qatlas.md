@@ -1647,7 +1647,7 @@ seguridad.</p></td>
 <td>Flujos alternativos</td>
 <td><p>2a. Contraseña débil o común: no se acepta.</p>
 <p>5a. La carpeta de datos está sincronizada con la nube: se avisa y se
-ofrece otra ubicación.</p></td>
+ofrece otra ubicación (fase 2; en la fase 1, solo el aviso).</p></td>
 </tr>
 <tr class="odd">
 <td>Postcondición</td>
