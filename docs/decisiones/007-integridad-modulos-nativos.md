@@ -131,22 +131,33 @@ instalador use el binario (`.github/workflows/nativos.yml`).
 
 **argon2 en Windows: qué condición importa para reproducirlo (2026-12-22).** El hash registrado
 (`144ede9c…`) salió en `C:\qb\argon2` en los dos runners de `nativos.yml`, y es el mismo que dio la copia b
-de la primera medición, en otra carpeta y otra unidad (`D:\a\qatlas-app\qatlas-app\.artefactos\medir\otra-carpeta-mas-larga-b\…`,
-en `base` y en `reproducible`). Con las cuatro corridas (nueve carpetas distintas) salieron solo cuatro
-binarios distintos:
+de la primera medición, en otra carpeta y otra unidad. Entre las dos mediciones y la receta, argon2 se compiló
+en diez carpetas y salieron solo cuatro binarios (las carpetas, relativas al checkout de la medición, que
+estaba en la unidad `D:` del runner):
+
+- `f1acd6c1…`: `.artefactos\medir\a\base`, y `qatlasmarcacopiaa\base` y `\reproducible` (segunda medición).
+- `07edbd5b…`: `.artefactos\medir\a\reproducible`, `qatlasmarcaotracopiamaslargab\base` y
+  `qatlasrutafijacomun` (la ruta fija, en los dos runners).
+- `144ede9c…`: `.artefactos\medir\otra-carpeta-mas-larga-b\base` y `\reproducible`, y `C:\qb\argon2` (la receta).
+- `6b0c6ff5…`: `qatlasmarcaotracopiamaslargab\reproducible`.
+
+Qué se descartó, con esos datos:
 
 - **No es la unidad:** la copia a de la primera medición estaba en la misma unidad que la b y dio otro
   binario; `C:\qb` está en otra unidad y dio el mismo que la b.
-- **No es el largo de la ruta:** las nueve rutas no se agrupan por largo ni por largo módulo n (probado de 2 a 64).
-- **Tampoco la profundidad** respecto de node-addon-api ni la carpeta de los headers: cambian entre carpetas
-  que dieron el mismo binario.
-- **Lo comprobado:** en una misma carpeta da siempre lo mismo (recompilado de cero y en dos runners), y las
-  diferencias entre los cuatro binarios son mínimas (2 a 13 bytes de código, y en `.rdata` lo que deriva del
-  hash de `/Brepro`), sin texto legible: la ruta no queda escrita.
-- **Hipótesis, sin comprobar:** algo derivado del texto de la ruta, como el nombre que MSVC le da a un
-  namespace anónimo (`argon2.cpp` declara su worker en uno), cambia el orden en que el enlazador acomoda o
-  pliega funciones idénticas. Eso da pocos resultados posibles, y dos rutas distintas pueden caer en el mismo:
-  la coincidencia con la copia b sería eso, no una condición compartida.
+- **No son las opciones:** argon2 ya trae `/Brepro` en su `binding.gyp`; en la misma carpeta, con y sin las
+  opciones de la receta, sale lo mismo (`qatlasmarcacopiaa`).
+- **No es el largo de la ruta** (de la carpeta ni del `argon2.cpp`), ni el largo módulo n, de 2 a 64.
+- **No es la ruta relativa a node-addon-api** (argon2 la incluye con una ruta relativa): `07edbd5b…` sale a 5 y a
+  6 niveles, y `144ede9c…` a 1 y a 6. **Ni la carpeta de los headers:** `144ede9c…` sale con las dos que se usaron.
+
+Lo comprobado: en una misma carpeta da siempre lo mismo (recompilado de cero y en dos runners), y la ruta no
+queda escrita. Las diferencias entre binarios son pocas: 2 a 13 bytes en `.text` y unos 70 en `.rdata`, sin
+texto legible. Los `.obj` también cambian con la carpeta.
+
+**Hipótesis, sin comprobar:** algo derivado de la ruta, como el nombre que MSVC le da al namespace anónimo
+de `argon2.cpp`, cambia el orden en que el enlazador acomoda funciones. Eso da pocos resultados posibles, y dos
+rutas distintas pueden caer en el mismo: la coincidencia con la copia b sería eso, no una condición compartida.
 
 **Para reproducir el hash, la condición es la receta completa:** la carpeta `C:\qb` con `argon2`,
 `node_modules\node-addon-api` y `node-gyp\22.24.0` adentro, como las arma `compilar-nativos.mjs`. Otra carpeta
