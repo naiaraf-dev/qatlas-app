@@ -27,16 +27,16 @@
     "@qatlas/shared": "*",
     "@react-aria/optimize-locales-plugin": "2.1.1",
     "@tailwindcss/vite": "4.3.5",
-    "@types/react": "19.3.3",
+    "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
-    "@vitejs/plugin-react": "6.2.1",
-    "electron": "45.6.1",
+    "@vitejs/plugin-react": "6.3.1",
+    "electron": "45.8.2",
     "electron-builder": "26.18.0",
     "electron-vite": "6.0.0",
     "react": "19.3.1",
-    "react-aria-components": "1.22.1",
+    "react-aria-components": "1.23.0",
     "react-dom": "19.3.1",
     "tailwindcss": "4.3.5",
-    "vite": "8.3.8"
+    "vite": "8.4.4"
   }
 }
