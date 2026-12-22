@@ -82,6 +82,39 @@ jobs:
         run: npx vitest run --project unit
       - name: Cobertura de crypto (RNF-11)
         run: npm run test:coverage
+      # La suite de seguridad lee el binario de Electron sin empaquetar (fuses, depuración remota) y la carpeta
+      # del navegador de pruebas (hash registrado). Se instalan con las mismas verificaciones que en los E2E
+      # (ADR 020 y 044); si falta alguno, esos tests fallan: nunca se saltean.
+      - name: Versiones de Electron y de Chromium
+        id: versiones
+        run: |
+          echo "electron=$(node -p "require('./node_modules/electron/package.json').version")" >> "$GITHUB_OUTPUT"
+          echo "playwright=$(node -p "require('./node_modules/playwright-core/package.json').version")" >> "$GITHUB_OUTPUT"
+          echo "chromium=$(node -p "require('./node_modules/playwright-core/browsers.json').browsers.find((b) => b.name === 'chromium').revision")" >> "$GITHUB_OUTPUT"
+          echo "electron_config_cache=$HOME/.cache/electron" >> "$GITHUB_ENV"
+      # Electron: la caché de @electron/get (la misma clave que los E2E). Se verifica contra checksums.json
+      # antes de instalar. Este job no la guarda: la guardan los E2E.
+      - name: Caché de Electron
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/electron
+          key: electron-${{ runner.os }}-${{ runner.arch }}-${{ steps.versiones.outputs.electron }}
+      - name: Verificar la caché de Electron
+        run: node scripts/verificar-cache-electron.mjs
+      - name: Scripts de instalación permitidos (binario de Electron)
+        run: npm run setup:native
+      # Chromium: solo la carpeta de la revisión, con su hash registrado (ADR 020). Sin dependencias del
+      # sistema: la suite lee los archivos, no lanza el navegador.
+      - name: Caché del navegador de pruebas
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright/chromium-${{ steps.versiones.outputs.chromium }}
+          key: chromium-${{ runner.os }}-${{ runner.arch }}-playwright-${{ steps.versiones.outputs.playwright }}-${{ steps.versiones.outputs.chromium }}
+      - name: Navegador de pruebas
+        run: npx playwright install --no-shell chromium
+      # El hash se compara con la primera descarga, venga de la descarga o de la caché (ADR 020 y 044).
+      - name: Verificar el navegador de pruebas
+        run: npm run navegador:verificar
       - name: Suite de seguridad (TS-xx)
         run: npm run test:security
       # Si falló algún test: cada uno con su nombre y su error, del reporte de .artefactos/tests/ (sin rutas).
