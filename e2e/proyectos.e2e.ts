@@ -143,7 +143,7 @@ test(
   async () => {
     await page.getByRole('navigation', { name: 'Principal' }).getByText('Proyectos').click();
     await boton('Crear proyecto').click();
-    await entrada('Nombre').fill('TIENDA-DEMO');
+    await entrada('Nombre').fill('TIENDA DEMO');
     await entrada('URL base').fill('https://otra.tienda-demo.test/');
     await siguiente();
     await expect(page.getByText('Ya hay un proyecto con ese nombre')).toBeVisible();
@@ -373,7 +373,7 @@ test(
     await expect(page.getByText('copias de seguridad anteriores todavía contienen')).toBeVisible();
     const eliminar = boton('Eliminar definitivamente');
     await expect(eliminar).toBeDisabled();
-    await entrada('Para confirmar, escribí «Tienda Demo»').fill('tienda-demo');
+    await entrada('Para confirmar, escribí «Tienda Demo»').fill('tienda demo');
     await expect(eliminar).toBeDisabled();
     await entrada('Para confirmar, escribí «Tienda Demo»').fill('Tienda Demo');
     await eliminar.click();
