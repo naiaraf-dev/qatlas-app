@@ -9,7 +9,11 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { problemaDeVersion, versionDePackageManager } from '../scripts/version-de-npm.mjs';
+import {
+  problemaDeHash,
+  problemaDeVersion,
+  versionDePackageManager,
+} from '../scripts/version-de-npm.mjs';
 
 const RAIZ = path.resolve(import.meta.dirname, '..');
 const WORKFLOWS = path.join(RAIZ, '.github/workflows');
@@ -166,5 +170,19 @@ describe('scripts/version-de-npm.mjs', () => {
       packageManager?: string;
     };
     expect(versionDePackageManager(paquete.packageManager)).toBe('10.9.3');
+    expect(problemaDeHash(paquete.packageManager)).toBeNull();
+  });
+
+  it('packageManager fija el SHA-512 del tarball; sin hash, con otro algoritmo o cortado, falla', () => {
+    const hex = 'ab'.repeat(64);
+    expect(problemaDeHash(`npm@10.9.3+sha512.${hex}`)).toBeNull();
+    for (const malo of [
+      'npm@10.9.3',
+      `npm@10.9.3+sha256.${hex.slice(0, 64)}`,
+      `npm@10.9.3+sha512.${hex.slice(2)}`,
+    ])
+      expect(problemaDeHash(malo), malo).toBe(
+        'packageManager no fija el SHA-512 del tarball de npm',
+      );
   });
 });

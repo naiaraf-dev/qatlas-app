@@ -1,5 +1,6 @@
 /**
- * El npm que corre es exactamente el de `packageManager` (ADR 040). En el CI, Corepack lo pone en lugar del
+ * El npm que corre es exactamente el de `packageManager` (ADR 040), y `packageManager` fija el SHA-512 de su
+ * tarball: Corepack compara lo que baja contra ese hash. En el CI, Corepack lo pone en lugar del
  * que trae Node; este paso lo comprueba y falla si no coincide. Sin procesos: la versión llega como argumento.
  *
  *   node scripts/version-de-npm.mjs "$(npm --version)"
@@ -16,6 +17,13 @@ export function versionDePackageManager(packageManager) {
   return m ? m[1] : null;
 }
 
+/** null si `packageManager` fija el SHA-512 del tarball (`+sha512.` y 128 hex); si no, el problema. */
+export function problemaDeHash(packageManager) {
+  return /^npm@\d+\.\d+\.\d+\+sha512\.[0-9a-f]{128}$/.test(String(packageManager ?? ''))
+    ? null
+    : 'packageManager no fija el SHA-512 del tarball de npm';
+}
+
 /** null si la versión que corre es la de `packageManager`; si no, el problema. */
 export function problemaDeVersion(packageManager, versionReal) {
   const esperada = versionDePackageManager(packageManager);
@@ -29,7 +37,8 @@ export function problemaDeVersion(packageManager, versionReal) {
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const raiz = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   const { packageManager } = JSON.parse(readFileSync(path.join(raiz, 'package.json'), 'utf8'));
-  const problema = problemaDeVersion(packageManager, process.argv[2]);
+  const problema =
+    problemaDeHash(packageManager) ?? problemaDeVersion(packageManager, process.argv[2]);
   if (problema) {
     console.error(`[version-de-npm] ${problema}`);
     process.exit(1);

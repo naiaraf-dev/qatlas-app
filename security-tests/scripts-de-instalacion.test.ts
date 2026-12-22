@@ -127,7 +127,10 @@ describe('versión de npm (ADR 040)', () => {
   };
 
   it('packageManager y engines.npm fijan la misma versión, y engine-strict la hace cumplir', () => {
-    expect(paquete.packageManager).toBe('npm@10.9.3');
+    // Con el SHA-512 de npm-10.9.3.tgz (el integrity firmado por el registro): Corepack lo compara al bajarlo.
+    expect(paquete.packageManager).toBe(
+      'npm@10.9.3+sha512.e84875bb943e908557780f1eee5d9cfc7a67145730ae4b77ef10ccba30f96ded6096859af69ea3dc5b2fde60725d79aa247cbed9c12544c30bf28a4d4fbc4825',
+    );
     expect(paquete.engines?.npm).toBe('>=10.9.3 <11');
     const npmrc = readFileSync(path.join(RAIZ, '.npmrc'), 'utf8');
     expect(npmrc).toMatch(/^engine-strict=true$/m);

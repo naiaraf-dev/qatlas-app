@@ -48,7 +48,19 @@ Corepack. El rango de `engines` admitía los dos. Ahora el CI corre exactamente 
     signed by any trusted keys») y con un hash distinto («Mismatch hashes»), sale con 1 y no instala nada.
   - Con un hash en `packageManager` (`npm@10.9.3+sha512.<hex>`), Corepack compara el tarball solo contra ese
     hash y no mira la firma.
+- **El hash fijado (2026-12-22, aprobado por la autora):** `packageManager` es
+  `npm@10.9.3+sha512.e84875bb…4fbc4825` (el valor completo, en `package.json` y en
+  `scripts-de-instalacion.test.ts`). Antes de registrarlo se comprobó que:
+  - la firma del registro sobre `npm@10.9.3:<integrity>` (`keyid` `SHA256:DhQ8…`) es válida con la clave de
+    `/-/npm/v1/keys` y con la que trae Corepack;
+  - el `integrity` firmado, pasado a hexadecimal, es ese hash;
+  - el SHA-512 de `npm-10.9.3.tgz` bajado del registro (2714798 bytes) es ese hash, y su SHA-1 es el `shasum`;
+  - la instalación de Corepack que ya usaba la autora guardó el mismo hash.
+
+  `scripts/version-de-npm.mjs` falla si `packageManager` no fija un SHA-512. Al cambiar de versión de npm, se
+  repite la comprobación y se registra el hash nuevo con el consentimiento de la autora.
   - La variable `COREPACK_INTEGRITY_KEYS` apaga la verificación, y `COREPACK_NPM_REGISTRY` cambia de dónde
     baja: el test prohíbe esas y otras variables de Corepack en los workflows.
+
 - **`nativos.yml` no cambia:** no corre npm. Usa el node-gyp que trae el npm de Node, que es parte de las
   herramientas registradas (ADR 007); `corepack enable npm` no lo toca.
