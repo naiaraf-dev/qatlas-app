@@ -123,7 +123,7 @@ de las fechas con la consulta simulada, con el caso del #45 como control.
 
 ## electron-builder: `tar` y `plist` por `overrides` (altas, semana 10)
 
-electron-builder 26.18.0 (solo build, ADR 051) trae dos paquetes con avisos altos que `audit:deps` no deja
+electron-builder 26.18.x (26.18.0, y la 26.18.1 desde el 2026-12-22; solo build, ADR 051) trae dos paquetes con avisos altos que `audit:deps` no deja
 pasar. Ninguno corre al armar el instalador de Windows, pero el audit los cuenta igual: se fijan por
 `overrides`, con el motivo en `//overrides` del `package.json` de la raíz.
 

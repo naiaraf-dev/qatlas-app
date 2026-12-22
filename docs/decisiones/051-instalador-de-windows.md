@@ -132,3 +132,27 @@ medir. Nunca se vuelve a `-latest`. Un test exige las imágenes fijas.
 
 Todas de desarrollo: ninguna va en la app. `tar` queda en 8.0.2 por un `override` (avisos altos de la 7.x),
 documentado en `docs/seguridad/dependencias.md`.
+
+## Actualizaciones
+
+- **2026-12-22, electron-builder 26.18.0 → 26.18.1** (con `app-builder-lib`, `electron-publish`, `builder-util`,
+  `dmg-builder`, `electron-builder-squirrel-windows` y `builder-util-runtime` 9.7.1). Motivo: la respuesta de
+  atestaciones de `electron-publish@26.18.0` que el CDN de npm sirve a los runners de GitHub no es JSON y frena
+  las firmas (ADR 044); con la 26.18.1 la URL es otra.
+  - **Procedencia revisada:** las atestaciones SLSA de `electron-builder`, `app-builder-lib` y `electron-publish`
+    dicen repositorio `github.com/electron-userland/electron-builder` (ID 35998691, no es un fork), organización
+    `electron-userland` (ID 17519142), workflow `.github/workflows/pr-release.yml` en `refs/heads/release/v26`,
+    evento `push`, commit `f979f0e793005734a2b86649a9c6eddc1b835fc4`: el del tag `electron-builder@26.18.1`, que
+    está en la rama `release/v26` del repositorio oficial (18 commits detrás de su punta). La 26.18.0 salió del
+    mismo workflow y la misma rama (commit `e2a86045…`, tag `electron-builder@26.18.0`).
+  - **Por qué `latest` sigue en 26.18.0:** desde el PR #10407 del repositorio oficial, las versiones de
+    `release/v26` se publican solo con el dist-tag `v26`, y `latest` se mueve a mano cuando una versión ya
+    demostró andar; el PR #10720, abierto, lo mueve a la 26.18.1. No hay una versión retirada por un problema.
+  - **Qué cambia para nosotros:** con Electron 45, `electron_wer.dll` pasa a llamarse `QAtlas_wer.dll` (el
+    ayudante de Windows Error Reporting; solo se activa si la app llama a `crashReporter.start()`, y QAtlas no
+    lo llama); el paquete diferencial le pasa a 7-Zip `-m0=LZMA2:c=4m`; la firma reordena cómo elige los
+    algoritmos (no corre, D15); `builder-util-runtime` cuenta bien las redirecciones (publicación y
+    actualizaciones, que no usamos). Sin binarios ni herramientas nuevas: `herramientas-build.json` no cambia.
+    `tar` y `plist` siguen fijados por `overrides`.
+  - **Lockfile:** se sacó y se volvió a agregar con npm 10.9.3. Con `npm install <paquete> -w`, npm la anidaba en
+    `apps/desktop` y ahí no aplicaba los `overrides` (`tar` 7.5.24 y `plist` 3.1.0): así no se usa.
