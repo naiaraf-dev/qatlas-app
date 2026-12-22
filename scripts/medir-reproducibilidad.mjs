@@ -17,7 +17,7 @@
  * Lo que imprime no lleva rutas: el log del CI es público. Solo hashes, tamaños, tiempos y desplazamientos.
  */
 import { createHash } from 'node:crypto';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import {
   copyFileSync,
   existsSync,
@@ -32,7 +32,15 @@ import { fileURLToPath } from 'node:url';
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PAQUETES = ['argon2', 'better-sqlite3-multiple-ciphers'];
-const VARIANTES = ['base', 'reproducible', 'reproducible-otra-vez'];
+/**
+ * - `reproducible-otra-vez`: la reproducible de nuevo, en la misma carpeta (¿es determinista?).
+ * - `ruta-fija`: con las opciones reproducibles, en una carpeta del mismo nombre y largo en las dos copias
+ *   (¿depende de la ruta?). El repo está en la misma ruta en todos los runners de GitHub de un mismo SO; el
+ *   resumen lo comprueba por un hash de la ruta, sin mostrarla.
+ */
+const VARIANTES = ['base', 'reproducible', 'reproducible-otra-vez', 'ruta-fija'];
+const CARPETA_FIJA = '.artefactos/medir/qatlasrutafijacomun';
+const MARCA_FIJA = 'qatlasrutafijacomun';
 /**
  * Carpetas distintas en nombre y largo para cada copia (dentro del repo, para resolver node-addon-api). La
  * última parte es una marca que no aparece por casualidad en un binario: el detector de «ruta dentro» la
@@ -100,6 +108,90 @@ function archivosNode(carpeta) {
   return encontrados;
 }
 
+/** La primera línea de lo que imprime un programa (versión), o «no se pudo leer». */
+function primeraLinea(programa, argumentos) {
+  try {
+    const salida = spawnSync(programa, argumentos, { encoding: 'utf8', timeout: 30_000 });
+    const texto = `${salida.stdout ?? ''}\n${salida.stderr ?? ''}`;
+    return (
+      texto
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .find((l) => /\d+\.\d+/.test(l)) ?? 'no se pudo leer'
+    );
+  } catch {
+    return 'no se pudo leer';
+  }
+}
+
+/**
+ * Versiones exactas del compilador y del enlazador que usó node-gyp, sin rutas. En Windows: el toolset de
+ * MSVC por defecto de la instalación que elige vswhere (la misma que usa node-gyp), el banner de cl.exe y de
+ * link.exe, y el SDK de Windows del proyecto generado. En Linux: gcc, g++ y ld.
+ */
+function herramientas(fuente) {
+  /** @type {Record<string, string>} */
+  const salida = {
+    node: process.version,
+    // La ruta del repo no se muestra: solo un hash corto, para ver si es la misma en los dos runners.
+    rutaDelRepo: sha256(RAIZ).slice(0, 12),
+  };
+  if (process.platform === 'win32') {
+    const vswhere = path.join(
+      process.env['ProgramFiles(x86)'] ?? 'C:\\Program Files (x86)',
+      'Microsoft Visual Studio/Installer/vswhere.exe',
+    );
+    const instalacion = spawnSync(
+      vswhere,
+      [
+        '-latest',
+        '-products',
+        '*',
+        '-requires',
+        'Microsoft.VisualStudio.Component.VC.Tools.x86.x64',
+        '-property',
+        'installationPath',
+      ],
+      { encoding: 'utf8' },
+    ).stdout?.trim();
+    const version = instalacion
+      ? readFileSync(
+          path.join(instalacion, 'VC/Auxiliary/Build/Microsoft.VCToolsVersion.default.txt'),
+          'utf8',
+        ).trim()
+      : '';
+    salida.vs = instalacion
+      ? primeraLinea(vswhere, [
+          '-latest',
+          '-products',
+          '*',
+          '-property',
+          'catalog_productDisplayVersion',
+        ])
+      : 'no se encontró';
+    salida.toolsetMsvc = version || 'no se encontró';
+    const bin = path.join(instalacion ?? '', 'VC/Tools/MSVC', version, 'bin/Hostx64/x64');
+    salida.cl = primeraLinea(path.join(bin, 'cl.exe'), []);
+    salida.link = primeraLinea(path.join(bin, 'link.exe'), []);
+    // Un dato de diagnóstico que falta no frena la medición: queda dicho.
+    try {
+      const proyecto = readdirSync(path.join(fuente, 'build')).find((n) => n.endsWith('.vcxproj'));
+      salida.sdkWindows = proyecto
+        ? (/<WindowsTargetPlatformVersion>([^<]+)</.exec(
+            readFileSync(path.join(fuente, 'build', proyecto), 'utf8'),
+          )?.[1] ?? 'sin dato')
+        : 'sin proyecto';
+    } catch {
+      salida.sdkWindows = 'no se pudo leer';
+    }
+  } else {
+    salida.gcc = primeraLinea('gcc', ['--version']);
+    salida.gxx = primeraLinea('g++', ['--version']);
+    salida.ld = primeraLinea('ld', ['--version']);
+  }
+  return salida;
+}
+
 /** Hash de cada objeto intermedio (`.obj`, `.o`, `.lib`, `.a`), por nombre de archivo. */
 function objetosIntermedios(carpeta) {
   /** @type {Record<string, string>} */
@@ -129,7 +221,10 @@ async function compilar(paquete, variante, copia, salida) {
 
   // «reproducible-otra-vez» recompila de cero en la carpeta de «reproducible», con las mismas opciones.
   const otraVez = variante === 'reproducible-otra-vez';
-  const carpeta = path.join(RAIZ, CARPETAS[copia], otraVez ? 'reproducible' : variante, paquete);
+  const carpeta =
+    variante === 'ruta-fija'
+      ? path.join(RAIZ, CARPETA_FIJA, paquete)
+      : path.join(RAIZ, CARPETAS[copia], otraVez ? 'reproducible' : variante, paquete);
   if (otraVez) {
     if (!existsSync(carpeta)) throw new Error('primero hay que compilar la variante reproducible');
     rmSync(carpeta, { recursive: true, force: true });
@@ -192,7 +287,8 @@ async function compilar(paquete, variante, copia, salida) {
       bytes: datos.length,
       segundos,
       // ¿Quedó la carpeta de compilación dentro del binario? Solo sí o no: nunca la ruta.
-      conRuta: contieneMarca(datos, MARCA[copia]),
+      conRuta: contieneMarca(datos, variante === 'ruta-fija' ? MARCA_FIJA : MARCA[copia]),
+      herramientas: herramientas(fuente),
       // Qué objeto cambió: el hash de cada .obj / .o intermedio, por nombre (sin la ruta).
       objetos: objetosIntermedios(path.join(fuente, 'build/Release')),
     };
@@ -327,6 +423,26 @@ function comparar(carpeta) {
         `  - objetos intermedios distintos: ${objetos.length > 0 ? objetos.join(', ') : 'ninguno'}`,
       );
     }
+  }
+  // Herramientas de cada runner: ¿compilaron las dos copias con lo mismo?
+  lineas.push('', '### Herramientas de cada runner', '');
+  const porRunner = new Map();
+  for (const r of resultados) {
+    if (r.herramientas) porRunner.set(`${r.so} · copia ${r.copia}`, r.herramientas);
+  }
+  for (const [runner, h] of [...porRunner].sort()) {
+    lineas.push(
+      `- **${runner}:** ${Object.entries(h)
+        .map(([k, v]) => `${k} \`${v}\``)
+        .join(' · ')}`,
+    );
+  }
+  for (const so of new Set(resultados.map((r) => r.so))) {
+    const a = JSON.stringify(porRunner.get(`${so} · copia a`));
+    const b = JSON.stringify(porRunner.get(`${so} · copia b`));
+    lineas.push(
+      `- **${so}:** herramientas y ruta del repo ${a === b ? 'IGUALES' : 'DISTINTAS'} en las dos copias`,
+    );
   }
   // La misma copia, la misma carpeta y las mismas opciones, compilada dos veces: ¿es determinista?
   lineas.push('', '### Dos compilaciones en el mismo runner y la misma carpeta', '');
