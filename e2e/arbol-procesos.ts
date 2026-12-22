@@ -88,3 +88,38 @@ export function descendientes(todos: readonly Proceso[], raiz: number): Proceso[
 /** La identidad de un proceso: el PID solo se reutiliza. */
 export const identidad = (p: Pick<Proceso, 'pid' | 'creado'>) =>
   `${String(p.pid)}@${String(p.creado)}`;
+
+/** Un eslabón de la cadena: PID, tipo (nombre del ejecutable sin `.exe`) y padre. Nunca la ruta ni la línea de comando. */
+export interface Eslabon {
+  pid: number;
+  tipo: string;
+  ppid: number;
+}
+
+const tipoDe = (nombre: string) => (nombre.split(/[\\/]/).pop() ?? '').replace(/\.exe$/i, '');
+
+/**
+ * La cadena de padres de `pid` hasta `raiz` (el proceso del test), incluidos los dos. Un padre cuenta solo
+ * si se creó antes que el hijo (PID reutilizado). Si la cadena se corta antes de llegar, el último eslabón
+ * es el primer padre que ya no existe, con tipo `?`.
+ */
+export function cadenaHasta(todos: readonly Proceso[], pid: number, raiz: number): Eslabon[] {
+  const porPid = new Map(todos.map((p) => [p.pid, p]));
+  const cadena: Eslabon[] = [];
+  let actual = porPid.get(pid);
+  while (actual && cadena.length < 64) {
+    cadena.push({ pid: actual.pid, tipo: tipoDe(actual.nombre), ppid: actual.ppid });
+    if (actual.pid === raiz) return cadena;
+    const padre = porPid.get(actual.ppid);
+    if (!padre || padre.creado > actual.creado + MARGEN_MS) {
+      cadena.push({ pid: actual.ppid, tipo: '?', ppid: -1 });
+      return cadena;
+    }
+    actual = padre;
+  }
+  return cadena;
+}
+
+/** «cmd:4900 (padre 7000) ← node:7000 (padre 10)»: solo PID, tipo y padre. */
+export const cadenaComoTexto = (cadena: readonly Eslabon[]) =>
+  cadena.map((e) => `${e.tipo}:${String(e.pid)} (padre ${String(e.ppid)})`).join(' ← ');

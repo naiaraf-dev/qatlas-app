@@ -58,8 +58,8 @@ export function decidir(comando, opciones, { permitidos, salida, inicio }) {
   return { permitido: false, motivo: 'no registrado' };
 }
 
-/** Dónde empieza una ruta dentro de un argumento: unidad, barra, `./`, `../` o `~/`. */
-const INICIO_DE_RUTA = /[A-Za-z]:[\\/]|\.{1,2}[\\/]|~[\\/]|[\\/]/;
+/** Dónde empieza una ruta dentro de un argumento: unidad (no `https://`), barra, `./`, `../` o `~/`. */
+const INICIO_DE_RUTA = /[A-Za-z]:(?:\\|\/(?!\/))|\.{1,2}[\\/]|~[\\/]|[\\/]/;
 
 /**
  * Las opciones de una llamada que se pueden mostrar en el log público: solo las que empiezan con `-`, y

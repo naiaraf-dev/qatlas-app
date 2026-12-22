@@ -3,6 +3,7 @@ import path from 'node:path';
 import type { _electron, ElectronApplication, Page } from '@playwright/test';
 import { chromium } from 'playwright-core';
 import { CARPETA_DE_LA_APP } from './carpeta-de-prueba';
+import { registroDeLanzamiento } from './registro-lanzamiento';
 
 const APP_DIR = path.resolve(import.meta.dirname, '../apps/desktop');
 
@@ -23,6 +24,13 @@ function rutaNavegadores(): string {
 const EJECUTABLE = process.env.QATLAS_E2E_EJECUTABLE;
 
 /**
+ * Límite propio del lanzamiento, menor que los 30 s del hook: si la app no arranca, falla `electron.launch`
+ * con su registro (que el log imprime sin rutas) en vez de cortar el hook sin decir dónde se trabó. Lanzar
+ * tarda 2 a 3 s en el CI.
+ */
+export const LIMITE_LANZAMIENTO_MS = 20_000;
+
+/**
  * Abre la app compilada con su carpeta de datos dentro de `carpeta`: en Windows, %LOCALAPPDATA%; en
  * Linux y macOS, `--user-data-dir`. Nunca toca la bóveda real del equipo.
  */
@@ -32,22 +40,36 @@ export async function lanzarApp(
   entorno: Record<string, string> = {},
 ): Promise<{ app: ElectronApplication; page: Page; diagnostico: string[] }> {
   mkdirSync(carpeta, { recursive: true });
-  const app = await electron.launch({
-    ...(EJECUTABLE ? { executablePath: EJECUTABLE } : {}),
-    args: [
-      ...(EJECUTABLE ? [] : [APP_DIR]),
-      `--user-data-dir=${path.join(carpeta, CARPETA_DE_LA_APP)}`,
-    ],
-    // En CI Linux sin entorno gráfico se corre con xvfb-run.
-    env: {
-      ...process.env,
-      ELECTRON_RENDERER_URL: '',
-      LOCALAPPDATA: carpeta,
-      // La app instalada usa siempre el suyo, de resources/navegadores.
-      ...(EJECUTABLE ? {} : { PLAYWRIGHT_BROWSERS_PATH: rutaNavegadores() }),
-      ...entorno,
-    },
-  });
+  let app: ElectronApplication;
+  try {
+    app = await electron.launch({
+      timeout: LIMITE_LANZAMIENTO_MS,
+      ...(EJECUTABLE ? { executablePath: EJECUTABLE } : {}),
+      args: [
+        ...(EJECUTABLE ? [] : [APP_DIR]),
+        `--user-data-dir=${path.join(carpeta, CARPETA_DE_LA_APP)}`,
+      ],
+      // En CI Linux sin entorno gráfico se corre con xvfb-run.
+      env: {
+        ...process.env,
+        ELECTRON_RENDERER_URL: '',
+        LOCALAPPDATA: carpeta,
+        // La app instalada usa siempre el suyo, de resources/navegadores.
+        ...(EJECUTABLE ? {} : { PLAYWRIGHT_BROWSERS_PATH: rutaNavegadores() }),
+        ...entorno,
+      },
+    });
+  } catch (error) {
+    // El mensaje original lleva la ruta del ejecutable y la línea de comandos: no se muestra.
+    for (const linea of registroDeLanzamiento(
+      error instanceof Error ? error.message : String(error),
+    )) {
+      console.log(`[lanzamiento] ${linea}`);
+    }
+    // Sin `cause`: el error original lleva rutas y la línea de comandos, y el log del CI es público.
+    // eslint-disable-next-line preserve-caught-error -- ya se imprimió su registro, sin rutas
+    throw new Error('No se pudo lanzar la app: ver las líneas [lanzamiento] del log');
+  }
   // El diagnóstico interno de la app, también en el log del CI. La interfaz no lo muestra.
   const diagnostico: string[] = [];
   app.process().stderr?.on('data', (datos: Buffer) => {

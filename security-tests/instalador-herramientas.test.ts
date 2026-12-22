@@ -377,6 +377,7 @@ describe('Guardia de procesos del build', () => {
         '-i~/qatlas',
         '-w\\\\servidor\\carpeta',
         '/home/ana/qatlas/archivo',
+        '-DURL=https://example.com/x',
       ]),
     ).toEqual([
       '-m0=LZMA2:c=4m',
@@ -387,6 +388,7 @@ describe('Guardia de procesos del build', () => {
       '--salida=<ruta>',
       '-i<ruta>',
       '-w<ruta>',
+      '-DURL=https:<ruta>',
     ]);
     expect(opcionesVisibles(undefined)).toEqual([]);
   });
