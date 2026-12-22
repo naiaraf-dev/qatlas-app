@@ -242,8 +242,9 @@ describe('Binarios de build: rolldown, Tailwind oxide y Lightning CSS', () => {
     const escritorio = JSON.parse(
       readFileSync(path.join(RAIZ, 'apps/desktop/package.json'), 'utf8'),
     ) as { scripts: Record<string, string> };
+    // Los avisos de terceros (D11) se arman después del build, con lo que quedó en los bundles.
     expect(escritorio.scripts['build']).toBe(
-      'node ../../scripts/verificar-nativos.mjs && electron-vite build',
+      'node ../../scripts/verificar-nativos.mjs && electron-vite build && node ../../scripts/avisos-de-terceros.mjs',
     );
     const raiz = JSON.parse(readFileSync(path.join(RAIZ, 'package.json'), 'utf8')) as {
       scripts: Record<string, string>;
