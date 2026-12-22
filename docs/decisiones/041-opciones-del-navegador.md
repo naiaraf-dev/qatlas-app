@@ -124,3 +124,15 @@ saca con `ignoreDefaultArgs`** (`ARGUMENTOS_SACADOS`).
   de red encendidas, el net-log las ve.
 - `e2e/ejecuciones.e2e.ts`: el monitor de la app real, sin destinos de Google ni ajenos al recorrido.
 - Los tests de contención buscan cada conexión por su destino, nunca «la última».
+
+## Playwright 1.66.1 y Chromium 161 (agregado el 2026-12-22)
+
+- **La lista de Playwright suma `SuppressFullscreenFromUnfocusedView`**, para que la pantalla completa funcione
+  con el foco emulado. No abre conexiones, pero como QAtlas pasa su propio `--disable-features`, va en
+  `FUNCIONES_APAGADAS_POR_PLAYWRIGHT` (ahora la de 1.66.1). No sacó ninguna.
+- **Argumento nuevo: `--optimization-guide-performance-class=8`**, que saltea la prueba de rendimiento del
+  modelo en el equipo, como Chrome for Testing. No es un `--disable-features`: pasa tal cual. No abre
+  conexiones (las sugerencias de optimización siguen apagadas con `OptimizationHints`).
+- `--enable-unsafe-swiftshader` y el resto de los argumentos por defecto no cambian.
+- Chromium 159.0.8154.6 (revisión 1255) → 161.0.8219.4 (revisión 1260). El hash se calcula en el CI en dos
+  runners por sistema ([ADR 020](020-navegador-de-pruebas.md)).

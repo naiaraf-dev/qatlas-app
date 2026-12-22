@@ -175,6 +175,7 @@ pasar. Ninguno corre al armar el instalador de Windows, pero el audit los cuenta
 - **Qué es:** `playwright-core` lleva su propia copia de `cross-spawn` dentro de `lib/utilsBundle.js`.
   npm audit no la ve, porque no figura en el lockfile. En 1.65.1 era la 7.0.6; en 1.65.2 es la 7.1.0, que
   corrige GHSA-ghv9-86vm-4v8m y GHSA-m6qr-m48x-3xhh pero sigue dentro de GHSA-w3gc-668g-rf8f (< 7.1.1).
+  **En 1.66.1 es la 7.1.2** (2026-12-22): queda fuera de los tres avisos.
 - **Por qué no nos afecta:** el bundle no la exporta. Solo la usa el cliente stdio del SDK de MCP que
   Playwright trae para su servidor MCP. El runner y la app lanzan el navegador con `launch` y nunca usan MCP.
   Ningún argumento de afuera llega a esa copia.
