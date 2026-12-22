@@ -70,7 +70,7 @@ destino (también Linux con musl) la verificación falla cerrada.
   cualquier script permitido; si no coincide, no corre ninguno. Revisado el 2026-12-06: su atestación SLSA
   dice repositorio `github.com/electron/extract-zip` (de la organización electron, no es un fork), workflow
   `.github/workflows/release.yml` en `main` y commit `d0e50f90da2a89aba3db23c3fbff038a7586d197`; el
-  digest es el `integrity` del lockfile, y electron 45.6.1 lo declara en sus dependencias.
+  digest es el `integrity` del lockfile, y electron 45.6.1 lo declara en sus dependencias (sigue igual con 45.8.2).
 - **Build:** `@rolldown/binding-*`, `@tailwindcss/oxide-*` y `lightningcss-*` de esos dos destinos. Los
   verifican `nativos:verificar` (CI y `check`, antes de lint y tests) y el build de apps/desktop, antes de
   cargar Vite.
