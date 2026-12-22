@@ -1,6 +1,7 @@
 /**
  * Contenido de la app empaquetada (ADR 051): en el asar, solo los módulos que la app carga; nunca
- * cross-spawn ni cross-env; fuera del asar, solo los dos `.node` de win32-x64 con su hash registrado. El
+ * cross-spawn ni cross-env; fuera del asar, solo los dos `.node` compilados desde el tarball (D3), en
+ * `build/Release`, con su hash de nativos-compilados.json, y ningún precompilado de `prebuilds/`. El
  * build del instalador y el job de Windows del CI corren el mismo verificador sobre el paquete real.
  */
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -81,6 +82,46 @@ describe('Contenido del paquete', () => {
       `${primero} no coincide con el registro de nativos (ADR 007)`,
       `falta ${segundo} fuera del asar`,
     ]);
+  });
+
+  it('los compilados de build/Release, con el hash de nativos-compilados.json (D3)', () => {
+    const compilados = JSON.parse(
+      readFileSync(path.join(RAIZ, 'scripts/nativos-compilados.json'), 'utf8'),
+    ) as { compilados: Record<string, Record<string, Record<string, string>>> };
+    expect(DESEMPAQUETADOS).toEqual([
+      'node_modules/argon2/build/Release/argon2.node',
+      'node_modules/better-sqlite3-multiple-ciphers/build/Release/better_sqlite3.node',
+    ]);
+    expect(REGISTRADOS['node_modules/argon2/build/Release/argon2.node']).toBe(
+      compilados.compilados.argon2?.['0.45.2']?.['win32-x64'],
+    );
+  });
+
+  it('el precompilado de win32-x64 (prebuilds/) ya no puede ir, aunque tenga su hash registrado', () => {
+    const registro = JSON.parse(
+      readFileSync(path.join(RAIZ, 'scripts/nativos-hashes.json'), 'utf8'),
+    ) as Record<string, Record<string, Record<string, string>>>;
+    const precompilado = registro.argon2?.['0.45.2']?.['prebuilds/win32-x64/argon2.glibc.node'];
+    expect(precompilado).toMatch(/^[0-9a-f]{64}$/);
+    const fuera: [string, string][] = [
+      ...FUERA_CORRECTO,
+      ['node_modules/argon2/prebuilds/win32-x64/argon2.glibc.node', precompilado ?? ''],
+    ];
+    expect(problemasDelContenido(ASAR_CORRECTO, fuera, REGISTRADOS)).toEqual([
+      'node_modules/argon2/prebuilds/win32-x64/argon2.glibc.node no debería estar fuera del asar',
+    ]);
+    // Y en el lugar del compilado, el precompilado tampoco pasa.
+    const cambiado = FUERA_CORRECTO.map(([a, h]): [string, string] =>
+      a.includes('/argon2/') ? [a, precompilado ?? ''] : [a, h],
+    );
+    expect(problemasDelContenido(ASAR_CORRECTO, cambiado, REGISTRADOS)).toEqual([
+      'node_modules/argon2/build/Release/argon2.node no coincide con el registro de nativos (ADR 007)',
+    ]);
+  });
+
+  it('la configuración excluye todos los precompilados', () => {
+    expect(EXCLUIDOS).toContain('node_modules/argon2/prebuilds{,/**}');
+    expect(EXCLUIDOS).toContain('node_modules/better-sqlite3-multiple-ciphers/prebuilds{,/**}');
   });
 
   it('archivos sueltos fuera de out/ y node_modules/', () => {

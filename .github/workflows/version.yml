@@ -9,6 +9,7 @@
 # - La atestación de procedencia corre en un job aparte, el único con `id-token` y `attestations: write`.
 # - Imágenes fijas: si GitHub retira una, el job falla cerrado y se revisa (nunca `-latest`).
 # - Sin firma (D15): el resumen del job lo dice.
+# - argon2 y SQLCipher son los compilados desde el tarball de nativos.yml, con su hash registrado (D3).
 name: Versión
 
 on:
@@ -23,8 +24,14 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # D3: los nativos compilados desde el tarball en dos runners, contra el registro. Sin esto, no hay instalador.
+  nativos:
+    name: Nativos desde fuente
+    uses: ./.github/workflows/nativos.yml
+
   instalador:
     name: Instalador de Windows
+    needs: nativos
     runs-on: windows-2022
     timeout-minutes: 60
     defaults:
@@ -44,8 +51,18 @@ jobs:
             exit 1
           fi
       - uses: ./.github/actions/preparar-e2e
-      # Herramientas por hash, guardia de procesos, fuses y contenido del paquete verificados.
-      - run: node scripts/construir-instalador.mjs
+      # D3: los compilados de Windows de nativos.yml (copia a; la comparación ya exigió a = b = registro).
+      # construir-instalador.mjs los vuelve a verificar contra el registro antes de usarlos.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: nativos-windows-2022-a
+          path: ${{ runner.temp }}/nativos
+      # El bundle con el manifiesto de los compilados (build/Release), no el de los precompilados.
+      - run: npm run build
+        env:
+          QATLAS_NATIVOS: compilados
+      # Nativos compilados, herramientas por hash, guardia de procesos, fuses y contenido del paquete.
+      - run: node scripts/construir-instalador.mjs --nativos "$RUNNER_TEMP/nativos"
       - name: Instalar en silencio
         shell: pwsh
         run: |

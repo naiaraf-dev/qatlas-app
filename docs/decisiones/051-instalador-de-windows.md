@@ -1,6 +1,6 @@
 # 051 — Instalador de Windows: empaquetador, herramientas, guardia, fuses y procedencia
 
-- **Estado:** aceptada (la compilación de los nativos desde fuente, D3 y D4, sigue abierta: ver «Pendiente»)
+- **Estado:** aceptada
 - **Fecha:** 2026-12-21
 
 ## Contexto
@@ -81,9 +81,29 @@ texto. El instalador lo muestra y lo copia; la app lo muestra como texto plano.
   dicen. Activarla necesita registrar el hash del `signtool` y actualizar esta ADR.
 - **Sin actualizaciones (D16):** ni automática ni consulta. Se descarga el instalador a mano.
 
+### Nativos compilados desde el tarball (D3 y D4)
+
+El instalador lleva argon2 y SQLCipher compilados con la receta fija de `scripts/compilar-nativos.mjs` (ADR 007),
+nunca los precompilados de `prebuilds/`:
+
+- `nativos.yml` compila en dos runners por sistema y exige que las dos copias coincidan entre sí y con
+  `scripts/nativos-compilados.json` (D4 a, los cuatro casos aprobados por la autora). El job del instalador
+  del CI y el del workflow de versión lo esperan (`needs`) y bajan los compilados de Windows.
+- `QATLAS_NATIVOS=compilados npm run build` deja en la app el manifiesto de esos hashes, en
+  `build/Release/<archivo>.node`: el primer lugar que miran los dos cargadores (node-gyp-build y el de
+  SQLCipher).
+- `construir-instalador.mjs --nativos <carpeta>` falla sin la carpeta. Verifica cada compilado contra el
+  registro (ni uno de más ni de menos) y que el bundle traiga sus hashes y ningún precompilado. Los pone en
+  `build/Release` solo mientras corre electron-builder, sin pisar nada, y los saca al terminar aunque falle.
+- `contenido-del-paquete.mjs` exige, fuera del asar, exactamente esos dos `.node` con el hash compilado, y la
+  configuración excluye todos los `prebuilds/`.
+- `verificar-nativos` falla si hay un `.node` en `build/` de esos paquetes: los cargadores lo preferirían al
+  precompilado verificado, en desarrollo y en los E2E.
+- **Costo:** un instalador ya no se arma en un equipo de desarrollo sin los compilados del CI.
+
 ### Imágenes fijas de los runners
 
-Los jobs del instalador, del workflow de versión y de la medición de D4 usan `windows-2022` y `ubuntu-26.04`,
+Los jobs del instalador, del workflow de versión y de los nativos compilados (`nativos.yml`) usan `windows-2022` y `ubuntu-26.04`,
 nunca `-latest`: `windows-latest` pasó a Visual Studio 2026, que `node-gyp` 11.5 no reconoce, y cambiar el
 compilador sin aviso invalida lo medido. **Cómo nos enteramos del retiro:** cuando GitHub retira una imagen,
 el job no encuentra runner y falla cerrado; se revisa, se elige la imagen siguiente a propósito y se vuelve a
@@ -91,11 +111,6 @@ medir. Nunca se vuelve a `-latest`. Un test exige las imágenes fijas.
 
 ## Pendiente
 
-- **D3 y D4, compilar argon2 y SQLCipher desde el tarball** verificado con el `integrity` del lockfile: espera
-  el resultado de la medición de reproducibilidad en el CI. Con eso se decide si el registro guarda el hash
-  de los compilados (D4 a) o solo el de las fuentes (D4 b). `node-gyp` baja los headers de Node y `node.lib`
-  de nodejs.org y los verifica solo contra el `SHASUMS256.txt` del mismo servidor: sus hashes van a nuestro
-  registro (aprobado).
 - La regla de firewall no se puede probar «desde afuera» en el CI (Windows no filtra lo que el equipo se manda
   a sí mismo): queda la lectura de la regla.
 - Linux (paquete, AppArmor y network namespace) y macOS: fase 2.

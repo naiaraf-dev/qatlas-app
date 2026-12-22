@@ -163,6 +163,11 @@ rutas distintas pueden caer en el mismo: la coincidencia con la copia b sería e
 `node_modules\node-addon-api` y `node-gyp\22.24.0` adentro, como las arma `compilar-nativos.mjs`. Otra carpeta
 puede dar otro binario, aunque sea correcto.
 
+**Cómo llegan al instalador:** en `build/Release` de cada paquete, con el manifiesto de la app armado desde este
+registro (`QATLAS_NATIVOS=compilados`); el detalle está en la ADR 051. En desarrollo y en los E2E se siguen
+usando los precompilados de `prebuilds/`, verificados contra `nativos-hashes.json`, y un `.node` en `build/`
+hace fallar `verificar-nativos`.
+
 **Costo aceptado:** el hash depende del compilador. Un parche de MSVC en `windows-2022` o de gcc en
 `ubuntu-26.04` hace fallar la comparación con «cambió el compilador: X → Y» hasta que la autora revise y
 registre los hashes nuevos. Nunca se registra un hash que no salió igual en dos runners.

@@ -4,15 +4,21 @@
  * - Si el compilador cambió, el problema lo dice («cambió el compilador: X → Y»).
  * - El registro trae los headers de Node y node.lib con URL fija y SHA-256; el workflow, dos runners por SO.
  */
-import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import {
   CARPETA_FIJA,
+  compiladosVerificados,
   leerRegistro,
+  manifiestoCompilado,
   PAQUETES,
   problemasDeCompilados,
+  problemasDelManifiesto,
 } from '../scripts/compilar-nativos.mjs';
+import { compiladosSueltos } from '../scripts/nativos.mjs';
 
 const RAIZ = path.resolve(import.meta.dirname, '..');
 const HASH = (n: number) => n.toString(16).padStart(64, '0');
@@ -147,5 +153,155 @@ describe('Nativos compilados desde el tarball (D3)', () => {
     expect(flujo).not.toMatch(/contents:\s*write|id-token/);
     const ci = readFileSync(path.join(RAIZ, '.github/workflows/ci.yml'), 'utf8');
     expect(ci).toContain('uses: ./.github/workflows/nativos.yml');
+  });
+});
+
+describe('El instalador usa los compilados (D3)', () => {
+  const temporal = mkdtempSync(path.join(os.tmpdir(), 'qatlas-compilados-'));
+  afterAll(() => {
+    rmSync(temporal, { recursive: true, force: true });
+  });
+  const sha = (datos: Buffer) => createHash('sha256').update(datos).digest('hex');
+  const A = Buffer.from('compilado de argon2');
+  const S = Buffer.from('compilado de sqlcipher');
+  const registro = {
+    compilados: {
+      argon2: { '0.45.2': { 'win32-x64': sha(A) } },
+      'better-sqlite3-multiple-ciphers': { '13.2.0': { 'win32-x64': sha(S) } },
+    },
+  };
+  let n = 0;
+  /** Una carpeta como la que baja el job: los binarios y sus .json. */
+  function carpeta(archivos: Record<string, Buffer>) {
+    const ruta = path.join(temporal, String(n++));
+    mkdirSync(ruta);
+    for (const [nombre, datos] of Object.entries(archivos)) {
+      writeFileSync(path.join(ruta, nombre), datos);
+      writeFileSync(path.join(ruta, `${nombre}.json`), '{}');
+    }
+    return ruta;
+  }
+  const ARGON2 = 'win32-x64__argon2__argon2.node';
+  const SQLCIPHER = 'win32-x64__better-sqlite3-multiple-ciphers__better_sqlite3.node';
+
+  it('el manifiesto: los dos compilados en build/Release, con el hash registrado de la versión del lockfile', () => {
+    expect(manifiestoCompilado(RAIZ, 'win32-x64', registro)).toEqual([
+      { paquete: 'argon2', archivo: 'build/Release/argon2.node', sha256: sha(A) },
+      {
+        paquete: 'better-sqlite3-multiple-ciphers',
+        archivo: 'build/Release/better_sqlite3.node',
+        sha256: sha(S),
+      },
+    ]);
+    // Con el registro real, también: los cuatro aprobados.
+    expect(manifiestoCompilado(RAIZ, 'win32-x64').map((m) => m.sha256)).toEqual([
+      leerRegistro(RAIZ).compilados.argon2?.['0.45.2']?.['win32-x64'],
+      leerRegistro(RAIZ).compilados['better-sqlite3-multiple-ciphers']?.['13.2.0']?.['win32-x64'],
+    ]);
+  });
+
+  it('sin hash registrado para la plataforma, el manifiesto falla (nunca un nativo sin aprobar)', () => {
+    expect(() => manifiestoCompilado(RAIZ, 'darwin-arm64', registro)).toThrow(
+      /sin compilado registrado/,
+    );
+    expect(() =>
+      manifiestoCompilado(RAIZ, 'win32-x64', {
+        compilados: { argon2: registro.compilados.argon2 },
+      }),
+    ).toThrow(/better-sqlite3-multiple-ciphers 13\.2\.0: sin compilado registrado/);
+  });
+
+  it('control positivo: los compilados con su hash se aceptan, con su destino', () => {
+    const ruta = carpeta({ [ARGON2]: A, [SQLCIPHER]: S });
+    expect(
+      compiladosVerificados(RAIZ, ruta, 'win32-x64', registro).map((c) => [c.archivo, c.origen]),
+    ).toEqual([
+      ['build/Release/argon2.node', path.join(ruta, ARGON2)],
+      ['build/Release/better_sqlite3.node', path.join(ruta, SQLCIPHER)],
+    ]);
+  });
+
+  it.each([
+    [
+      'otro hash',
+      { [ARGON2]: Buffer.from('otro'), [SQLCIPHER]: S },
+      /argon2\.node no coincide con el hash registrado/,
+    ],
+    [
+      'el precompilado en su lugar',
+      { [ARGON2]: A, [SQLCIPHER]: Buffer.from('precompilado') },
+      /better_sqlite3\.node no coincide/,
+    ],
+    ['falta uno', { [ARGON2]: A }, /falta el compilado win32-x64__better-sqlite3/],
+    [
+      'uno de más',
+      {
+        [ARGON2]: A,
+        [SQLCIPHER]: S,
+        'win32-x64__better-sqlite3-multiple-ciphers__test_extension.node': A,
+      },
+      /que no se esperaban: .*test_extension/,
+    ],
+    [
+      'los de otra plataforma',
+      { 'linux-x64__argon2__argon2.node': A, [SQLCIPHER]: S },
+      /que no se esperaban: linux-x64__argon2/,
+    ],
+  ] as const)('falla con %s', (_, archivos, esperado) => {
+    expect(() => compiladosVerificados(RAIZ, carpeta(archivos), 'win32-x64', registro)).toThrow(
+      esperado,
+    );
+  });
+
+  it('el bundle: trae cada hash compilado y ningún precompilado', () => {
+    const compilados = [
+      { paquete: 'argon2', sha256: sha(A) },
+      { paquete: 'better-sqlite3-multiple-ciphers', sha256: sha(S) },
+    ];
+    const precompilado = sha(Buffer.from('precompilado'));
+    // Control positivo.
+    expect(problemasDelManifiesto(`x=[${sha(A)},${sha(S)}]`, compilados, [precompilado])).toEqual(
+      [],
+    );
+    expect(
+      problemasDelManifiesto(`x=[${precompilado},${sha(S)}]`, compilados, [precompilado]),
+    ).toEqual([
+      'el bundle no trae el hash compilado de argon2: falta QATLAS_NATIVOS=compilados',
+      'el bundle trae el hash de un precompilado',
+    ]);
+  });
+
+  it('un .node en build/ de un paquete se detecta (los cargadores lo prefieren a prebuilds/)', () => {
+    const paquete = path.join(temporal, 'paquete');
+    mkdirSync(path.join(paquete, 'prebuilds/win32-x64'), { recursive: true });
+    writeFileSync(path.join(paquete, 'prebuilds/win32-x64/x.node'), 'x');
+    // Control: sin build/, nada.
+    expect(compiladosSueltos(paquete)).toEqual([]);
+    mkdirSync(path.join(paquete, 'build/Release'), { recursive: true });
+    mkdirSync(path.join(paquete, 'build/Debug'), { recursive: true });
+    writeFileSync(path.join(paquete, 'build/Release/better_sqlite3.node'), 'x');
+    writeFileSync(path.join(paquete, 'build/Debug/better_sqlite3.node'), 'x');
+    writeFileSync(path.join(paquete, 'build/config.gypi'), 'x');
+    expect(compiladosSueltos(paquete)).toEqual([
+      'build/Debug/better_sqlite3.node',
+      'build/Release/better_sqlite3.node',
+    ]);
+    const nativos = readFileSync(path.join(RAIZ, 'scripts/nativos.mjs'), 'utf8');
+    expect(nativos).toContain('for (const archivo of compiladosSueltos(carpeta))');
+  });
+
+  it('el build: QATLAS_NATIVOS solo admite «compilados», y el instalador exige --nativos', () => {
+    const config = readFileSync(path.join(RAIZ, 'apps/desktop/electron.vite.config.ts'), 'utf8');
+    expect(config).toContain(
+      "if (modo === 'compilados') return manifiestoCompilado(raiz, destino);",
+    );
+    expect(config).toContain(
+      "if (modo !== undefined) throw new Error('QATLAS_NATIVOS solo admite «compilados»');",
+    );
+    const instalador = readFileSync(path.join(RAIZ, 'scripts/construir-instalador.mjs'), 'utf8');
+    expect(instalador).toContain(
+      'compiladosVerificados(\n    RAIZ,\n    carpetaDeNativos(process.argv.slice(2)),',
+    );
+    expect(instalador).toContain('sacarCompilados();');
   });
 });

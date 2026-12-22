@@ -286,6 +286,78 @@ export function problemasDeCompilados(resultados, registro) {
   return problemas;
 }
 
+/** Dónde va cada compilado en el paquete: el primer lugar que miran los dos cargadores (antes que `prebuilds/`). */
+export const destinoCompilado = (/** @type {keyof typeof PAQUETES} */ paquete) =>
+  `build/Release/${PAQUETES[paquete]}`;
+
+/**
+ * El manifiesto de la app instalada (ADR 007, D3): cada `.node` compilado con el hash REGISTRADO para la
+ * versión del lockfile. Falla si falta alguno: el instalador nunca lleva un nativo sin hash aprobado.
+ */
+export function manifiestoCompilado(raiz, plataformaDestino, registro = leerRegistro(raiz)) {
+  const lock = JSON.parse(readFileSync(path.join(raiz, 'package-lock.json'), 'utf8'));
+  return Object.keys(PAQUETES).map((paquete) => {
+    const version = lock.packages[`node_modules/${paquete}`]?.version;
+    const hash = registro.compilados[paquete]?.[version]?.[plataformaDestino];
+    if (!version || !/^[0-9a-f]{64}$/.test(hash ?? ''))
+      throw new Error(
+        `${paquete} ${String(version)}: sin compilado registrado para ${plataformaDestino}`,
+      );
+    return {
+      paquete,
+      archivo: destinoCompilado(/** @type {keyof typeof PAQUETES} */ (paquete)),
+      sha256: hash,
+    };
+  });
+}
+
+/**
+ * Los compilados que bajó el job del instalador (un artefacto de nativos.yml), verificados contra el registro
+ * antes de usarlos: cada uno con su hash registrado, y nada de más. Devuelve dónde está cada uno y adónde va.
+ */
+export function compiladosVerificados(
+  raiz,
+  carpeta,
+  plataformaDestino,
+  registro = leerRegistro(raiz),
+) {
+  const manifiesto = manifiestoCompilado(raiz, plataformaDestino, registro);
+  const esperados = new Map(
+    manifiesto.map((m) => [
+      `${plataformaDestino}__${m.paquete}__${PAQUETES[/** @type {keyof typeof PAQUETES} */ (m.paquete)]}`,
+      m,
+    ]),
+  );
+  const binarios = readdirSync(carpeta).filter((nombre) => !nombre.endsWith('.json'));
+  const sobran = binarios.filter((nombre) => !esperados.has(nombre));
+  if (sobran.length > 0) throw new Error(`compilados que no se esperaban: ${sobran.join(', ')}`);
+  return [...esperados].map(([nombre, m]) => {
+    const ruta = path.join(carpeta, nombre);
+    if (!existsSync(ruta)) throw new Error(`falta el compilado ${nombre}`);
+    if (sha256(readFileSync(ruta)) !== m.sha256)
+      throw new Error(`${nombre} no coincide con el hash registrado (ADR 007)`);
+    return { ...m, origen: ruta };
+  });
+}
+
+/**
+ * El bundle del proceso principal tiene que traer el manifiesto de los compilados (QATLAS_NATIVOS=compilados):
+ * cada hash compilado está y ningún precompilado de win32-x64 (nativos-hashes.json).
+ */
+export function problemasDelManifiesto(textoDelBundle, compilados, precompilados) {
+  const problemas = [];
+  for (const { paquete, sha256 } of compilados) {
+    if (!textoDelBundle.includes(sha256))
+      problemas.push(
+        `el bundle no trae el hash compilado de ${paquete}: falta QATLAS_NATIVOS=compilados`,
+      );
+  }
+  for (const hash of precompilados) {
+    if (textoDelBundle.includes(hash)) problemas.push('el bundle trae el hash de un precompilado');
+  }
+  return problemas;
+}
+
 function comparar(carpeta) {
   const resultados = [];
   const recorrer = (actual, copia) => {

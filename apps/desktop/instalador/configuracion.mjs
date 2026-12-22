@@ -48,13 +48,14 @@ export const EXCLUIDOS = [
   'node_modules/@epic-web/invariant{,/**}',
   // Encabezados de C++ para compilar: no se carga.
   'node_modules/node-addon-api{,/**}',
-  // Fuentes de los nativos y binarios de otras plataformas.
+  // Fuentes de los nativos y los precompilados: el instalador lleva los compilados desde el tarball, en
+  // build/Release (D3, construir-instalador.mjs).
   'node_modules/argon2/argon2{,/**}',
   'node_modules/argon2/*.cpp',
-  'node_modules/argon2/prebuilds/!(win32-x64){,/**}',
+  'node_modules/argon2/prebuilds{,/**}',
   'node_modules/better-sqlite3-multiple-ciphers/deps{,/**}',
   'node_modules/better-sqlite3-multiple-ciphers/src{,/**}',
-  'node_modules/better-sqlite3-multiple-ciphers/prebuilds/!(win32-x64.node)',
+  'node_modules/better-sqlite3-multiple-ciphers/prebuilds{,/**}',
 ];
 
 /**

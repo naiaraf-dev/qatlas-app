@@ -211,21 +211,22 @@ jobs:
           echo "Al menos una parte del E2E falló: ${{ needs.e2e.result }}"
           exit 1
 
-  # El instalador de Windows, armado, instalado y probado de verdad (ADR 051, D9). El runner es
-  # administrador: el instalador para toda la máquina corre en silencio (/S), sin diálogo de UAC.
-  # Este job NO sube artefactos: la copia con la fuse de inspección encendida (para el smoke) existe solo
-  # dentro del runner y se borra con él. Un test (instalador-ci.test.ts) lo exige.
   # D3: argon2 y SQLCipher compilados desde el tarball en dos runners, contra el registro.
   nativos:
     name: Nativos desde fuente
     uses: ./.github/workflows/nativos.yml
 
+  # El instalador de Windows, armado, instalado y probado de verdad (ADR 051, D9). El runner es
+  # administrador: el instalador para toda la máquina corre en silencio (/S), sin diálogo de UAC.
+  # Este job NO sube artefactos: la copia con la fuse de inspección encendida (para el smoke) existe solo
+  # dentro del runner y se borra con él. Un test (instalador-ci.test.ts) lo exige.
   instalador-windows:
     name: Instalador de Windows
     # Imagen fija, la misma de la medición de D4 (ADR 051): el compilador no cambia sin avisar.
     runs-on: windows-2022
     timeout-minutes: 45
-    needs: calidad
+    # Recién con los compilados iguales en dos runners y al registro (D3).
+    needs: [calidad, nativos]
     defaults:
       run:
         shell: bash
@@ -236,8 +237,18 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/preparar-e2e
-      # Herramientas por hash, guardia de procesos, fuses y contenido del paquete verificados.
-      - run: node scripts/construir-instalador.mjs
+      # D3: los compilados de Windows de nativos.yml (copia a; la comparación ya exigió a = b = registro).
+      # construir-instalador.mjs los vuelve a verificar contra el registro antes de usarlos.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: nativos-windows-2022-a
+          path: ${{ runner.temp }}/nativos
+      # El bundle con el manifiesto de los compilados (build/Release), no el de los precompilados.
+      - run: npm run build
+        env:
+          QATLAS_NATIVOS: compilados
+      # Nativos compilados, herramientas por hash, guardia de procesos, fuses y contenido del paquete.
+      - run: node scripts/construir-instalador.mjs --nativos "$RUNNER_TEMP/nativos"
       - name: Instalar en silencio
         shell: pwsh
         run: |

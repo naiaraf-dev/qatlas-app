@@ -3,7 +3,9 @@
  * - no sube artefactos: la copia con la fuse de inspección encendida existe solo dentro del runner;
  * - la copia va a la carpeta temporal del runner, nunca dentro del repo (donde un paso podría subirla);
  * - el instalado rechaza la depuración remota y la copia la acepta (el control);
- * - el smoke corre sobre la copia, y la regla se mira antes y después de desinstalar.
+ * - el smoke corre sobre la copia, y la regla se mira antes y después de desinstalar;
+ * - arma con los nativos compilados de nativos.yml (D3): espera ese job, baja sus compilados de Windows,
+ *   arma el bundle con su manifiesto y se los pasa a construir-instalador.mjs.
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -38,8 +40,12 @@ function problemasDelJob(bloque: string): string[] {
     sinComentarios,
   )?.[1];
   if (copia?.startsWith('$RUNNER_TEMP/') !== true) problemas.push('la copia no va a $RUNNER_TEMP');
+  if (!/^ {4}needs: \[[^\]]*\bnativos\b[^\]]*\]$/m.test(sinComentarios))
+    problemas.push('no espera a los nativos compilados (needs: nativos)');
   const pasos = [
-    'construir-instalador.mjs',
+    'name: nativos-windows-2022-a',
+    'QATLAS_NATIVOS: compilados',
+    'construir-instalador.mjs --nativos "$RUNNER_TEMP/nativos"',
     "-ArgumentList '/S'",
     'probar-instalado.mjs instalado "$INSTALADO"',
     'probar-instalado.mjs depuracion "$INSTALADO/QAtlas.exe" rechaza',
@@ -89,9 +95,28 @@ describe('Job de Windows que instala QAtlas', () => {
       /imagen fija/,
     ],
     ['sin mirar la regla al final', ['probar-instalado.mjs sin-regla', 'echo nada'], /sin-regla/],
+    [
+      'no espera a los nativos',
+      ['needs: [calidad, nativos]', 'needs: [calidad]'],
+      /needs: nativos/,
+    ],
+    [
+      'arma sin los compilados',
+      ['construir-instalador.mjs --nativos "$RUNNER_TEMP/nativos"', 'construir-instalador.mjs'],
+      /--nativos/,
+    ],
+    [
+      'arma el bundle con los precompilados',
+      ['QATLAS_NATIVOS: compilados', 'OTRA: cosa'],
+      /QATLAS_NATIVOS/,
+    ],
   ] as const)('detecta un job que %s', (_, [original, cambiado], esperado) => {
     expect(bloque.includes(original), `el job tiene que contener: ${original}`).toBe(true);
     expect(problemasDelJob(bloque.replace(original, cambiado)).join(' | ')).toMatch(esperado);
+  });
+
+  it('el job nativos del CI llama a nativos.yml', () => {
+    expect(job(CI, 'nativos')).toMatch(/^ {4}uses: \.\/\.github\/workflows\/nativos\.yml$/m);
   });
 
   it('detecta que falte el job', () => {

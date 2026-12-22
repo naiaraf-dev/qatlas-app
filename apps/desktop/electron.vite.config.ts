@@ -6,6 +6,7 @@ import { defineConfig } from 'electron-vite';
 import { paquetesIncluidos } from '../../scripts/avisos-de-terceros.mjs';
 import { navegadorRegistrado } from '../../scripts/navegador-registrado.mjs';
 import { manifiestoRegistrado } from '../../scripts/nativos.mjs';
+import { manifiestoCompilado } from '../../scripts/compilar-nativos.mjs';
 
 // Los paquetes del monorepo se incluyen en el bundle (no se externalizan),
 // así la app empaquetada no depende de node_modules del workspace.
@@ -29,11 +30,16 @@ const WORKSPACE_PACKAGES = [
  * tenga el disco. Antes, lo instalado de todas las plataformas se compara con el registro: si algo no
  * coincide, o esta plataforma no está registrada, el build falla.
  */
-const manifiestoNativos = () =>
-  manifiestoRegistrado(
-    resolve(import.meta.dirname, '../..'),
-    `${process.platform}-${process.arch}`,
-  );
+const manifiestoNativos = () => {
+  const raiz = resolve(import.meta.dirname, '../..');
+  const destino = `${process.platform}-${process.arch}`;
+  const modo = process.env.QATLAS_NATIVOS;
+  // El instalador (D3): los compilados desde el tarball, con su hash de scripts/nativos-compilados.json, en
+  // build/Release. Lo arma solo el CI, con los compilados de nativos.yml (construir-instalador.mjs).
+  if (modo === 'compilados') return manifiestoCompilado(raiz, destino);
+  if (modo !== undefined) throw new Error('QATLAS_NATIVOS solo admite «compilados»');
+  return manifiestoRegistrado(raiz, destino);
+};
 
 // `mode` es development solo con `electron-vite dev`: las herramientas de desarrollo y el menú por
 // defecto existen solo ahí (especificación 3.6), también en un build sin empaquetar.

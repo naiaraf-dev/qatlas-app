@@ -5,7 +5,8 @@
  * - el instalador que se publica se instala y se prueba antes: fuses, contenido, regla y el rechazo de la
  *   depuración remota, con su control; nunca se arma la copia del smoke (D9);
  * - publica el instalador, el SBOM y SHA256SUMS, y la atestación revisa las sumas antes de firmar;
- * - imágenes fijas.
+ * - imágenes fijas;
+ * - el instalador lleva los nativos compilados de nativos.yml (D3).
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -62,9 +63,15 @@ export function problemasDeVersion(texto: string): string[] {
   if (/copia-smoke|QATLAS_E2E_EJECUTABLE|qatlas-smoke/.test(codigo)) {
     problemas.push('arma la copia del smoke');
   }
+  if (!/^ {4}uses: \.\/\.github\/workflows\/nativos\.yml$/m.test(job(codigo, 'nativos')))
+    problemas.push('falta el job nativos (nativos.yml)');
+  if (!/^ {4}needs: nativos$/m.test(instalador))
+    problemas.push('el instalador no espera a los nativos compilados');
   const pasos = [
     'if [ "$GITHUB_REF_NAME" != "v$version" ]',
-    'node scripts/construir-instalador.mjs',
+    'name: nativos-windows-2022-a',
+    'QATLAS_NATIVOS: compilados',
+    'node scripts/construir-instalador.mjs --nativos "$RUNNER_TEMP/nativos"',
     "-ArgumentList '/S'",
     'probar-instalado.mjs instalado "$INSTALADO"',
     'probar-instalado.mjs depuracion "$INSTALADO/QAtlas.exe" rechaza',
@@ -141,6 +148,8 @@ describe('Workflow de versión (D12)', () => {
       ['    runs-on: windows-2022\n', '    runs-on: windows-latest\n'],
       /imágenes/,
     ],
+    ['el instalador no espera a los nativos', ['    needs: nativos\n', ''], /espera a los nativos/],
+    ['arma sin los compilados', [' --nativos "$RUNNER_TEMP/nativos"', ''], /--nativos/],
     [
       'el comentario no cuenta',
       [

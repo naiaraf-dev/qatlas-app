@@ -4,8 +4,8 @@
  *
  * - En el asar: `out/`, `package.json` y, de `node_modules`, exactamente los módulos que la app carga.
  *   Nunca cross-spawn ni cross-env (los declara argon2 para compilar), ni mapas de código ni fuentes.
- * - Fuera del asar (`app.asar.unpacked`): solo los dos `.node` de win32-x64, con el hash registrado
- *   (ADR 007).
+ * - Fuera del asar (`app.asar.unpacked`): solo los dos `.node` compilados desde el tarball, en
+ *   `build/Release`, con el hash de `scripts/nativos-compilados.json` (ADR 007, D3). Ningún `prebuilds/`.
  *
  * El índice del asar se lee con un lector propio (el encabezado JSON), sin @electron/asar.
  *
@@ -15,6 +15,7 @@ import { createHash } from 'node:crypto';
 import { closeSync, openSync, readdirSync, readFileSync, readSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { destinoCompilado, manifiestoCompilado } from './compilar-nativos.mjs';
 
 /** Los módulos de node_modules que van en el asar: los que la app carga y sus dependencias de ejecución. */
 export const MODULOS_PERMITIDOS = [
@@ -33,8 +34,8 @@ export const PROHIBIDOS = ['cross-spawn', 'cross-env', 'node-addon-api'];
 
 /** Los únicos archivos fuera del asar, relativos a `app.asar.unpacked`. */
 export const DESEMPAQUETADOS = [
-  'node_modules/argon2/prebuilds/win32-x64/argon2.glibc.node',
-  'node_modules/better-sqlite3-multiple-ciphers/prebuilds/win32-x64.node',
+  `node_modules/argon2/${destinoCompilado('argon2')}`,
+  `node_modules/better-sqlite3-multiple-ciphers/${destinoCompilado('better-sqlite3-multiple-ciphers')}`,
 ];
 
 const EXTENSIONES_PROHIBIDAS = /\.(map|c|cc|cpp|h|hpp|gyp|gypi)$/i;
@@ -112,18 +113,14 @@ export function problemasDelContenido(asar, desempaquetados, registrados) {
   return problemas;
 }
 
-/** Los hashes registrados de los `.node` desempaquetados, según la versión instalada de cada paquete. */
+/** Los hashes registrados de los `.node` desempaquetados: los compilados de win32-x64 (D3). */
 export function hashesRegistrados(raiz) {
-  const registro = JSON.parse(readFileSync(path.join(raiz, 'scripts/nativos-hashes.json'), 'utf8'));
-  const lock = JSON.parse(readFileSync(path.join(raiz, 'package-lock.json'), 'utf8'));
-  const resultado = {};
-  for (const archivo of DESEMPAQUETADOS) {
-    const [, paquete, ...resto] = archivo.split('/');
-    const version = lock.packages[`node_modules/${paquete}`]?.version;
-    const hash = registro[paquete]?.[version]?.[resto.join('/')];
-    if (hash) resultado[archivo] = hash;
-  }
-  return resultado;
+  return Object.fromEntries(
+    manifiestoCompilado(raiz, 'win32-x64').map((m) => [
+      `node_modules/${m.paquete}/${m.archivo}`,
+      m.sha256,
+    ]),
+  );
 }
 
 /** Revisa la carpeta `resources` de una app empaquetada o instalada. */
