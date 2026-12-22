@@ -2,5 +2,9 @@
   "chromium-1255": {
     "win32-x64": "8d2ff7dcc19e0fde15c89000040512405ce59593f0f255a97303a9603493e6e5",
     "linux-x64": "2ecbe6c92878fbee3103af468b42789cafba6c939aba835bfb9248f3bcc1e234"
+  },
+  "chromium-1260": {
+    "win32-x64": "b6c57018db1711e743f087c9be8be870dc14b9157f5b94631b5043375bc32394",
+    "linux-x64": "8f9f5da051c34aee66fc50f9297ff934744d03d59fbe15db6bf94d72c99f81a6"
   }
 }

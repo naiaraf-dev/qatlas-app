@@ -58,6 +58,15 @@ es peor. No trae navegadores ni los descarga al instalarse.
   calculó con la misma función sobre la descarga de `ubuntu24.04-x64`, y el de Windows coincide con el del
   script. Se sacó la revisión 1248, que esta versión ya no usa. Los cambios en lo que Playwright pasa a
   Chromium están en la [ADR 041](041-opciones-del-navegador.md).
+- **2026-12-22, Playwright 1.65.2 → 1.66.1:** Chromium 159.0.8154.6 (revisión 1255) → 161.0.8219.4
+  (revisión 1260). Primeros hashes calculados en el CI en dos runners por sistema (run 51167884858 de
+  `navegador.yml`, sección siguiente), aprobados por la autora:
+  - win32-x64 `b6c57018db1711e743f087c9be8be870dc14b9157f5b94631b5043375bc32394`: copias a y b de
+    `windows-2022`, iguales, y la descarga en el equipo de la autora (otra red) también;
+  - linux-x64 `8f9f5da051c34aee66fc50f9297ff934744d03d59fbe15db6bf94d72c99f81a6`: copias a y b de
+    `ubuntu-26.04`, iguales, sin comparación desde otra red.
+  - Origen: `cdn.playwright.dev/builds/cft/161.0.8219.4/` (`win64/chrome-win64.zip` y
+    `linux64/chrome-linux64.zip`). La revisión 1255 sigue en el registro hasta que la autora decida sacarla.
 
 ## Semana 10 (2026-12-21): el navegador en el instalador
 
