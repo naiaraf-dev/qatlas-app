@@ -300,6 +300,8 @@ jobs:
         shell: bash
     env:
       INSTALADO: C:\Program Files\QAtlas
+      # El registro de las pruebas de lo instalado (en .artefactos/, ignorada por git; no se sube).
+      QATLAS_PRUEBAS_INSTALADO: .artefactos/pruebas-instalado.jsonl
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -317,34 +319,75 @@ jobs:
           QATLAS_NATIVOS: compilados
       # Nativos compilados, herramientas por hash, guardia de procesos, fuses y contenido del paquete.
       - run: node scripts/construir-instalador.mjs --nativos "$RUNNER_TEMP/nativos"
+      # Cada prueba registra su resultado; las que siguen corren aunque falle una anterior, y la que depende
+      # de una que no se aprobó queda «no se pudo probar» (probar-instalado.mjs, PRUEBAS). El resumen del final
+      # las lista todas y falla si alguna no se aprobó.
+      - name: Registro de las pruebas
+        id: iniciar
+        run: node scripts/probar-instalado.mjs iniciar
       - name: Instalar en silencio
+        if: ${{ !cancelled() && steps.iniciar.outcome == 'success' }}
         shell: pwsh
         run: |
-          $instalador = Get-ChildItem apps/desktop/release -Filter 'QAtlas-*-instalador-x64.exe' | Select-Object -First 1
-          $proceso = Start-Process -FilePath $instalador.FullName -ArgumentList '/S' -Wait -PassThru
-          if ($proceso.ExitCode -ne 0) { throw "el instalador salió con $($proceso.ExitCode)" }
-      # Fuses, contenido, navegador registrado y la regla de firewall (D7).
-      - run: node scripts/probar-instalado.mjs instalado "$INSTALADO"
+          $codigo = 1; $motivo = 'el instalador salió con error'
+          try {
+            $instalador = Get-ChildItem apps/desktop/release -Filter 'QAtlas-*-instalador-x64.exe' | Select-Object -First 1
+            if (-not $instalador) { $motivo = 'no se encontró el instalador' }
+            else {
+              $proceso = Start-Process -FilePath $instalador.FullName -ArgumentList '/S' -Wait -PassThru
+              $codigo = $proceso.ExitCode
+              if ($codigo -eq 0 -and -not (Test-Path "$env:INSTALADO\QAtlas.exe")) { $codigo = 1; $motivo = 'no quedó QAtlas.exe' }
+            }
+          } catch { $motivo = 'no se pudo lanzar el instalador' }
+          node scripts/probar-instalado.mjs registrar instalacion $codigo $motivo
+          if ($codigo -ne 0) { exit 1 }
+      # Fuses, contenido, navegador registrado y la regla de firewall (D7): cada una por su cuenta.
+      - if: ${{ !cancelled() && steps.iniciar.outcome == 'success' }}
+        run: node scripts/probar-instalado.mjs instalado "$INSTALADO"
       # D10: con un puerto de depuración fijo, sondeado sin pausa mientras la app vive, el puerto nunca
       # escucha; con --remote-debugging-pipe, nunca responde. Y sale con 1. El control: el Electron de
       # desarrollo sí escucha y responde.
-      - run: node scripts/probar-instalado.mjs depuracion "$INSTALADO/QAtlas.exe" rechaza
-      - run: node scripts/probar-instalado.mjs depuracion node_modules/electron/dist/electron.exe acepta
+      - if: ${{ !cancelled() && steps.iniciar.outcome == 'success' }}
+        run: node scripts/probar-instalado.mjs depuracion "$INSTALADO/QAtlas.exe" rechaza --prueba depuracion-instalado
+      - if: ${{ !cancelled() && steps.iniciar.outcome == 'success' }}
+        run: node scripts/probar-instalado.mjs depuracion node_modules/electron/dist/electron.exe acepta --prueba control-electron-dev
       # D9: la copia con solo la fuse de inspección encendida acepta la depuración (el control) y el
       # smoke corre sobre ella.
-      - run: node scripts/probar-instalado.mjs copia-smoke "$INSTALADO" "$RUNNER_TEMP/qatlas-smoke"
-      - run: node scripts/probar-instalado.mjs depuracion "$RUNNER_TEMP/qatlas-smoke/QAtlas.exe" acepta
+      - if: ${{ !cancelled() && steps.iniciar.outcome == 'success' }}
+        run: node scripts/probar-instalado.mjs copia-smoke "$INSTALADO" "$RUNNER_TEMP/qatlas-smoke"
+      - if: ${{ !cancelled() && steps.iniciar.outcome == 'success' }}
+        run: node scripts/probar-instalado.mjs depuracion "$RUNNER_TEMP/qatlas-smoke/QAtlas.exe" acepta --prueba control-copia
       - name: Smoke sobre lo instalado
+        if: ${{ !cancelled() && steps.iniciar.outcome == 'success' }}
         run: |
-          export QATLAS_E2E_EJECUTABLE="$RUNNER_TEMP/qatlas-smoke/QAtlas.exe"
-          npm run test:e2e:smoke
+          if node scripts/probar-instalado.mjs puede smoke; then
+            export QATLAS_E2E_EJECUTABLE="$RUNNER_TEMP/qatlas-smoke/QAtlas.exe"
+            codigo=0
+            npm run test:e2e:smoke || codigo=$?
+            node scripts/probar-instalado.mjs registrar smoke "$codigo"
+          fi
       - name: Desinstalar en silencio
+        if: ${{ !cancelled() && steps.iniciar.outcome == 'success' }}
         shell: pwsh
         run: |
-          $proceso = Start-Process -FilePath "$env:INSTALADO\Uninstall QAtlas.exe" -ArgumentList '/S' -Wait -PassThru
-          if ($proceso.ExitCode -ne 0) { throw "el desinstalador salió con $($proceso.ExitCode)" }
-          # El desinstalador se copia a una carpeta temporal y sigue desde ahí: se espera a que termine.
-          for ($i = 0; $i -lt 60 -and (Test-Path "$env:INSTALADO\QAtlas.exe"); $i++) { Start-Sleep -Seconds 2 }
-          if (Test-Path "$env:INSTALADO\QAtlas.exe") { throw 'la desinstalación no terminó' }
+          node scripts/probar-instalado.mjs puede desinstalacion
+          if ($LASTEXITCODE -ne 0) { exit 0 }
+          $codigo = 1; $motivo = 'el desinstalador salió con error'
+          try {
+            $proceso = Start-Process -FilePath "$env:INSTALADO\Uninstall QAtlas.exe" -ArgumentList '/S' -Wait -PassThru
+            $codigo = $proceso.ExitCode
+            # El desinstalador se copia a una carpeta temporal y sigue desde ahí: se espera a que termine.
+            if ($codigo -eq 0) {
+              for ($i = 0; $i -lt 60 -and (Test-Path "$env:INSTALADO\QAtlas.exe"); $i++) { Start-Sleep -Seconds 2 }
+              if (Test-Path "$env:INSTALADO\QAtlas.exe") { $codigo = 1; $motivo = 'la desinstalación no terminó' }
+            }
+          } catch { $motivo = 'no se pudo lanzar el desinstalador' }
+          node scripts/probar-instalado.mjs registrar desinstalacion $codigo $motivo
+          if ($codigo -ne 0) { exit 1 }
       # D7: desinstalar sacó la regla.
-      - run: node scripts/probar-instalado.mjs sin-regla
+      - if: ${{ !cancelled() && steps.iniciar.outcome == 'success' }}
+        run: node scripts/probar-instalado.mjs sin-regla
+      # Todas las pruebas, aprobadas o no, y sale con 1 si alguna no se aprobó o no corrió.
+      - name: Resumen de las pruebas del instalado
+        if: ${{ !cancelled() && steps.iniciar.outcome == 'success' }}
+        run: node scripts/probar-instalado.mjs resumen ci

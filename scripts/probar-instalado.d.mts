@@ -21,3 +21,27 @@ export function problemasDeDepuracion(
   visto: DepuracionObservada,
   esperado: string | undefined,
 ): string[];
+export function listaComoJson(expresion: string): string;
+export function comandoDeReglas(nombre: string): string;
+export const POWERSHELL: string;
+export function listaDePowershell(salida: string): unknown[];
+export const PRUEBAS: Record<string, string[]>;
+export const CONJUNTOS: { ci: string[]; version: string[] };
+export interface Resultado {
+  prueba: string;
+  estado: 'aprobada' | 'fallo' | 'no-probada';
+  detalle: string[];
+}
+export interface Comprobacion {
+  prueba: string;
+  correr: () => string[] | Promise<string[]>;
+}
+export function motivoParaNoProbar(prueba: string, resultados: Resultado[]): string | null;
+export function correrComprobaciones(
+  comprobaciones: Comprobacion[],
+  previos: Resultado[],
+): Promise<Resultado[]>;
+export function resumenDePruebas(
+  resultados: Resultado[],
+  conjunto: keyof typeof CONJUNTOS,
+): { ok: boolean; lineas: string[] };

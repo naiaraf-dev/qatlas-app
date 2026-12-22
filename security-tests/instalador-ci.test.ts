@@ -77,8 +77,8 @@ describe('Job de Windows que instala QAtlas', () => {
     [
       'sube un artefacto',
       [
-        '      - run: node scripts/probar-instalado.mjs sin-regla',
-        '      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2\n        with:\n          path: x\n      - run: node scripts/probar-instalado.mjs sin-regla',
+        '        run: node scripts/probar-instalado.mjs sin-regla',
+        '        run: node scripts/probar-instalado.mjs sin-regla\n      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2\n        with:\n          path: x',
       ],
       /sube/,
     ],

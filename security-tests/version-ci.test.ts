@@ -125,16 +125,16 @@ describe('Workflow de versión (D12)', () => {
     [
       'sin el control de la depuración',
       [
-        '      - run: node scripts/probar-instalado.mjs depuracion node_modules/electron/dist/electron.exe acepta\n',
-        '',
+        '        run: node scripts/probar-instalado.mjs depuracion node_modules/electron/dist/electron.exe acepta --prueba control-electron-dev\n',
+        '        run: echo nada\n',
       ],
       /electron\.exe acepta/,
     ],
     [
       'la copia del smoke',
       [
-        '      - run: node scripts/probar-instalado.mjs sin-regla\n',
-        '      - run: node scripts/probar-instalado.mjs copia-smoke "$INSTALADO" "$RUNNER_TEMP/qatlas-smoke"\n      - run: node scripts/probar-instalado.mjs sin-regla\n',
+        '        run: node scripts/probar-instalado.mjs sin-regla\n',
+        '        run: node scripts/probar-instalado.mjs sin-regla\n      - run: node scripts/probar-instalado.mjs copia-smoke "$INSTALADO" "$RUNNER_TEMP/qatlas-smoke"\n',
       ],
       /copia del smoke/,
     ],
