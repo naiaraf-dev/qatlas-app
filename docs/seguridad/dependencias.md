@@ -176,6 +176,20 @@ pasar. Ninguno corre al armar el instalador de Windows, pero el audit los cuenta
   2026-11-13: ya cumple los 30 días, pero sería una entrada nueva en `nativos-revisados.json`). Mientras siga
   afuera, Dependabot lo vuelve a proponer en el grupo.
 
+## gifenc 1.0.3: codificador del GIF del README (solo desarrollo, semana 10b)
+
+- **Para qué:** arma el GIF del README (D13) con los cuadros que se capturan en memoria en el CI
+  (`scripts/recorrido-readme`). No va en la app ni en el instalador, así que no va en `THIRD_PARTY_NOTICES.md`.
+- **Lo revisado (2026-12-23):** licencia MIT, sin dependencias, sin script de instalación (solo
+  `prepublishOnly`, que npm no corre al instalar) y sin binarios. Pesa unos 170 KB. El tarball coincide con el
+  `integrity` del lockfile. Se leyó `dist/gifenc.js` (el que carga Node) y `dist/gifenc.esm.js`: no usan
+  `require`, red, archivos, procesos, `eval` ni `Function`. Del GIF solo escriben el control gráfico, los
+  descriptores de imagen y la extensión NETSCAPE2.0 (el bucle): ningún comentario ni otro metadato.
+- **Límites:** la 1.0.3 se publicó el 2021-03-07 y el paquete no tiene versiones nuevas desde 2022, como
+  jpeg-js. Tiene la firma del registro, pero no atestación de procedencia (es anterior a las atestaciones de
+  npm). Lo que sale del GIF lo controlan `privacidad-repo.test.ts` (bloques y bytes) y el OCR de cada cuadro.
+- **Alternativa si hace falta reemplazarlo:** un codificador propio (LZW y paleta fija), sin dependencias.
+
 ## cross-spawn empaquetado dentro de playwright-core (sin alerta de npm audit)
 
 - **Qué es:** `playwright-core` lleva su propia copia de `cross-spawn` dentro de `lib/utilsBundle.js`.
