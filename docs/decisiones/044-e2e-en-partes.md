@@ -228,6 +228,21 @@ abierto. Ya había pasado con la inactividad de la bóveda. Dos cambios:
   `--grep`. Los archivos cuyos tests son pasos de una historia (`regresiones.e2e.ts`, numerados) son la
   excepción documentada en su encabezado.
 
+## Lanzamientos lentos en el CI (2026-12-23)
+
+En el CI #139 (el push del merge de la semana 10b a `develop`), el primer lanzamiento de la app en las partes 1 y 2
+se pasó de los 20 s de `LIMITE_LANZAMIENTO_MS`, en Linux, y en el reintento pasó: quedaron inestables y
+`failOnFlakyTests` frenó el run. El mismo código pasó en el PR (#138, unos 6 s) y en el nocturno. El registro mostraba
+que Electron y Chromium habían arrancado, y después nada: la app no registraba nada al arrancar, así que no se sabía
+dónde se trabó. No se relanza ni se sube el límite: se agregó diagnóstico.
+
+- `lanzarApp` imprime cuánto tardó cada lanzamiento (`[lanzamiento] lista en N ms, primera ventana en M ms`) y, si
+  falla, a los cuántos ms.
+- La app registra la línea de tiempo del arranque (`main/arranque.ts`): `arranque.registro`, `.listo`,
+  `.servicios`, `.ventana` y `.ventana-cargada`, solo con los milisegundos desde que arrancó el proceso. Salen por
+  la salida de error, que el registro del lanzamiento ya muestra sin rutas.
+- Si vuelve a pasar, con eso se ve en qué fase se trabó, y se corrige la causa.
+
 ## Verificación
 
 - `security-tests/e2e-etiquetas.test.ts`: etiquetas, cada test en una sola parte, y las partes del CI y

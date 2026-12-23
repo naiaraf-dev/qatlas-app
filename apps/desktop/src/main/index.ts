@@ -44,6 +44,7 @@ import { verificarNativos, type ModuloNativo } from './security/nativos';
 import { ConnectionLog } from './security/network-policy';
 import { SECURE_WEB_PREFERENCES } from './security/web-preferences';
 import { iniciarRegistro, registrar } from './registro';
+import { marcarArranque } from './arranque';
 
 /** Lo define electron.vite.config.ts en el build. */
 declare const __QATLAS_NATIVOS__: readonly ModuloNativo[];
@@ -79,6 +80,7 @@ app.setPath('sessionData', path.join(dataDirectory, 'session'));
 const dataDirectorySynced = isLikelySyncedPath(dataDirectory);
 // Logs técnicos dentro de la carpeta de datos, con rotación (3.13, ADR 034). También a la consola.
 iniciarRegistro({ carpeta: path.join(dataDirectory, 'logs'), consola: true });
+marcarArranque('registro');
 
 // Esquema propio para la interfaz empaquetada.
 protocol.registerSchemesAsPrivileged([
@@ -414,6 +416,7 @@ function vigilarBloqueo(boveda: ServicioBoveda): void {
 }
 
 void app.whenReady().then(async () => {
+  marcarArranque('listo');
   const menu = menuDeLaAplicacion({
     desarrollo: __QATLAS_DESARROLLO__,
     plataforma: process.platform,
@@ -422,6 +425,7 @@ void app.whenReady().then(async () => {
   if (menu.tipo === 'plantilla') Menu.setApplicationMenu(Menu.buildFromTemplate(menu.plantilla));
 
   const servicios = await cargarServicios();
+  marcarArranque('servicios');
   if (!servicios) {
     dialog.showErrorBox(
       'QAtlas no puede iniciar',
@@ -481,6 +485,8 @@ void app.whenReady().then(async () => {
   );
 
   mainWindow = createMainWindow();
+  marcarArranque('ventana');
+  mainWindow.webContents.once('did-finish-load', () => marcarArranque('ventana-cargada'));
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) mainWindow = createMainWindow();

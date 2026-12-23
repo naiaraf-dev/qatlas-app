@@ -44,15 +44,22 @@ del perfil mientras el navegador corría. Lo verifica `e2e/contencion.e2e.ts`.
 - **El canario es un caso simple.** IndexedDB, caché de código o un archivo descargado por el sitio no están probados.
 - **El sistema operativo** puede paginar la memoria de Chromium al disco. QAtlas no lo controla.
 - Si la carpeta de datos estuviera sincronizada, el perfil también. El primer inicio ya avisa de eso.
-- **El log de Chromium, dentro del perfil (medida sin comprobar).** Una vez apareció un `debug.log` de Chromium en la
-  carpeta del navegador, junto a su ejecutable, después de `runner-busqueda-de-ejecutables`: un error de crashpad, sin
-  datos del sitio, que cambió el hash del navegador. Es un log fuera del perfil. El runner recibe `CHROME_LOG_FILE`
-  dentro del perfil (`NOMBRE_LOG_CHROMIUM`), que se borra al terminar. **No está comprobado que sirva:** no se pudo
-  reproducir el `debug.log` (más de 30 intentos con el `taskkill` forzado, con crashpad cerrado y con páginas que
-  fallan), y ese mensaje puede salir antes de que Chromium lea la variable. Sin `--enable-logging`, Chromium solo
-  registra errores; no se puede asegurar que ninguno traiga una URL. En la app instalada la carpeta del navegador está
-  en la instalación, donde un usuario común no escribe (prueba «carpeta-protegida»). Lo que sí lo detecta es que la
-  carpeta del navegador quede igual: si aparece algo, fallan los tests de abajo.
+- **Chromium puede dejar un `debug.log` junto a su ejecutable.** Pasa a veces cuando se lo cierra a la fuerza
+  (`taskkill /T`) con la máquina cargada: un error de crashpad, sin datos del sitio en los casos vistos. Es un log fuera
+  del perfil y cambia el hash del navegador. Sin `--enable-logging`, Chromium solo registra errores; no se puede
+  asegurar que ninguno traiga una URL.
+  - **En la app instalada no se puede escribir:** la carpeta del navegador está en la instalación, donde un usuario
+    común no escribe (prueba «carpeta-protegida»). En desarrollo y en el CI, sí.
+  - **`CHROME_LOG_FILE` no lo evita (comprobado el 2026-12-23):** con la variable apuntando al perfil, el archivo
+    apareció igual junto al ejecutable. Se probó en el runner y se sacó.
+  - **Esperar una página cargada antes del cierre tampoco (comprobado el 2026-12-23):** con la suite de tests como
+    carga, apareció en 2 de 8 cierres con la espera y en 1 de 8 sin ella.
+  - **De dónde sale (observado el 2026-12-23):** en 48 cierres forzados, dos dejaron vivo un proceso auxiliar de
+    Chromium (`chrome.mojom.ProcessorMetrics`) nacido durante el `taskkill`, que no lo alcanza. Termina solo a los
+    15 s, más o menos. Que sea él quien escribe el error (crashpad ya murió) es una suposición: coincide con el mensaje.
+  - **El test que fuerza el `taskkill` usa una copia del navegador** en su carpeta temporal, con el hash registrado, y
+    espera a poder borrarla. Si Chromium no sale de la copia, no lanza nada.
+  - Lo que lo detecta es que la carpeta del navegador quede igual: si aparece algo, fallan los tests de abajo.
 
 ## Verificación
 
