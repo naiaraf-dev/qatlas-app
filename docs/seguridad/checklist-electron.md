@@ -52,6 +52,9 @@ Estados: **cumple** (con test), **cumple, sin test propio** (pendiente de test, 
   como argumento. Lo prueba `runner-busqueda-de-ejecutables.test.ts` con ejecutables falsos, capa por capa, y el job
   de Windows comprueba que en la carpeta instalada solo escriben SYSTEM, Administradores, TrustedInstaller y
   Propietario creador (E-61, ADR 017).
+- **Descargas del navegador de pruebas:** bloqueadas en cada contexto (`acceptDownloads: false`). Lo prueba
+  `e2e/descargas.e2e.ts` con un escaneo real y con la ventana del asistido, con el testigo del sandbox y sus
+  controles (E-62, ADR 017).
 
 ## Pendientes
 

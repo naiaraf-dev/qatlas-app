@@ -30,6 +30,9 @@ Es separación de memoria, **no un sandbox del sistema operativo**.
   instalación, y el perfil llega como argumento (ver «Ejecutables buscados por nombre»).
 - **Sin claves por construcción:** el mensaje tiene un esquema estricto, sin lugar para ellas, y el paquete no depende
   de `@qatlas/crypto` ni de `@qatlas/db`. Un test lo verifica.
+- **Sin descargas:** cada contexto, también los del login y la ventana del asistido, tiene `acceptDownloads: false`, y
+  Chromium las rechaza: un sitio no puede dejar un archivo en el disco. Si se permitieran, irían al temporal del runner
+  (el perfil), no a Descargas.
 - **Sin red propia:** Playwright habla con Chromium por un pipe. El agente de Node niega todo, con una lista vacía.
 - **Test estático:** el código del motor no puede importar módulos de red, `electron` ni `child_process`, ni usar
   `fetch`. `playwright-core` los usa internamente; nuestro código, no.
@@ -112,3 +115,8 @@ Las búsquedas por nombre las prueba `security-tests/runner-busqueda-de-ejecutab
 y los jobs del instalador): con ejecutables falsos compilados en el momento, fuerza el `taskkill` de
 `playwright-core`. Con las opciones de antes, cada uno de los cuatro lugares hace aparecer su marca; cada capa sola
 impide la de lo que cubre; y con las opciones reales, ninguna, aunque la carpeta de trabajo fuera escribible.
+
+Las descargas, `e2e/descargas.e2e.ts`: un escaneo real y la ventana del asistido frente a un `.exe` inofensivo del
+sandbox (link con `download`, adjunto y clic automático). El sandbox anota que Chromium lo pidió (sin eso, «no se pudo
+comprobar»), y no queda ni el archivo ni uno a medio bajar en la carpeta de datos, el temporal, Descargas ni la carpeta
+de Playwright. Los controles, con descargas permitidas, lo encuentran.
