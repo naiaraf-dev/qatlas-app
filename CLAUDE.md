@@ -232,6 +232,11 @@ privacidad) antes de cualquier cambio: es el requisito central del proyecto.
     `security-tests/emails-de-terceros.json` (el email público de un autor en el aviso `"deprecated"` del
     lockfile). **Nunca agregar, cambiar ni sacar un par sin el consentimiento explícito de la autora**, aunque
     el CI falle por un email nuevo: se propone el par y se espera.
+  - La cuenta de GitHub del repositorio solo aparece como `<cuenta>/qatlas-app`, en el comando que verifica el
+    instalador, en README.md, SECURITY.md y `docs/versiones/*.md` (`ARCHIVOS_CON_EL_REPOSITORIO`). **Nunca sumar
+    archivos a esa lista sin el consentimiento explícito de la autora.**
+  - El GIF del README se genera solo en el CI (`readme-gif.yml`, ADR 052): nunca en un equipo, y se commitea
+    recién después de verificar su atestación con `gh attestation verify`.
 
 ## Reglas de Git (no negociables)
 

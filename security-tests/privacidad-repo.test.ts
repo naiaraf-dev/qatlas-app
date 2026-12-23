@@ -221,6 +221,55 @@ function reglasDeGif(
   return [...incumplidas];
 }
 
+/**
+ * La cuenta de GitHub del repositorio identifica a la autora. Solo puede aparecer en el comando que verifica el
+ * instalador, como `<cuenta>/qatlas-app`, en estos archivos (decisión de la autora, semana 10b). Se lee de
+ * `git remote`, así este archivo no la contiene. Ampliar la lista necesita su consentimiento (CLAUDE.md).
+ */
+const ARCHIVOS_CON_EL_REPOSITORIO = [
+  /^README\.md$/,
+  /^SECURITY\.md$/,
+  /^docs\/versiones\/[^/]+\.md$/,
+];
+
+function duenoDelRepositorio(): string | null {
+  const resultado = spawnSync('git', ['remote', 'get-url', 'origin'], {
+    cwd: RAIZ,
+    encoding: 'utf8',
+  });
+  const url = resultado.status === 0 ? resultado.stdout.trim() : '';
+  return /github\.com[/:]([A-Za-z0-9-]+)\//.exec(url)?.[1] ?? null;
+}
+
+function reglasDelRepositorio(archivo: string, linea: string, dueno: string | null): string[] {
+  if (!dueno) return [];
+  const incumplidas = new Set<string>();
+  const permitido = ARCHIVOS_CON_EL_REPOSITORIO.some((patron) => patron.test(archivo));
+  const cuenta = new RegExp(
+    `(?<![\\p{L}\\p{N}-])${escapar(dueno)}(?![\\p{L}\\p{N}-])(\\/qatlas-app\\b)?`,
+    'giu',
+  );
+  for (const [, repositorio] of linea.matchAll(cuenta)) {
+    if (!repositorio) incumplidas.add('cuenta de GitHub del repositorio');
+    else if (!permitido) {
+      incumplidas.add(
+        'cuenta de GitHub del repositorio fuera de README, SECURITY y las notas de versión',
+      );
+    }
+  }
+  // En los archivos permitidos, el comando tiene que nombrar este repositorio y no otro.
+  if (permitido) {
+    for (const [, otra] of linea.matchAll(
+      /(?:--repo\s+|--signer-workflow\s+|github\.com\/)([A-Za-z0-9-]+)\/qatlas-app\b/g,
+    )) {
+      if ((otra ?? '').toLowerCase() !== dueno.toLowerCase()) {
+        incumplidas.add('otra cuenta en el comando del repositorio');
+      }
+    }
+  }
+  return [...incumplidas];
+}
+
 /** Archivos versionados y los nuevos sin ignorar, para detectarlo también antes de commitear. */
 function archivosDelRepo(): string[] {
   const salida = execFileSync(
@@ -248,7 +297,14 @@ describe('Datos personales en el repositorio', () => {
     equipo: os.hostname(),
   });
 
+  const dueno = duenoDelRepositorio();
+
   it('ningún archivo contiene rutas de usuario, emails ni datos de esta máquina', () => {
+    // Sin el dueño del repositorio no se puede revisar dónde aparece: falla cerrado.
+    expect(
+      dueno,
+      'no se pudo leer el dueño del repositorio (git remote get-url origin)',
+    ).toBeTruthy();
     const archivos = archivosDelRepo();
     expect(archivos.length).toBeGreaterThan(0);
 
@@ -266,6 +322,9 @@ describe('Datos personales en el repositorio', () => {
         archivo === 'package-lock.json' ? ubicacionesDelLockfile(lineas) : lineas.map(() => null);
       lineas.forEach((linea, i) => {
         for (const regla of reglasIncumplidas(linea, deMaquina, ubicaciones[i])) {
+          hallazgos.push(`${archivo}:${i + 1}: ${regla}`);
+        }
+        for (const regla of reglasDelRepositorio(archivo, linea, dueno)) {
           hallazgos.push(`${archivo}:${i + 1}: ${regla}`);
         }
       });
@@ -515,6 +574,32 @@ describe('Datos personales · el detector funciona', () => {
     );
     // Solo los .gif.
     expect(reglasDeGif('docs/x.png', maquina, () => conComentario(`ana@${CORREO}`))).toEqual([]);
+  });
+
+  it('la cuenta del repositorio: solo como <cuenta>/qatlas-app y solo en README, SECURITY y las notas', () => {
+    const cuenta = `${N}-ficticia`;
+    const comando = `gh attestation verify x.exe --repo ${cuenta}/qatlas-app`;
+    // Control: en los archivos permitidos, pasa.
+    for (const archivo of ['README.md', 'SECURITY.md', 'docs/versiones/0.1.0.md']) {
+      expect(reglasDelRepositorio(archivo, comando, cuenta)).toEqual([]);
+    }
+    expect(reglasDelRepositorio('docs/fase-2.md', comando, cuenta)).toEqual([
+      'cuenta de GitHub del repositorio fuera de README, SECURITY y las notas de versión',
+    ]);
+    expect(reglasDelRepositorio('README.md', `hecho por ${cuenta}`, cuenta)).toEqual([
+      'cuenta de GitHub del repositorio',
+    ]);
+    expect(
+      reglasDelRepositorio(
+        'README.md',
+        'gh attestation verify x.exe --repo otra/qatlas-app',
+        cuenta,
+      ),
+    ).toEqual(['otra cuenta en el comando del repositorio']);
+    // Sin la cuenta en el texto, nada (por ejemplo, la carpeta del checkout del runner).
+    expect(reglasDelRepositorio('x.ts', '/home/runner/work/qatlas-app/qatlas-app', cuenta)).toEqual(
+      [],
+    );
   });
 
   it('no confunde versiones de paquetes con emails', () => {
