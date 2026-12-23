@@ -222,6 +222,9 @@ privacidad) antes de cualquier cambio: es el requisito central del proyecto.
 - `.npmrc` tiene `ignore-scripts=true`. Si un paquete necesita su script de instalación, agregarlo a
   `scripts/allowed-install-scripts.mjs` con el motivo, previa consulta.
 - Cada dependencia nueva: justificarla y consultar antes de agregarla.
+- Nunca usar `npx` (ni `npm exec`, ni `dlx`) con un paquete que no esté en el lockfile: lo baja sin revisar. Para
+  correr TypeScript suelto, Vitest o los scripts del repo. Si hace falta otra herramienta, se consulta como una
+  dependencia nueva.
 - Si una decisión implica un tradeoff de seguridad, explicarlo y esperar respuesta. Nunca relajar un
   control para "hacer que funcione".
 - Datos personales: el repo es público. En ningún archivo versionado, mensaje de commit, test, fixture,
