@@ -43,6 +43,7 @@ export async function lanzarApp(
 ): Promise<{ app: ElectronApplication; page: Page; diagnostico: string[] }> {
   mkdirSync(carpeta, { recursive: true });
   let app: ElectronApplication;
+  const inicio = performance.now();
   try {
     app = await electron.launch({
       timeout: LIMITE_LANZAMIENTO_MS,
@@ -63,6 +64,7 @@ export async function lanzarApp(
     });
   } catch (error) {
     // El mensaje original lleva la ruta del ejecutable y la línea de comandos: no se muestra.
+    console.log(`[lanzamiento] falló a los ${String(Math.round(performance.now() - inicio))} ms`);
     for (const linea of registroDeLanzamiento(
       error instanceof Error ? error.message : String(error),
     )) {
@@ -82,5 +84,11 @@ export async function lanzarApp(
       console.log(linea);
     }
   });
-  return { app, page: await app.firstWindow(), diagnostico };
+  const lanzada = performance.now();
+  const page = await app.firstWindow();
+  // Cuánto tarda cada lanzamiento, sin rutas: para ver si el primero de cada parte es más lento (ADR 044).
+  console.log(
+    `[lanzamiento] lista en ${String(Math.round(lanzada - inicio))} ms, primera ventana en ${String(Math.round(performance.now() - inicio))} ms`,
+  );
+  return { app, page, diagnostico };
 }
