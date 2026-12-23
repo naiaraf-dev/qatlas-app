@@ -46,6 +46,19 @@ leía (fallaba cerrado con «formato .gif sin revisar»).
   dibujado cuando se capturaba, y el OCR solo encontraba el nombre de usuario (una palabra común que también
   aparece en el sitio de prueba). Ahora se espera a que se vea y a dos cuadros de animación, y el usuario genérico
   no cuenta: el control pasa porque lee las rutas.
+- El primer run en el CI (GIF del README #1) falló cerrado por un falso positivo: la carpeta temporal del runner de
+  Windows, normalizada sin separadores, queda en 6 caracteres, y con la tolerancia de 2 «Tienda Demo» la contenía.
+  Ahora una ruta que normalizada tiene menos de `LARGO_RUTA_CORTA` (16) caracteres se compara solo conservando sus
+  separadores, y «#» (la barra) y «1» (una barra leída como l, I o 1) cuentan como iguales. Una ruta larga se compara
+  como antes y, además, con sus separadores: así se encuentra aunque el OCR lea cada barra como l, que antes eran
+  caracteres de más. Ninguna ruta sale de la lista ni se sube el largo mínimo.
+  - **El corte, medido:** rutas armadas con palabras comunes de rutas, contra los textos de la interfaz. La comparación
+    de antes dio falsos positivos hasta 13 caracteres (de 15 de 15 rutas con 6 a 1 de 1612 con 13) y ninguno de 14 en
+    adelante en la muestra (80 por largo, hasta 20). 16 es 13 más un margen. Con separadores, quedó un caso con 6
+    caracteres (1 de 15), al juntar textos de varias pantallas.
+  - Controles en `security-tests/ocr-rutas.test.ts`: «Tienda Demo» se marcaba con la comparación de antes y ahora no;
+    una ruta corta y una larga se siguen encontrando con las barras leídas como |, l, 1 o I, con la otra barra, con
+    dos letras mal leídas y sin un separador.
 
 ## Consecuencias
 
