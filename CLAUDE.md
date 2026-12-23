@@ -122,6 +122,8 @@ privacidad) antes de cualquier cambio: es el requisito central del proyecto.
 - `@qatlas/importers` (y sus subpaths) va en `WORKSPACE_PACKAGES` de `electron.vite.config.ts`: un paquete nuevo
   del monorepo que falta ahí queda externo, y la app no arranca.
 - Un script de medición que corre en Electron se lanza con `scripts/medir-en-electron.mjs` (sin el cartel de error).
+- La ruta del Electron de desarrollo sale solo de `rutaElectron()` (`scripts/ruta-electron.mjs`), nunca de
+  `require('electron')`: su `index.js` lo baja si falta, por fuera de `setup:native`. Un test lo verifica.
 - Una exportación nunca recibe ni devuelve una ruta: el destino lo elige `destinos.elegir` en el proceso principal,
   con el aviso de carpeta sincronizada, y `exportacion` guarda qué salió, nunca dónde. Lo exportado se arma desde lo
   guardado (redactado); todo texto de la persona pasa por la redacción al guardar y al copiar.

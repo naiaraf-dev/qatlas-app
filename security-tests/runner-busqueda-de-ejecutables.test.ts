@@ -39,6 +39,7 @@ import {
   ARGUMENTO_PERFIL,
   carpetaPerfilDeArgumentos,
 } from '../packages/runner/src/motor/argumentos';
+import { rutaElectron } from '../scripts/ruta-electron.mjs';
 
 const requerir = createRequire(import.meta.url);
 const APOYO = path.join(import.meta.dirname, 'apoyo', 'forzar-taskkill.mjs');
@@ -162,8 +163,8 @@ describe.runIf(process.platform === 'win32')(
       // Nunca se saltea: si falta lo que necesita, falla.
       if (!existsSync(csc))
         throw new Error('falta el compilador de C# de Windows (.NET Framework)');
-      electron = requerir('electron') as string;
-      if (!existsSync(electron)) throw new Error('falta Electron: npm run setup:native');
+      // Sin pasar por el index.js de electron, que lo bajaría si falta (falla con setup:native).
+      electron = rutaElectron();
       chromium = (
         requerir('playwright-core') as typeof import('playwright-core')
       ).chromium.executablePath();
