@@ -12,10 +12,10 @@
  * Mira la carpeta que usa Playwright (`PLAYWRIGHT_BROWSERS_PATH`), venga de una descarga o de la caché
  * del CI: lo restaurado de la caché se verifica igual (ADR 044).
  */
-import { createHash } from 'node:crypto';
-import { createReadStream, lstatSync, readdirSync, readFileSync } from 'node:fs';
+import { lstatSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { carpetaDelNavegador, hashDeCarpeta } from './inventario-carpeta.mjs';
 
 const raiz = path.resolve(import.meta.dirname, '..');
 const require = createRequire(path.join(raiz, 'packages/runner/package.json'));
@@ -27,45 +27,6 @@ const REGISTRO =
   indiceRegistro >= 0
     ? path.resolve(process.argv[indiceRegistro + 1] ?? '')
     : path.join(raiz, 'scripts/navegador-hashes.json');
-// Los escribe Playwright al instalar: cambian en cada equipo.
-const SIN_CONTENIDO_PROPIO = new Set(['INSTALLATION_COMPLETE', 'DEPENDENCIES_VALIDATED']);
-
-/** La carpeta `chromium-<revisión>` del ejecutable. */
-function carpetaDelNavegador(ejecutable) {
-  const partes = ejecutable.split(path.sep);
-  const indice = partes.findIndex((parte) => /^chromium-\d+$/.test(parte));
-  if (indice === -1) throw new Error('No se reconoce la carpeta del navegador.');
-  return { carpeta: partes.slice(0, indice + 1).join(path.sep), revision: partes[indice] };
-}
-
-function hashDeArchivo(ruta) {
-  return new Promise((resolver, rechazar) => {
-    const hash = createHash('sha256');
-    createReadStream(ruta)
-      .on('data', (trozo) => hash.update(trozo))
-      .on('end', () => {
-        resolver(hash.digest('hex'));
-      })
-      .on('error', rechazar);
-  });
-}
-
-/** Hash de nombres relativos y contenidos, en un orden fijo: no depende de rutas ni de fechas. */
-async function hashDeCarpeta(carpeta) {
-  const archivos = readdirSync(carpeta, { recursive: true })
-    .map((nombre) => nombre.replaceAll('\\', '/'))
-    .filter((nombre) => {
-      const ruta = path.join(carpeta, nombre);
-      return lstatSync(ruta).isFile() && !SIN_CONTENIDO_PROPIO.has(path.basename(nombre));
-    })
-    .sort();
-  const total = createHash('sha256');
-  for (const nombre of archivos) {
-    total.update(`${nombre}\0${await hashDeArchivo(path.join(carpeta, nombre))}\n`);
-  }
-  return total.digest('hex');
-}
-
 const plataforma = `${process.platform}-${process.arch}`;
 const ejecutable = chromium.executablePath();
 let ubicacion;
