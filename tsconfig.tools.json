@@ -4,5 +4,10 @@
     "types": ["node"],
     "lib": ["ES2023", "DOM"]
   },
-  "include": ["vitest.config.ts", "playwright.config.ts", "e2e/**/*.ts"]
+  "include": [
+    "vitest.config.ts",
+    "playwright.config.ts",
+    "playwright.recorrido.config.ts",
+    "e2e/**/*.ts"
+  ]
 }
