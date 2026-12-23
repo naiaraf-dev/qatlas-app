@@ -3,7 +3,7 @@ import { rm } from 'node:fs/promises';
 import path from 'node:path';
 import { utilityProcess } from 'electron';
 import { MensajeDelRunner } from '@qatlas/runner';
-import { carpetaPerfil, entornoMinimo, variablesDePantalla } from './perfiles';
+import { carpetaDeTrabajo, carpetaPerfil, entornoMinimo, opcionesDelRunner } from './perfiles';
 import { conectarProxy } from './proxy-proceso';
 import type { LanzadorDeProcesos, ProcesoRunner } from './servicio';
 
@@ -27,6 +27,8 @@ export function crearLanzador({
         utilityProcess.fork(path.join(carpetaCompilada, 'proceso-proxy.js'), [], {
           serviceName: 'qatlas-proxy',
           stdio: 'ignore',
+          // La carpeta de la instalación, no la de donde se abrió la app (perfiles.ts).
+          cwd: carpetaDeTrabajo(process.execPath),
           env: entornoMinimo(process.env, {}),
         }),
         datos,
@@ -37,21 +39,26 @@ export function crearLanzador({
     iniciarRunner: (ejecucionId) => {
       const perfil = carpetaPerfil(carpetaDatos, ejecucionId);
       mkdirSync(perfil, { recursive: true, mode: 0o700 });
-      const hijo = utilityProcess.fork(path.join(carpetaCompilada, 'proceso-runner.js'), [], {
-        serviceName: 'qatlas-runner',
-        stdio: 'ignore',
-        // Lo que el navegador escriba con una ruta relativa cae en el perfil, y se borra con él.
-        cwd: perfil,
-        env: entornoMinimo(process.env, {
-          // La ventana del login asistido, en Linux (ADR 028). Solo el runner.
-          ...variablesDePantalla(process.env, process.platform),
-          // Playwright crea ahí el perfil y sus archivos: nada va al temporal del sistema (ADR 018).
-          TEMP: perfil,
-          TMP: perfil,
-          TMPDIR: perfil,
-          ...(rutaNavegadores ? { PLAYWRIGHT_BROWSERS_PATH: rutaNavegadores } : {}),
-        }),
+      // Carpeta de trabajo en la instalación, el perfil como argumento, y en Windows ComSpec, PATH fijo y
+      // NoDefaultCurrentDirectoryInExePath: ningún ejecutable se busca en una carpeta escribible (perfiles.ts).
+      // Si SystemRoot no valida, opcionesDelRunner falla y el runner no arranca.
+      const opciones = opcionesDelRunner({
+        perfil,
+        ejecutable: process.execPath,
+        origen: process.env,
+        plataforma: process.platform,
+        rutaNavegadores,
       });
+      const hijo = utilityProcess.fork(
+        path.join(carpetaCompilada, 'proceso-runner.js'),
+        opciones.argumentos,
+        {
+          serviceName: 'qatlas-runner',
+          stdio: 'ignore',
+          cwd: opciones.cwd,
+          env: opciones.env,
+        },
+      );
       const oyentesDeSalida: (() => void)[] = [];
       let salio = false;
       hijo.once('exit', () => {

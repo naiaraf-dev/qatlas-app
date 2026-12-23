@@ -163,3 +163,10 @@ documentado en `docs/seguridad/dependencias.md`.
   así que cambia al subir Playwright; solo se cambia con el consentimiento de la autora, como los demás registros.
   La guardia, además, registra las opciones de cada llamada (solo las que empiezan con `-`, con toda ruta, suelta o
   pegada como en `-o<ruta>`, cambiada por `<ruta>`) y el armado las imprime: así queda a la vista qué recibe 7-Zip.
+- **2026-12-23, carpeta instalada protegida.** La carpeta de la instalación pasa a ser la carpeta de trabajo del
+  runner, del proxy y del importador (ADR 017, «Ejecutables buscados por nombre»). La prueba «carpeta-protegida» lee
+  su lista de permisos por SID (los nombres cambian con el idioma) y falla si puede escribir alguien fuera de SYSTEM,
+  Administradores, TrustedInstaller y Propietario creador: ni los usuarios comunes ni la cuenta de quien instaló.
+  Su control, «control-carpeta-escribible», crea una carpeta en el temporal, les da a los Usuarios permiso de
+  modificar y tiene que detectar a los dos. Los jobs que instalan corren además «busqueda-de-ejecutables», el
+  control positivo con ejecutables falsos.

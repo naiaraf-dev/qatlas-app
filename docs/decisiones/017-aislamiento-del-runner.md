@@ -26,12 +26,36 @@ Es separación de memoria, **no un sandbox del sistema operativo**.
   y su control muestra que lo vería si se apagara. En el CI de Linux hace falta permitir los espacios de nombres sin
   privilegios, que Ubuntu 24.04 restringe: se ajusta la máquina del CI, nunca se apaga el sandbox.
 - **Un runner por ejecución,** que termina al final. Es la única limpieza real de su memoria.
-- **Entorno cerrado:** una lista explícita de variables. `stdio: 'ignore'`, y el directorio de trabajo dentro del perfil.
+- **Entorno cerrado:** una lista explícita de variables y `stdio: 'ignore'`. La carpeta de trabajo es la de la
+  instalación, y el perfil llega como argumento (ver «Ejecutables buscados por nombre»).
 - **Sin claves por construcción:** el mensaje tiene un esquema estricto, sin lugar para ellas, y el paquete no depende
   de `@qatlas/crypto` ni de `@qatlas/db`. Un test lo verifica.
 - **Sin red propia:** Playwright habla con Chromium por un pipe. El agente de Node niega todo, con una lista vacía.
 - **Test estático:** el código del motor no puede importar módulos de red, `electron` ni `child_process`, ni usar
   `fetch`. `playwright-core` los usa internamente; nuestro código, no.
+
+### Ejecutables buscados por nombre
+
+En Windows, cuando un Chromium no cierra solo, `playwright-core` lo cierra con `taskkill /pid N /T /F` y
+`shell: true`: el runner lanza `cmd`, y `cmd` lanza `taskkill`. El PID es un número, así que no hay inyección; pero
+los dos se buscaban por nombre. Antes, el runner no tenía `ComSpec` y su carpeta de trabajo era el perfil, en la
+carpeta de datos: un `cmd.exe` o un `taskkill.exe` puesto ahí, o en una carpeta del usuario en el `PATH`, se
+ejecutaba dentro de QAtlas. Se reprodujo con ejecutables falsos.
+
+Cuatro capas, cada una suficiente para lo que cubre (`opcionesDelRunner`, `perfiles.ts`):
+
+- **`ComSpec`** con `%SystemRoot%\System32\cmd.exe`: Node lanza ese `cmd` por su ruta, sin buscarlo.
+- **`NoDefaultCurrentDirectoryInExePath=1`:** ni Node (libuv) ni `cmd` buscan en la carpeta de trabajo. Se
+  comprobó que los dos la respetan.
+- **`PATH` fijo:** solo `System32` y la carpeta de Windows, sin las carpetas del usuario.
+- **Carpeta de trabajo en la instalación:** el instalador es por máquina y no deja cambiar la carpeta (ADR 051), así
+  que queda en `Program Files`. El job de Windows comprueba que solo escriben SYSTEM, Administradores, TrustedInstaller
+  y Propietario creador («carpeta-protegida», con su control). El perfil pasa como `--qatlas-perfil=<ruta>`, que el
+  runner exige único, absoluto y normalizado; antes salía de `process.cwd()`.
+
+`SystemRoot` tiene que tener la forma `X:\Windows`, como para `reg.exe`. Si no, el runner no arranca y la
+ejecución falla (`runner-caido`). El proxy y el importador no lanzan procesos, pero también trabajan en la carpeta
+de la instalación, para no depender de desde dónde se abrió la app.
 
 ### El secreto
 
@@ -83,3 +107,8 @@ QAtlas no puede saberlo.
 `e2e/ejecuciones.e2e.ts`. El entorno lo prueba una sonda, no el runner mismo; el runner recibe su entorno de
 `entornoMinimo`, con su test propio. En Linux, el runner suma solo `DISPLAY`, `XAUTHORITY` y `WAYLAND_DISPLAY`,
 para la ventana del login asistido (ADR 028).
+
+Las búsquedas por nombre las prueba `security-tests/runner-busqueda-de-ejecutables.test.ts`, en Windows (`check`
+y los jobs del instalador): con ejecutables falsos compilados en el momento, fuerza el `taskkill` de
+`playwright-core`. Con las opciones de antes, cada uno de los cuatro lugares hace aparecer su marca; cada capa sola
+impide la de lo que cubre; y con las opciones reales, ninguna, aunque la carpeta de trabajo fuera escribible.

@@ -103,6 +103,12 @@ privacidad) antes de cualquier cambio: es el requisito central del proyecto.
 - El proceso principal lanza un solo proceso: `reg.exe`, para leer el firewall (`main/security/firewall.ts`):
   ruta de `SystemRoot` validada, argumentos constantes, entorno fijo, sin shell. Un test prohíbe `child_process`
   en cualquier otro archivo del principal, del preload o de la interfaz.
+- El runner no lanza procesos por su cuenta, pero `playwright-core` sí: en Windows, al cerrar un Chromium a la fuerza,
+  `cmd` y `taskkill`. El runner se lanza solo con `opcionesDelRunner` (`ejecuciones/perfiles.ts`): carpeta de trabajo
+  en la instalación, el perfil como argumento (`--qatlas-perfil=`), y en Windows `ComSpec` y `PATH` fijos desde un
+  `SystemRoot` validado y `NoDefaultCurrentDirectoryInExePath`. El proxy y el importador también trabajan en la carpeta
+  de la instalación. Nunca un proceso de la app con su carpeta de trabajo en una carpeta escribible (perfil, datos,
+  temporal). `runner-busqueda-de-ejecutables.test.ts` lo prueba con ejecutables falsos, capa por capa (ADR 017).
 - La contraseña de un paquete nunca viaja a la interfaz: la muestra el proceso principal (`mostrarContrasena`) y
   ninguna respuesta del IPC la trae. Lo que llega de afuera se abre solo en `packages/importers` (proceso aislado):
   ese código no importa red, archivos, procesos, `electron`, la base ni Argon2id (un test lo verifica, transitivo).

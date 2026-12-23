@@ -46,6 +46,12 @@ Estados: **cumple** (con test), **cumple, sin test propio** (pendiente de test, 
   sin shell; `windowsHide`. Si un perfil está apagado o no se puede comprobar, la app avisa. Lo prueban
   `firewall.test.ts` (también que ningún otro archivo del principal, del preload ni de la interfaz toque
   `child_process`) y TS-08.
+- **Procesos que lanza el runner:** solo `playwright-core`, y en Windows, al cerrar un Chromium a la fuerza, `cmd` y
+  `taskkill`. Nunca se buscan en una carpeta escribible: `ComSpec` fijo, `NoDefaultCurrentDirectoryInExePath`,
+  `PATH` de sistema y la carpeta de trabajo en la instalación (también la del proxy y la del importador); el perfil va
+  como argumento. Lo prueba `runner-busqueda-de-ejecutables.test.ts` con ejecutables falsos, capa por capa, y el job
+  de Windows comprueba que en la carpeta instalada solo escriben SYSTEM, Administradores, TrustedInstaller y
+  Propietario creador (E-61, ADR 017).
 
 ## Pendientes
 

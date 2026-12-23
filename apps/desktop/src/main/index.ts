@@ -361,7 +361,7 @@ async function cargarServicios(): Promise<{
   const { ServicioPaquetes: Paquetes } = await import('./paquetes/servicio');
   const { elegirPaqueteNativo } = await import('./paquetes/dialogos');
   const { LIMITES_IMPORTADOR, supervisar } = await import('./paquetes/aislado');
-  const { entornoMinimo } = await import('./ejecuciones/perfiles');
+  const { carpetaDeTrabajo, entornoMinimo } = await import('./ejecuciones/perfiles');
   const paquetes = new Paquetes({
     boveda,
     proyectos,
@@ -374,6 +374,8 @@ async function cargarServicios(): Promise<{
         utilityProcess.fork(path.join(import.meta.dirname, 'proceso-importador.js'), [], {
           serviceName: 'qatlas-importador',
           stdio: 'ignore',
+          // La carpeta de la instalación, no la de donde se abrió la app (perfiles.ts).
+          cwd: carpetaDeTrabajo(process.execPath),
           env: entornoMinimo(process.env, {}),
           execArgv: ['--max-old-space-size=512'],
         }),

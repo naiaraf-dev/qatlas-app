@@ -7,3 +7,4 @@ export {
   puertosLocalesPermitidos,
   type PoliticaDeRed,
 } from './red/reglas';
+export { ARGUMENTO_PERFIL } from './motor/argumentos';

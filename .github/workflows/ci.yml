@@ -346,7 +346,8 @@ jobs:
           } catch { $motivo = 'no se pudo lanzar el instalador' }
           node scripts/probar-instalado.mjs registrar instalacion $codigo $motivo
           if ($codigo -ne 0) { exit 1 }
-      # Fuses, contenido, navegador registrado y la regla de firewall (D7): cada una por su cuenta.
+      # Fuses, contenido, carpeta protegida (solo escriben SYSTEM, Administradores, TrustedInstaller y
+      # Propietario creador; con su control), navegador registrado y la regla de firewall (D7): cada una por su cuenta.
       - if: ${{ !cancelled() && steps.iniciar.outcome == 'success' }}
         run: node scripts/probar-instalado.mjs instalado "$INSTALADO"
       # D10: con un puerto de depuración fijo, sondeado sin pausa mientras la app vive, el puerto nunca
@@ -356,6 +357,14 @@ jobs:
         run: node scripts/probar-instalado.mjs depuracion "$INSTALADO/QAtlas.exe" rechaza --prueba depuracion-instalado
       - if: ${{ !cancelled() && steps.iniciar.outcome == 'success' }}
         run: node scripts/probar-instalado.mjs depuracion node_modules/electron/dist/electron.exe acepta --prueba control-electron-dev
+      # El runner no busca cmd ni taskkill en una carpeta escribible: el control positivo con ejecutables falsos,
+      # cada capa por separado (runner-busqueda-de-ejecutables.test.ts). Con Electron y el navegador de preparar-e2e.
+      - name: Búsqueda de ejecutables del runner
+        if: ${{ !cancelled() && steps.iniciar.outcome == 'success' }}
+        run: |
+          codigo=0
+          npx vitest run security-tests/runner-busqueda-de-ejecutables.test.ts || codigo=$?
+          node scripts/probar-instalado.mjs registrar busqueda-de-ejecutables "$codigo"
       # D9: la copia con solo la fuse de inspección encendida acepta la depuración (el control) y el
       # smoke corre sobre ella.
       - if: ${{ !cancelled() && steps.iniciar.outcome == 'success' }}

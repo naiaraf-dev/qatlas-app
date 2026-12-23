@@ -791,7 +791,14 @@ export class ServicioEjecuciones {
     // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
     if (enCurso.terminada) return null;
 
-    const runner = this.lanzador.iniciarRunner(enCurso.id);
+    let runner: ProcesoRunner;
+    try {
+      runner = this.lanzador.iniciarRunner(enCurso.id);
+    } catch {
+      // Por ejemplo, SystemRoot sin la forma esperada (perfiles.ts): sin el runner, la ejecución falla.
+      this.finalizar(enCurso, 'fallida', 'runner-caido');
+      return null;
+    }
     enCurso.runner = runner;
     runner.alMensaje((mensaje) => {
       this.alMensajeDelRunner(enCurso, mensaje);

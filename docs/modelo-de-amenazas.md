@@ -43,6 +43,11 @@ funcionalidad nueva (checklist de versión, ítem 10).
   parámetros); entorno mínimo y fijo (solo `SystemRoot`), sin shell, oculto, con límite de tiempo y de
   salida. Solo lee: si algo falla, dice «no se pudo comprobar», nunca «encendido» (E-60). Un test exige que
   ningún otro archivo del proceso principal toque `child_process`.
+- **Lo que puede lanzar el runner** (no nuestro código, sino `playwright-core`): el Chromium registrado, por su
+  ruta, y en Windows, al cerrarlo a la fuerza, `cmd` y `taskkill` (`shell: true`, con el PID como único dato).
+  Ninguno de los dos se busca en una carpeta escribible: `ComSpec` fijo, `NoDefaultCurrentDirectoryInExePath`,
+  `PATH` solo con `System32` y la carpeta de Windows, y la carpeta de trabajo en la instalación, donde los usuarios
+  comunes no escriben (E-61, ADR 017). El proxy y el importador no lanzan procesos.
 - **Los archivos de entrada son hostiles por defecto** (Excel, logs, paquetes): se procesan en un
   proceso aislado, sin claves ni red.
 
@@ -184,6 +189,7 @@ principal y lo que le llega al servidor de prueba: no es una captura del sistema
 | E-58 | El reporte de ejecución en HTML pide recursos o ejecuta código al abrirse                                                                                 | Divulgación  | Un solo archivo sin JavaScript, CSP default-src none, fuentes incrustadas, URLs como texto; E2E que lo abre sin red con control positivo (ADR 049)                                                                                                                                                                                                                                                                                                              | Mitigada                                     |
 | E-59 | Con la máquina lenta, la captura se toma sin saber qué tapar, o con las máscaras de otra página                                                           | Divulgación  | Sin respuesta a tiempo, sin lectura del texto o con la captura fallida, no hay captura (falla cerrado): se registra sin la URL y la ejecución la informa como omitida. Cada respuesta lleva el número del pedido y una tardía se descarta. Unitario de la carrera (falla sin el número) y E2E con la respuesta cortada y tardía, con OCR, testigo y control                                                                                                     | Mitigada                                     |
 | E-60 | El firewall de Windows apagado anula la regla de entrada del navegador de pruebas, sin que la persona lo sepa; o leerlo abre un camino para ejecutar algo | Elevación    | La app lee el estado con `reg.exe` (ruta de `SystemRoot` validada, argumentos constantes, entorno fijo, sin shell) y avisa en Inicio y en Privacidad si un perfil está apagado o si no se pudo comprobar; las directivas de grupo mandan; `firewall.test.ts` y TS-08, con controles. No sabe qué perfil está activo: avisa por cualquiera                                                                                                                       | Mitigada                                     |
+| E-61 | Un `cmd.exe` o `taskkill.exe` puesto en el perfil, la carpeta de trabajo o el PATH corre en el runner cuando Playwright fuerza el cierre de Chromium      | Elevación    | `ComSpec` fijo, `NoDefaultCurrentDirectoryInExePath`, `PATH` de sistema y carpeta de trabajo en la instalación (`opcionesDelRunner`); con `SystemRoot` inválido no arranca. `runner-busqueda-de-ejecutables.test.ts` prueba cada capa sola con ejecutables falsos, con su control; el job de Windows mira quién escribe en la carpeta instalada                                                                                                                 | Mitigada                                     |
 
 ## Limitaciones aceptadas del paquete crypto
 

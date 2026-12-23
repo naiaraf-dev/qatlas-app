@@ -49,3 +49,10 @@ export function resumenDePruebas(
   resultados: Resultado[],
   conjunto: keyof typeof CONJUNTOS,
 ): { ok: boolean; lineas: string[] };
+export const PUEDEN_ESCRIBIR: Record<string, string>;
+export const USUARIOS_COMUNES: Record<string, string>;
+export const DERECHOS_DE_ESCRITURA: number;
+export function problemasDeEscritura(entradas: unknown): string[];
+export const COMANDO_DE_PERMISOS: string;
+export function leerPermisos(carpeta: string): unknown[];
+export function controlCarpetaEscribible(): string[];

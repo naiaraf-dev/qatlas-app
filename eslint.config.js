@@ -82,6 +82,7 @@ export default tseslint.config(
       'scripts/**',
       'apps/sandbox-site/**',
       'e2e/fixtures/**',
+      'security-tests/apoyo/**',
       '**/*.config.{js,ts,mjs}',
     ],
     languageOptions: { globals: globals.node },
