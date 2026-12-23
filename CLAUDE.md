@@ -99,7 +99,10 @@ privacidad) antes de cualquier cambio: es el requisito central del proyecto.
   de procesos (ADR 051); argon2 y SQLCipher compilados desde el tarball (ADR 007); fuses y rechazo de la
   depuración remota; regla de firewall y aviso de firewall apagado; avisos de terceros; navegador empaquetado y
   verificado por la app; workflow de versión sin firma (D15); job de Windows que instala y prueba.
-- Próximo: semana 10b (ver los pendientes de abajo y `docs/fase-2.md`).
+- Fase 1, semana 10b terminada: README con el GIF generado en el CI (ADR 052), SECURITY.md, notas de la 0.1.0
+  (`docs/versiones/0.1.0.md`) con el checklist del Anexo B y `docs/fase-2.md` con cada pendiente. **La fase 1 está
+  cerrada** (versión 0.1.0, Windows x64); el tag y la release los hace la autora.
+- Próximo: la fase 2 (`docs/fase-2.md`).
 - El proceso principal lanza un solo proceso: `reg.exe`, para leer el firewall (`main/security/firewall.ts`):
   ruta de `SystemRoot` validada, argumentos constantes, entorno fijo, sin shell. Un test prohíbe `child_process`
   en cualquier otro archivo del principal, del preload o de la interfaz.
@@ -119,6 +122,8 @@ privacidad) antes de cualquier cambio: es el requisito central del proyecto.
 - `@qatlas/importers` (y sus subpaths) va en `WORKSPACE_PACKAGES` de `electron.vite.config.ts`: un paquete nuevo
   del monorepo que falta ahí queda externo, y la app no arranca.
 - Un script de medición que corre en Electron se lanza con `scripts/medir-en-electron.mjs` (sin el cartel de error).
+- La ruta del Electron de desarrollo sale solo de `rutaElectron()` (`scripts/ruta-electron.mjs`), nunca de
+  `require('electron')`: su `index.js` lo baja si falta, por fuera de `setup:native`. Un test lo verifica.
 - Una exportación nunca recibe ni devuelve una ruta: el destino lo elige `destinos.elegir` en el proceso principal,
   con el aviso de carpeta sincronizada, y `exportacion` guarda qué salió, nunca dónde. Lo exportado se arma desde lo
   guardado (redactado); todo texto de la persona pasa por la redacción al guardar y al copiar.
@@ -168,7 +173,7 @@ privacidad) antes de cualquier cambio: es el requisito central del proyecto.
 - Cada tabla nueva con `proyecto_id` va en `TABLAS_DE_PROYECTO` (un test lo verifica), y un canal IPC
   nuevo queda bloqueado con la bóveda bloqueada salvo que se agregue a `CANALES_SIN_BOVEDA`.
 - La auditoría guarda solo IDs y nombres de campos (ADR 015).
-- Pendientes de la semana 10b: lo que sigue del plan de 10 (D13, D14 y el cierre de la fase 1). La firma del
+- Pendientes al cerrar la fase 1 (cada uno con su test o su borrador de issue en `docs/fase-2.md`). La firma del
   instalador y del Chromium empaquetado espera un certificado (D15, `FIRMA = null`): activarla registra el
   hash de `signtool`. En Linux, el sandbox de Chromium necesita configuración (en CI se usa `sysctl`): si
   algún día se distribuye para Linux, resolverlo en el instalador sin relajar la seguridad del equipo del
@@ -232,13 +237,19 @@ privacidad) antes de cualquier cambio: es el requisito central del proyecto.
     `security-tests/emails-de-terceros.json` (el email público de un autor en el aviso `"deprecated"` del
     lockfile). **Nunca agregar, cambiar ni sacar un par sin el consentimiento explícito de la autora**, aunque
     el CI falle por un email nuevo: se propone el par y se espera.
+  - La cuenta de GitHub del repositorio solo aparece como `<cuenta>/qatlas-app`, en el comando que verifica el
+    instalador, en README.md, SECURITY.md y `docs/versiones/*.md` (`ARCHIVOS_CON_EL_REPOSITORIO`). **Nunca sumar
+    archivos a esa lista sin el consentimiento explícito de la autora.**
+  - El GIF del README se genera solo en el CI (`readme-gif.yml`, ADR 052): nunca en un equipo, y se commitea
+    recién después de verificar su atestación con `gh attestation verify`.
 
 ## Reglas de Git (no negociables)
 
 - Nunca hacer push, pull ni fetch de remotos, merge a `develop` o `main`, force push ni borrar ramas
   remotas. Eso lo hace la autora. Claude solo commitea en local.
 - `gh` solo para leer: runs del CI (`gh run list`, `gh run view`, `gh run view --log-failed`) y PR
-  (`gh pr list`, `gh pr view`, `gh pr diff`). Cualquier acción que cambie algo en GitHub la hace la autora.
+  (`gh pr list`, `gh pr view`, `gh pr diff`), y `gh attestation verify` para verificar un archivo que la autora
+  bajó de un run. Cualquier acción que cambie algo en GitHub la hace la autora.
 - Ramas: siempre `feat/[funcionalidad-modulo]`, creadas desde `develop` (ej.: `feat/boveda-db`,
   `feat/escaneo-runner`, `feat/importacion-excel`).
 - Nunca commitear en `main` ni en `develop`.

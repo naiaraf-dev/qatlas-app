@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import type { _electron, ElectronApplication, Page } from '@playwright/test';
 import { chromium } from 'playwright-core';
+import { rutaElectron } from '../scripts/ruta-electron.mjs';
 import { CARPETA_DE_LA_APP } from './carpeta-de-prueba';
 import { registroDeLanzamiento } from './registro-lanzamiento';
 
@@ -19,7 +20,8 @@ function rutaNavegadores(): string {
 
 /**
  * `QATLAS_E2E_EJECUTABLE`: en el job de Windows del CI, la copia de QAtlas instalado con la fuse de
- * inspección encendida (D9). Sin ella, el Electron de desarrollo con la app compilada.
+ * inspección encendida (D9). Sin ella, el Electron de desarrollo con la app compilada, con la ruta de
+ * `rutaElectron()`: si no se la pasamos, Playwright carga el `index.js` de electron, que lo baja si falta.
  */
 const EJECUTABLE = process.env.QATLAS_E2E_EJECUTABLE;
 
@@ -44,7 +46,7 @@ export async function lanzarApp(
   try {
     app = await electron.launch({
       timeout: LIMITE_LANZAMIENTO_MS,
-      ...(EJECUTABLE ? { executablePath: EJECUTABLE } : {}),
+      executablePath: EJECUTABLE ?? rutaElectron(),
       args: [
         ...(EJECUTABLE ? [] : [APP_DIR]),
         `--user-data-dir=${path.join(carpeta, CARPETA_DE_LA_APP)}`,

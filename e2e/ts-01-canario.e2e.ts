@@ -16,9 +16,10 @@
  * la ventana del asistido. La app no tiene ningún comportamiento especial para tests.
  */
 import { randomUUID } from 'node:crypto';
-import { readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
+import { chromium } from 'playwright-core';
 import type { TextoRedactado } from '@qatlas/redaction';
 import {
   HOST_IDP,
@@ -37,6 +38,12 @@ import {
   enTexto as enTextoDe,
   type AppEnProceso,
 } from './app-en-proceso';
+import {
+  carpetaDelNavegador,
+  diferencias,
+  inventarioDeCarpeta,
+  logsDeChromium,
+} from '../scripts/inventario-carpeta.mjs';
 import { vigilarEntorno } from './entorno';
 import { contiene, crearOcr, esperarSinSecretos, leerTodas } from './ocr';
 import { vigilarProcesos } from './procesos';
@@ -160,6 +167,9 @@ test(
   async () => {
     const raiz = crearCarpetaDePrueba();
     let abierta: AppEnProceso | undefined;
+    // La carpeta del navegador, antes: Chromium no tiene que dejar nada ahí (un log fuera del perfil, ADR 018).
+    const navegador = carpetaDelNavegador(chromium.executablePath()).carpeta;
+    const navegadorAntes = await inventarioDeCarpeta(navegador);
     try {
       await conConsolaCapturada(async (logs) => {
         await conTemporal(path.join(raiz, 'tmp'), async () => {
@@ -285,6 +295,19 @@ test(
             ),
             logs: enTexto(logs.join('\n')),
           };
+          // La carpeta del navegador, igual que antes (control: inventario-carpeta.test.ts). Si algo
+          // apareció o cambió, se nombra, y si trae el canario, también.
+          const cambios = diferencias(navegadorAntes, await inventarioDeCarpeta(navegador));
+          lugares['carpeta del navegador'] = [
+            ...cambios.nuevos.map((n) => `nuevo: ${n}`),
+            ...cambios.faltan.map((n) => `falta: ${n}`),
+            ...cambios.cambiados.map((n) => `cambiado: ${n}`),
+            ...[...cambios.nuevos, ...cambios.cambiados]
+              .filter((n) => enTexto(readFileSync(path.join(navegador, n), 'latin1')).length > 0)
+              .map((n) => `con el canario: ${n}`),
+          ];
+          // Ningún log de Chromium en la carpeta de la prueba: el del perfil se borró con él.
+          lugares['logs de Chromium fuera del perfil'] = logsDeChromium(raiz);
           // Las evidencias (semana 7b), descifradas como las recibe la interfaz: HAR, traza y snapshots
           // como texto, y las capturas leídas con OCR.
           const { textos: deEvidencias, capturas } = await evidenciasDeTodas(app, [
@@ -307,6 +330,8 @@ test(
           lugares['capturas (OCR)'] = [];
           expect(lugares).toEqual({
             archivos: [],
+            'carpeta del navegador': [],
+            'logs de Chromium fuera del perfil': [],
             'base descifrada': [],
             interfaz: [],
             logs: [],

@@ -1,0 +1,113 @@
+# El GIF del README (D13). Solo a mano (workflow_dispatch), lo lanza la autora.
+#
+# - Arma e instala QAtlas como el job del instalador (nativos compilados de nativos.yml, herramientas por hash,
+#   guardia de procesos) y graba el recorrido sobre la copia con la fuse de inspección encendida (D9). Esa copia
+#   existe solo dentro del runner: lo único que se sube es el GIF.
+# - Los cuadros se capturan en memoria; el OCR revisa cada uno (rutas y nombres de la máquina, con testigo y
+#   control positivo) antes de escribir el GIF (e2e/readme.recorrido.ts). Si algo falla, no hay GIF.
+# - La atestación corre en un job aparte, el único con `id-token` y `attestations: write`. La autora baja el GIF
+#   y Claude lo verifica con `gh attestation verify` antes de commitearlo.
+# - Imagen fija, como el job del instalador: si GitHub la retira, el job falla cerrado y se revisa.
+name: GIF del README
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: readme-gif
+  cancel-in-progress: false
+
+jobs:
+  # D3: los nativos compilados desde el tarball en dos runners, contra el registro.
+  nativos:
+    name: Nativos desde fuente
+    uses: ./.github/workflows/nativos.yml
+
+  gif:
+    name: Grabar el recorrido
+    needs: nativos
+    runs-on: windows-2022
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      INSTALADO: C:\Program Files\QAtlas
+      # El registro de las pruebas de lo instalado (en .artefactos/, ignorada por git; no se sube).
+      QATLAS_PRUEBAS_INSTALADO: .artefactos/pruebas-instalado.jsonl
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/preparar-e2e
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: nativos-windows-2022-a
+          path: ${{ runner.temp }}/nativos
+      - run: npm run build
+        env:
+          QATLAS_NATIVOS: compilados
+      - run: node scripts/construir-instalador.mjs --nativos "$RUNNER_TEMP/nativos"
+      - name: Registro de las pruebas
+        run: node scripts/probar-instalado.mjs iniciar
+      - name: Instalar en silencio
+        shell: pwsh
+        run: |
+          $codigo = 1; $motivo = 'el instalador salió con error'
+          try {
+            $instalador = Get-ChildItem apps/desktop/release -Filter 'QAtlas-*-instalador-x64.exe' | Select-Object -First 1
+            if (-not $instalador) { $motivo = 'no se encontró el instalador' }
+            else {
+              $proceso = Start-Process -FilePath $instalador.FullName -ArgumentList '/S' -Wait -PassThru
+              $codigo = $proceso.ExitCode
+              if ($codigo -eq 0 -and -not (Test-Path "$env:INSTALADO\QAtlas.exe")) { $codigo = 1; $motivo = 'no quedó QAtlas.exe' }
+            }
+          } catch { $motivo = 'no se pudo lanzar el instalador' }
+          node scripts/probar-instalado.mjs registrar instalacion $codigo $motivo
+          if ($codigo -ne 0) { exit 1 }
+      # Lo grabado es lo instalado: fuses, contenido, carpeta protegida, navegador y regla, como en el CI.
+      - run: node scripts/probar-instalado.mjs instalado "$INSTALADO"
+      # D9: la copia con solo la fuse de inspección encendida, dentro del runner.
+      - run: node scripts/probar-instalado.mjs copia-smoke "$INSTALADO" "$RUNNER_TEMP/qatlas-smoke"
+      - name: Grabar el recorrido
+        env:
+          QATLAS_E2E_EJECUTABLE: ${{ runner.temp }}/qatlas-smoke/QAtlas.exe
+          QATLAS_GIF_SALIDA: ${{ runner.temp }}/gif/recorrido.gif
+        run: npx playwright test -c playwright.recorrido.config.ts
+      - name: Suma del GIF
+        run: |
+          suma=$(sha256sum "$RUNNER_TEMP/gif/recorrido.gif" | cut -d' ' -f1)
+          echo "recorrido.gif: $suma"
+          {
+            echo "### GIF del README"
+            echo
+            echo "SHA-256 de \`recorrido.gif\`: \`$suma\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+      # Solo el GIF: nunca la copia del smoke ni otra cosa del runner.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: readme-gif
+          path: ${{ runner.temp }}/gif/recorrido.gif
+          if-no-files-found: error
+          retention-days: 7
+
+  atestacion:
+    name: Atestación del GIF
+    needs: gif
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: readme-gif
+          path: gif
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: gif/recorrido.gif

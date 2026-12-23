@@ -5,7 +5,8 @@
  *
  * Una imagen puede traer datos del equipo o de quien la hizo: EXIF, XMP, comentarios, el software de
  * origen, credenciales de contenido (C2PA), rutas. La regla es estricta: en un PNG solo quedan los chunks
- * de la imagen; en un SVG, nada de metadatos, comentarios ni espacios de nombres de editores.
+ * de la imagen; en un SVG, nada de metadatos, comentarios ni espacios de nombres de editores; en un GIF, solo
+ * las imágenes, su control gráfico y el bucle de NETSCAPE2.0.
  */
 
 const FIRMA_PNG = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
@@ -51,6 +52,111 @@ function imagenesIco(datos) {
   return imagenes;
 }
 
+/**
+ * Los bloques de un GIF (87a u 89a), en orden. De cada extensión guarda su contenido (para revisarlo como
+ * texto); de cada imagen, solo que existe: sus píxeles van comprimidos con LZW y los revisa el OCR al
+ * generarla. Falla cerrado: un bloque desconocido, un GIF truncado o datos después del final se informan.
+ */
+export function bloquesGif(datos) {
+  const cabecera = datos.toString('latin1', 0, 6);
+  if (cabecera !== 'GIF87a' && cabecera !== 'GIF89a')
+    return { bloques: [], problemas: ['no es un GIF'] };
+  const bloques = [];
+  const problemas = [];
+  let o = 6;
+  const truncado = () => {
+    problemas.push('GIF truncado');
+    return { bloques, problemas };
+  };
+  if (o + 7 > datos.length) return truncado();
+  const banderas = datos[o + 4] ?? 0;
+  o += 7;
+  if (banderas & 0x80) o += 3 * (1 << ((banderas & 0x07) + 1));
+  /** Los sub-bloques desde `o`: su contenido unido y dónde terminan; null si se corta. */
+  const subBloques = (desde) => {
+    const partes = [];
+    let p = desde;
+    for (;;) {
+      if (p >= datos.length) return null;
+      const largo = datos[p] ?? 0;
+      p += 1;
+      if (largo === 0) return { contenido: Buffer.concat(partes), fin: p };
+      if (p + largo > datos.length) return null;
+      partes.push(datos.subarray(p, p + largo));
+      p += largo;
+    }
+  };
+  for (;;) {
+    if (o >= datos.length) return truncado();
+    const introductor = datos[o];
+    if (introductor === 0x3b) {
+      if (o + 1 !== datos.length) problemas.push('datos después del final');
+      return { bloques, problemas };
+    }
+    if (introductor === 0x2c) {
+      if (o + 10 > datos.length) return truncado();
+      const local = datos[o + 9] ?? 0;
+      o += 10;
+      if (local & 0x80) o += 3 * (1 << ((local & 0x07) + 1));
+      o += 1; // tamaño mínimo del código LZW
+      const pixeles = subBloques(o);
+      if (!pixeles) return truncado();
+      bloques.push({ tipo: 'imagen' });
+      o = pixeles.fin;
+      continue;
+    }
+    if (introductor === 0x21) {
+      const etiqueta = datos[o + 1];
+      const extension = subBloques(o + 2);
+      if (etiqueta === undefined || !extension) return truncado();
+      bloques.push({ tipo: 'extension', etiqueta, contenido: extension.contenido });
+      o = extension.fin;
+      continue;
+    }
+    problemas.push('bloque desconocido');
+    return { bloques, problemas };
+  }
+}
+
+/** El bucle de NETSCAPE2.0: el identificador y un sub-bloque [1, repeticiones (2 bytes)]. Nada más. */
+const esBucleNetscape = (contenido) =>
+  contenido.length === 14 &&
+  contenido.toString('latin1', 0, 11) === 'NETSCAPE2.0' &&
+  contenido[11] === 1;
+
+/** Qué tiene un GIF además de la imagen: cualquier extensión que no sea el control gráfico o el bucle. */
+function metadatosGif(datos) {
+  const { bloques, problemas } = bloquesGif(datos);
+  const salida = [...problemas];
+  for (const bloque of bloques) {
+    if (bloque.tipo !== 'extension') continue;
+    if (bloque.etiqueta === 0xf9 && bloque.contenido.length === 4) continue;
+    if (bloque.etiqueta === 0xff && esBucleNetscape(bloque.contenido)) continue;
+    if (bloque.etiqueta === 0xfe) salida.push('comentario');
+    else if (bloque.etiqueta === 0x01) salida.push('texto plano');
+    else if (bloque.etiqueta === 0xff) {
+      salida.push(
+        bloque.contenido.toString('latin1', 0, 11) === 'XMP DataXMP'
+          ? 'XMP'
+          : 'extensión de aplicación',
+      );
+    } else salida.push('extensión desconocida');
+  }
+  return salida;
+}
+
+/**
+ * Lo que un GIF tiene fuera de los píxeles, como texto (cabecera y extensiones): lo que privacidad-repo
+ * revisa con sus reglas. Los píxeles van comprimidos y los revisa el OCR al generarlo.
+ */
+export function textoFueraDePixelesGif(datos) {
+  const { bloques } = bloquesGif(datos);
+  return [
+    datos.toString('latin1', 0, 6),
+    ...bloques.filter((b) => b.tipo === 'extension').map((b) => b.contenido.toString('latin1')),
+  ].join('\n');
+}
+
 const PATRONES_SVG = [
   ['metadata', /<metadata[\s>]/i],
   ['comentario', /<!--/],
@@ -83,6 +189,7 @@ export function metadatosDe(datos, extension) {
       .filter((tipo) => !CHUNKS_DE_IMAGEN.has(tipo))
       .map((tipo) => `chunk ${tipo}`);
   }
+  if (ext === 'gif') return metadatosGif(datos);
   if (ext === 'ico') {
     if (datos.readUInt16LE(0) !== 0 || datos.readUInt16LE(2) !== 1) return ['no es un ICO'];
     return imagenesIco(datos).flatMap((imagen, i) =>

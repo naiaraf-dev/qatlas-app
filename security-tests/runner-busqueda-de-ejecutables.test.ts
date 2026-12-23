@@ -10,7 +10,9 @@
  * - cada capa sola impide la marca de lo que cubre: `ComSpec` (el `cmd.exe` buscado), la carpeta de trabajo en
  *   la instalación (lo puesto en el perfil), `NoDefaultCurrentDirectoryInExePath` (lo puesto en la carpeta de
  *   trabajo) y el `PATH` fijo (lo puesto en una carpeta del usuario en el PATH);
- * - con las opciones reales (`opcionesDelRunner`), ninguna marca, aunque la carpeta de trabajo fuera escribible.
+ * - con las opciones reales (`opcionesDelRunner`), ninguna marca, aunque la carpeta de trabajo fuera escribible;
+ * - al final, la carpeta del navegador quedó igual: una vez apareció ahí un `debug.log` de Chromium después de
+ *   este test, que cambia su hash (rompe `navegador:verificar`) y es un log fuera del perfil (ADR 018).
  *
  * Solo en Windows (check local y job del instalador). En Linux no aplica: no hay `cmd` ni `taskkill`.
  */
@@ -33,12 +35,19 @@ import {
   carpetaDeTrabajo,
   entornoDelRunner,
   entornoMinimo,
+  NOMBRE_LOG_CHROMIUM,
   opcionesDelRunner,
 } from '../apps/desktop/src/main/ejecuciones/perfiles';
 import {
   ARGUMENTO_PERFIL,
   carpetaPerfilDeArgumentos,
 } from '../packages/runner/src/motor/argumentos';
+import {
+  carpetaDelNavegador,
+  diferencias,
+  inventarioDeCarpeta,
+} from '../scripts/inventario-carpeta.mjs';
+import { rutaElectron } from '../scripts/ruta-electron.mjs';
 
 const requerir = createRequire(import.meta.url);
 const APOYO = path.join(import.meta.dirname, 'apoyo', 'forzar-taskkill.mjs');
@@ -116,6 +125,10 @@ describe('Las capas, como funciones', () => {
       `${ARGUMENTO_PERFIL}C:\\Users\\ana\\AppData\\Local\\QAtlas\\perfiles\\a`,
     ]);
     expect(opciones.env.TEMP).toBe('C:\\Users\\ana\\AppData\\Local\\QAtlas\\perfiles\\a');
+    // El log de Chromium, si lo escribe, dentro del perfil, que se borra al terminar (medida sin comprobar).
+    expect(opciones.env.CHROME_LOG_FILE).toBe(
+      path.join('C:\\Users\\ana\\AppData\\Local\\QAtlas\\perfiles\\a', NOMBRE_LOG_CHROMIUM),
+    );
   });
 
   it('el runner exige un solo argumento de perfil, con una ruta absoluta y normalizada', () => {
@@ -155,19 +168,22 @@ describe.runIf(process.platform === 'win32')(
     let chromium = '';
     let electron = '';
     let escenario = 0;
+    let navegador = '';
+    let inventarioAntes = new Map<string, string>();
 
-    beforeAll(() => {
+    beforeAll(async () => {
       const systemRoot = process.env.SystemRoot ?? '';
       const csc = path.join(systemRoot, 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe');
       // Nunca se saltea: si falta lo que necesita, falla.
       if (!existsSync(csc))
         throw new Error('falta el compilador de C# de Windows (.NET Framework)');
-      electron = requerir('electron') as string;
-      if (!existsSync(electron)) throw new Error('falta Electron: npm run setup:native');
+      // Sin pasar por el index.js de electron, que lo bajaría si falta (falla con setup:native).
+      electron = rutaElectron();
       chromium = (
         requerir('playwright-core') as typeof import('playwright-core')
       ).chromium.executablePath();
       if (!existsSync(chromium)) throw new Error('falta el navegador: npm run navegador:instalar');
+      navegador = carpetaDelNavegador(chromium).carpeta;
 
       base = mkdtempSync(path.join(os.tmpdir(), 'qatlas-busqueda-'));
       const fuente = path.join(base, 'Falso.cs');
@@ -188,7 +204,8 @@ class Falso {
         stdio: 'ignore',
         windowsHide: true,
       });
-    }, 60_000);
+      inventarioAntes = await inventarioDeCarpeta(navegador);
+    }, 120_000);
 
     afterAll(() => {
       if (base) rmSync(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
@@ -239,7 +256,9 @@ class Falso {
       expect(origen.SystemDrive).toBeTruthy();
       const { cwd, env } = opciones({ ...carpetas, origen });
       const configuracion = path.join(raiz, 'configuracion.json');
-      writeFileSync(configuracion, JSON.stringify({ cwd, env }));
+      // El log de Chromium dentro del perfil, como en el runner (las opciones de antes no lo traían).
+      const conLog = { CHROME_LOG_FILE: path.join(carpetas.perfil, NOMBRE_LOG_CHROMIUM), ...env };
+      writeFileSync(configuracion, JSON.stringify({ cwd, env: conLog }));
       const resultado = spawnSync(electron, [APOYO, configuracion], {
         env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
         encoding: 'utf8',
@@ -340,5 +359,16 @@ class Falso {
         ),
       ).toEqual([]);
     }, 90_000);
+
+    // Último del bloque: los de arriba ya forzaron cada taskkill. Control: inventario-carpeta.test.ts.
+    it('la carpeta del navegador queda igual después de los taskkill (ningún log ni archivo nuevo)', async () => {
+      expect(diferencias(inventarioAntes, await inventarioDeCarpeta(navegador))).toEqual({
+        nuevos: [],
+        faltan: [],
+        cambiados: [],
+      });
+      // Control de que se miró algo: el inventario tiene el ejecutable.
+      expect(inventarioAntes.has('chrome-win64/chrome.exe')).toBe(true);
+    }, 120_000);
   },
 );

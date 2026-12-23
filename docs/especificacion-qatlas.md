@@ -10,9 +10,9 @@ Aplicación de escritorio para testing de aplicaciones web
 |-----------|-----------------------------------------------------------------------------------|
 | Producto  | QAtlas (nombre provisorio)                                                        |
 | Documento | Especificación funcional, técnica y de seguridad — todas las fases                |
-| Versión   | 0.3 — Borrador                                                                    |
+| Versión   | 0.5 — Fase 1 cerrada (app 0.1.0)                                                  |
 | Autora    | ana (nombre ficticio)                                                             |
-| Fecha     | Octubre 2026                                                                      |
+| Fecha     | Diciembre 2026                                                                    |
 | Stack     | Electron · React + TypeScript · Node.js · Playwright · SQLite cifrada (SQLCipher) |
 
 # Índice
@@ -44,6 +44,7 @@ usuario salvo por una acción explícita suya**.
 | 0.2         | Pasa a aplicación de escritorio local-first, con SQLite cifrada y la seguridad como eje del diseño.                                                                                                                          |
 | 0.3         | Agrega importación de casos desde Excel, ejecución manual y UAT con acta de conformidad, monitor de logs, nuevos formatos de reporte (Excel, video, HTML, JUnit) y controles de seguridad para archivos de entrada y salida. |
 | 0.4         | Agrega el catálogo de estrategias de autenticación con sus fases, dominios de autenticación, roles por credencial, escaneo autenticado con vencimiento de sesión y pausa, y el chequeo de parámetros sensibles en la URL.      |
+| 0.5         | Cierre de la fase 1 (app 0.1.0, Windows x64): estado de cada test de seguridad en la 0.1.0 (3.15), semana 10 hecha (10.1), el checklist por versión evaluado en las notas de cada versión (Anexo B) y lo que pasa a la fase 2 en `docs/fase-2.md`. |
 
 ### Cambios de la versión 0.2 respecto de la 0.1
 
@@ -637,6 +638,25 @@ seguridad automatizada, obligatoria en CI:
 | TS-12  | Excel malicioso                 | Archivos de prueba con macros, vínculos externos, conexiones de datos, bomba zip y contenido oculto: no se ejecuta nada, no se conecta a nada y se informa cada caso.                                                                                                                       |
 | TS-13  | Logs con secretos               | Un log del backend de prueba que imprime el secreto canario y un JWT: ninguno de los dos queda guardado ni exportado en texto plano.                                                                                                                                                        |
 | TS-14  | Metadatos                       | PDF, Excel y MP4 exportados no contienen nombre de usuario del sistema, nombre del equipo ni rutas locales, ni el software de origen. Desde la semana 9a, también el ZIP y las imágenes; con control positivo: el PDF de `printToPDF` sin la limpieza sí dice Skia y Chromium.                          |
+
+**Estado en la versión 0.1.0 (cierre de la fase 1):**
+
+| **ID** | **Estado**  | **Dónde se prueba** |
+|--------|-------------|---------------------|
+| TS-01  | En verde    | `ts-01-canario.e2e.ts` (bóveda, evidencias, exportaciones, PDF con OCR) y `ts-01-canario-crypto.test.ts` |
+| TS-02  | En verde    | `ts-02-base-cifrada.test.ts` |
+| TS-03  | En verde    | `ts-03-network-ui.test.ts`, `contencion.e2e.ts`, `navegador-ruido.e2e.ts` |
+| TS-04  | En verde    | `contencion.e2e.ts`, `sandbox-fugas.test.ts` |
+| TS-05  | En verde    | `ejecuciones.e2e.ts`, `escaneo-oraculo.e2e.ts` |
+| TS-06  | En verde    | `ts-06-login-asistido.e2e.ts`, `escaneo-autenticado.e2e.ts`, `evidencias.e2e.ts` (OCR) |
+| TS-07  | En verde    | `ts-07-electron-config.test.ts`, Electronegativity, fuses y CSP sobre el build y lo instalado |
+| TS-08  | En verde    | `ts-08-ipc.test.ts` |
+| TS-09  | En verde    | `ts-09-bloqueo.test.ts`, `boveda-inactividad.e2e.ts` |
+| TS-10  | En verde    | `ts-10-borrado-cripto.test.ts`, `ts-10-evidencias.test.ts`, `ts-10-reportes.test.ts` |
+| TS-11  | No aplica   | Exportación a Excel y CSV: fase 2 (`docs/fase-2.md`) |
+| TS-12  | No aplica   | Importación de Excel: fase 2 (`docs/fase-2.md`) |
+| TS-13  | Parcial     | `ts-01-canario.e2e.ts`: el log del backend del sitio de prueba imprime el canario y un JWT, y en la bóveda quedan redactados (`sandbox-fugas.test.ts` prueba esa página). El monitor de logs del sistema probado (MON) es de la fase 3 |
+| TS-14  | En verde    | `ts-14-metadatos.test.ts`, `reportes.e2e.ts` |
 
 Además, por cada versión mayor: modelado de amenazas actualizado
 (STRIDE), revisión contra el **checklist de seguridad de Electron** y
@@ -2253,6 +2273,9 @@ puedan compartir sin exponer información.
 
 **Duración estimada:** 8 a 10 semanas
 
+**Estado:** terminada en diciembre de 2026, con la versión 0.1.0 para Windows x64 (notas en
+`docs/versiones/0.1.0.md`; lo que quedó para después, en `docs/fase-2.md`).
+
 ### Incluye
 
 - Esqueleto Electron endurecido (sección 3.6) y pipeline de CI con la
@@ -2284,7 +2307,8 @@ puedan compartir sin exponer información.
 
 - Suite de seguridad TS-01 a TS-10 y TS-14 pasando en CI.
 
-- Escaneo de una aplicación real con la app instalada, hecho por la autora fuera del repo.
+- Escaneo de una aplicación real con la app instalada, hecho por la autora fuera del repo
+  (no deja nada en el repositorio).
 
 - SECURITY.md y modelo de amenazas publicado en el repositorio.
 
@@ -2344,7 +2368,12 @@ puedan compartir sin exponer información.
     sobre el binario final (ADR 007), avisos de terceros del instalador
     (incluye la MPL-2.0 de la Public Suffix List, ADR 011), documentación,
     demo y revisión con
-    el checklist de Electron.
+    el checklist de Electron. En dos partes: 10a, instalador de Windows
+    sin firma (no hay certificado, D15), nativos compilados desde el
+    tarball, fuses y rechazo de la depuración remota, firewall, avisos de
+    terceros y workflow de versión (hecha, ADR 051); 10b, README con el
+    GIF generado en el CI (ADR 052), SECURITY.md, notas de la 0.1.0 con
+    este checklist y la fase 2 (hecha).
 
 ## 10.2 Fase 2 — Casos de prueba: Excel, manual, UAT y sin código
 
@@ -2631,7 +2660,9 @@ prompt en la primera sesión:
 # Anexo B — Checklist de seguridad por versión
 
 Se completa antes de publicar cada versión. Ningún punto puede quedar
-sin marcar.
+sin marcar. La evaluación de cada versión, con el estado y la evidencia
+de cada punto, va en sus notas (`docs/versiones/<versión>.md`); esta
+tabla es la plantilla.
 
 | **\#** | **Verificación**                                                       |
 |--------|------------------------------------------------------------------------|

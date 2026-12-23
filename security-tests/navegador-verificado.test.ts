@@ -63,8 +63,13 @@ const sinComentarios = (texto: string) => texto.replace(/^\s*(\/\/|\*).*$/gm, ''
 
 /**
  * Los `executablePath:` que no se permiten. La única excepción: dentro de un `electron.launch(...)` de
- * `e2e/lanzar.ts`, que abre la app (no un navegador): la copia instalada del job de Windows (D9).
+ * `e2e/lanzar.ts`, que abre la app (no un navegador), y solo con la copia instalada del job de Windows (D9) o
+ * el Electron de desarrollo de `rutaElectron()`: `EJECUTABLE ?? rutaElectron()`, con `EJECUTABLE` leído de
+ * `QATLAS_E2E_EJECUTABLE`. Cualquier otra expresión (una ruta escrita a mano, otra variable) no se permite.
  */
+const VALOR_PERMITIDO = 'EJECUTABLE ?? rutaElectron()';
+const ORIGEN_DEL_EJECUTABLE = /^const EJECUTABLE = process\.env\.QATLAS_E2E_EJECUTABLE;$/m;
+
 export function executablePathsNoPermitidos(texto: string, archivo: string): number[] {
   const codigo = sinComentarios(texto);
   const permitidos: [number, number][] = [];
@@ -74,10 +79,13 @@ export function executablePathsNoPermitidos(texto: string, archivo: string): num
       permitidos.push([abre, abre + argumentos(codigo, abre).length + 1]);
     }
   }
-  return [...codigo.matchAll(/\bexecutablePath\s*:/g)]
-    .map((m) => m.index)
-    .filter((i) => !permitidos.some(([desde, hasta]) => i > desde && i < hasta))
-    .map((i) => codigo.slice(0, i).split('\n').length);
+  const origenValido = ORIGEN_DEL_EJECUTABLE.test(codigo);
+  return [...codigo.matchAll(/\bexecutablePath\s*:\s*([^,\n}]*)/g)]
+    .filter((m) => {
+      const dentro = permitidos.some(([desde, hasta]) => m.index > desde && m.index < hasta);
+      return !(dentro && origenValido && (m[1] ?? '').trim() === VALOR_PERMITIDO);
+    })
+    .map((m) => codigo.slice(0, m.index).split('\n').length);
 }
 
 /** Cada lanzamiento de un navegador de Playwright, con sus argumentos. */
@@ -208,16 +216,40 @@ describe('el navegador de pruebas es siempre el de la app', () => {
     expect(problemas).toEqual([]);
   });
 
-  it('executablePath: solo en el electron.launch de e2e/lanzar.ts (la app, no un navegador)', () => {
+  it('executablePath: solo en el electron.launch de e2e/lanzar.ts, con la app instalada o rutaElectron()', () => {
     const lanzar = readFileSync(path.join(RAIZ, 'e2e/lanzar.ts'), 'utf8');
     // El de verdad está y se permite.
-    expect(lanzar).toMatch(/electron\.launch\(\{[\s\S]*executablePath: EJECUTABLE/);
+    expect(lanzar).toMatch(
+      /electron\.launch\(\{[\s\S]*executablePath: EJECUTABLE \?\? rutaElectron\(\),/,
+    );
     expect(executablePathsNoPermitidos(lanzar, 'e2e/lanzar.ts')).toEqual([]);
     // Control: el mismo executablePath en un chromium.launch del mismo archivo falla.
-    const enChromium = `${lanzar}\nawait chromium.launch({ ...(EJECUTABLE ? { executablePath: EJECUTABLE } : {}) });\n`;
+    const enChromium = `${lanzar}\nawait chromium.launch({ executablePath: EJECUTABLE ?? rutaElectron() });\n`;
     expect(executablePathsNoPermitidos(enChromium, 'e2e/lanzar.ts')).toHaveLength(1);
     // Control: el mismo electron.launch en otro archivo falla.
     expect(executablePathsNoPermitidos(lanzar, 'e2e/otro.ts')).toHaveLength(1);
+    // Control: en el mismo electron.launch, una ruta escrita a mano u otra expresión falla.
+    for (const valor of [
+      "'C:\\\\Users\\\\ana\\\\electron.exe'",
+      "path.join(RAIZ, 'node_modules/electron/dist/electron.exe')",
+      "EJECUTABLE ?? 'electron.exe'",
+      'EJECUTABLE',
+      'otraRuta()',
+    ]) {
+      const cambiado = lanzar.replace(
+        'executablePath: EJECUTABLE ?? rutaElectron()',
+        `executablePath: ${valor}`,
+      );
+      expect(cambiado, valor).not.toBe(lanzar);
+      expect(executablePathsNoPermitidos(cambiado, 'e2e/lanzar.ts'), valor).toHaveLength(1);
+    }
+    // Control: si EJECUTABLE sale de otro lado que QATLAS_E2E_EJECUTABLE, falla.
+    const otroOrigen = lanzar.replace(
+      'const EJECUTABLE = process.env.QATLAS_E2E_EJECUTABLE;',
+      "const EJECUTABLE = 'C:\\\\x\\\\electron.exe';",
+    );
+    expect(otroOrigen).not.toBe(lanzar);
+    expect(executablePathsNoPermitidos(otroOrigen, 'e2e/lanzar.ts')).toHaveLength(1);
     // Control: fuera de cualquier lanzamiento, falla.
     expect(
       executablePathsNoPermitidos('const o = { executablePath: x };', 'e2e/lanzar.ts'),

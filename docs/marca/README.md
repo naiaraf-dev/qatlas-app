@@ -62,7 +62,7 @@ Los íconos para la app están en `apps/desktop/resources/`: `icon.png` (1024 px
 - **Instalador (semana 10):** `apps/desktop/resources/`.
 - **README del repo:** el logo con `<picture>` y `prefers-color-scheme`.
 - **Sistema de diseño:** sección «Marca» en `docs/diseno/sistema-de-diseno.md`.
-- **Capturas:** `docs/captura-claro.png` y `docs/captura-oscuro.png`, con el logo nuevo.
+- **Capturas:** `docs/captura-oscuro.png`, con el logo nuevo. El README muestra el GIF del recorrido (`docs/recorrido.gif`, ADR 052), que se genera en el CI.
 
 Los íconos se generan desde estos SVG con `node scripts/marca.mjs --generar`, y los metadatos se quitan con
 `node scripts/marca.mjs --limpiar`. Ninguna imagen del repo puede tener metadatos: lo verifica

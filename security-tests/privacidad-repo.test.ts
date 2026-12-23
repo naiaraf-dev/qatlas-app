@@ -21,37 +21,12 @@ import {
   limpiarPng,
   limpiarSvg,
   metadatosDe,
+  textoFueraDePixelesGif,
 } from '../scripts/metadatos-imagenes.mjs';
+import { armarGif } from '../scripts/gif-readme.mjs';
+import { esEspecifico, NOMBRES_PERMITIDOS } from '../scripts/valores-genericos.mjs';
 
 const RAIZ = fileURLToPath(new URL('..', import.meta.url));
-
-/** Nombres ficticios o de CI aceptados en rutas: "ana" es el de los ejemplos, "runner" el de GitHub Actions. */
-const NOMBRES_PERMITIDOS = new Set(['ana', 'runner']);
-
-/**
- * Valores de la máquina que se ignoran porque darían falsos positivos: palabras comunes (la
- * documentación en español dice "usuario" cientos de veces) y nombres que Windows o Linux usan por
- * defecto, que tampoco identifican a nadie. También se ignora lo que tenga menos de 4 caracteres.
- * Una ruta completa con uno de estos nombres sigue fallando por la regla de rutas de usuario.
- */
-const VALORES_GENERICOS = new Set([
-  'usuario',
-  'usuarios',
-  'user',
-  'users',
-  'admin',
-  'administrador',
-  'administrator',
-  'equipo',
-  'desktop',
-  'laptop',
-  'localhost',
-  'home',
-  'root',
-  'test',
-  'prueba',
-]);
-const LARGO_MINIMO = 4;
 
 const DOMINIOS_PERMITIDOS = ['example.com', 'example.test'];
 const EMAILS_NOREPLY_GITHUB = /^(?:noreply@github\.com|[^@\s]+@users\.noreply\.github\.com)$/i;
@@ -76,11 +51,6 @@ interface ValoresMaquina {
 
 function escapar(texto: string): string {
   return texto.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-function esEspecifico(valor: string): boolean {
-  const v = valor.toLowerCase();
-  return v.length >= LARGO_MINIMO && !VALORES_GENERICOS.has(v) && !NOMBRES_PERMITIDOS.has(v);
 }
 
 /** Palabra completa: que "ana" no coincida dentro de "mañana" ni un equipo "pc1" dentro de "pc10". */
@@ -219,6 +189,87 @@ function reglasIncumplidas(
   return [...incumplidas];
 }
 
+/**
+ * Un GIF (el del README) es binario: `leerSiEsTexto` lo saltea. Se revisan sus bytes así: lo que no son
+ * píxeles (cabecera y extensiones) con todas las reglas, y el archivo entero con los valores de esta
+ * máquina. Los píxeles van comprimidos con LZW, así que un texto dibujado no queda legible en los bytes:
+ * lo revisa el OCR de cada cuadro al generarlo (`e2e/readme.recorrido.ts`).
+ */
+function reglasDeGif(
+  archivo: string,
+  deMaquina: { regla: string; patron: RegExp }[],
+  leer: (archivo: string) => Buffer | null = (a) => {
+    try {
+      return readFileSync(path.join(RAIZ, a));
+    } catch {
+      return null; // Borrado en la copia de trabajo y todavía no commiteado.
+    }
+  },
+): string[] {
+  if (!/\.gif$/i.test(archivo)) return [];
+  const datos = leer(archivo);
+  if (datos === null) return [];
+  const incumplidas = new Set(
+    reglasIncumplidas(textoFueraDePixelesGif(datos), deMaquina).map(
+      (r) => `fuera de los píxeles: ${r}`,
+    ),
+  );
+  const todo = datos.toString('latin1');
+  for (const { regla, patron } of deMaquina) {
+    if (patron.test(todo)) incumplidas.add(`en los bytes: ${regla}`);
+  }
+  return [...incumplidas];
+}
+
+/**
+ * La cuenta de GitHub del repositorio identifica a la autora. Solo puede aparecer en el comando que verifica el
+ * instalador, como `<cuenta>/qatlas-app`, en estos archivos (decisión de la autora, semana 10b). Se lee de
+ * `git remote`, así este archivo no la contiene. Ampliar la lista necesita su consentimiento (CLAUDE.md).
+ */
+const ARCHIVOS_CON_EL_REPOSITORIO = [
+  /^README\.md$/,
+  /^SECURITY\.md$/,
+  /^docs\/versiones\/[^/]+\.md$/,
+];
+
+function duenoDelRepositorio(): string | null {
+  const resultado = spawnSync('git', ['remote', 'get-url', 'origin'], {
+    cwd: RAIZ,
+    encoding: 'utf8',
+  });
+  const url = resultado.status === 0 ? resultado.stdout.trim() : '';
+  return /github\.com[/:]([A-Za-z0-9-]+)\//.exec(url)?.[1] ?? null;
+}
+
+function reglasDelRepositorio(archivo: string, linea: string, dueno: string | null): string[] {
+  if (!dueno) return [];
+  const incumplidas = new Set<string>();
+  const permitido = ARCHIVOS_CON_EL_REPOSITORIO.some((patron) => patron.test(archivo));
+  const cuenta = new RegExp(
+    `(?<![\\p{L}\\p{N}-])${escapar(dueno)}(?![\\p{L}\\p{N}-])(\\/qatlas-app\\b)?`,
+    'giu',
+  );
+  for (const [, repositorio] of linea.matchAll(cuenta)) {
+    if (!repositorio) incumplidas.add('cuenta de GitHub del repositorio');
+    else if (!permitido) {
+      incumplidas.add(
+        'cuenta de GitHub del repositorio fuera de README, SECURITY y las notas de versión',
+      );
+    }
+  }
+  // En los archivos permitidos, el comando tiene que nombrar este repositorio y no otro.
+  if (permitido) {
+    for (const [, otra] of linea.matchAll(
+      /(?:--repo\s+|--signer-workflow\s+|github\.com\/)([A-Za-z0-9-]+)\/qatlas-app\b/g,
+    )) {
+      if ((otra ?? '').toLowerCase() !== dueno.toLowerCase()) {
+        incumplidas.add('otra cuenta en el comando del repositorio');
+      }
+    }
+  }
+  return [...incumplidas];
+}
+
 /** Archivos versionados y los nuevos sin ignorar, para detectarlo también antes de commitear. */
 function archivosDelRepo(): string[] {
   const salida = execFileSync(
@@ -246,7 +297,14 @@ describe('Datos personales en el repositorio', () => {
     equipo: os.hostname(),
   });
 
+  const dueno = duenoDelRepositorio();
+
   it('ningún archivo contiene rutas de usuario, emails ni datos de esta máquina', () => {
+    // Sin el dueño del repositorio no se puede revisar dónde aparece: falla cerrado.
+    expect(
+      dueno,
+      'no se pudo leer el dueño del repositorio (git remote get-url origin)',
+    ).toBeTruthy();
     const archivos = archivosDelRepo();
     expect(archivos.length).toBeGreaterThan(0);
 
@@ -255,6 +313,7 @@ describe('Datos personales en el repositorio', () => {
       for (const regla of reglasIncumplidas(archivo, deMaquina)) {
         hallazgos.push(`${archivo} (nombre del archivo): ${regla}`);
       }
+      for (const regla of reglasDeGif(archivo, deMaquina)) hallazgos.push(`${archivo}: ${regla}`);
       const texto = leerSiEsTexto(archivo);
       if (texto === null) continue;
       const lineas = texto.split('\n');
@@ -263,6 +322,9 @@ describe('Datos personales en el repositorio', () => {
         archivo === 'package-lock.json' ? ubicacionesDelLockfile(lineas) : lineas.map(() => null);
       lineas.forEach((linea, i) => {
         for (const regla of reglasIncumplidas(linea, deMaquina, ubicaciones[i])) {
+          hallazgos.push(`${archivo}:${i + 1}: ${regla}`);
+        }
+        for (const regla of reglasDelRepositorio(archivo, linea, dueno)) {
           hallazgos.push(`${archivo}:${i + 1}: ${regla}`);
         }
       });
@@ -398,6 +460,37 @@ describe('Metadatos en las imágenes', () => {
     expect(metadatosDe(Buffer.from(limpio), '.svg')).toEqual([]);
     expect(limpio).toContain('<rect width="1" height="1"/>');
 
+    // Un GIF: solo las imágenes, su control gráfico y el bucle de NETSCAPE2.0.
+    const blanco = Buffer.alloc(2 * 2 * 4, 255);
+    const gif = armarGif({ ancho: 2, alto: 2, cuadros: [{ rgba: blanco, demoraMs: 125 }] });
+    expect(metadatosDe(gif, '.gif')).toEqual([]);
+    const conBloque = (etiqueta: number, contenido: Buffer) =>
+      Buffer.concat([
+        gif.subarray(0, -1),
+        Buffer.from([0x21, etiqueta, contenido.length]),
+        contenido,
+        Buffer.from([0x00, 0x3b]),
+      ]);
+    expect(metadatosDe(conBloque(0xfe, Buffer.from('hecho a mano')), '.gif')).toEqual([
+      'comentario',
+    ]);
+    expect(metadatosDe(conBloque(0xff, Buffer.from('XMP DataXMP<x:xmpmeta/>')), '.gif')).toEqual([
+      'XMP',
+    ]);
+    expect(metadatosDe(conBloque(0xff, Buffer.from('EDITOR01abcdatos')), '.gif')).toEqual([
+      'extensión de aplicación',
+    ]);
+    expect(metadatosDe(conBloque(0x01, Buffer.alloc(13)), '.gif')).toEqual(['texto plano']);
+    // El bucle con datos de más ya no es el bucle.
+    expect(
+      metadatosDe(conBloque(0xff, Buffer.from('NETSCAPE2.0\x01\x00\x00extra', 'latin1')), '.gif'),
+    ).toEqual(['extensión de aplicación']);
+    expect(metadatosDe(Buffer.concat([gif, Buffer.from('cola')]), '.gif')).toEqual([
+      'datos después del final',
+    ]);
+    expect(metadatosDe(gif.subarray(0, gif.length - 3), '.gif')).toEqual(['GIF truncado']);
+    expect(metadatosDe(Buffer.from('GIF90a'), '.gif')).toEqual(['no es un GIF']);
+
     // Un formato que el detector no sabe revisar falla cerrado.
     expect(metadatosDe(Buffer.from([0xff, 0xd8]), '.jpg')).toEqual([
       'formato .jpg sin revisar: agregarlo a scripts/metadatos-imagenes.mjs',
@@ -455,6 +548,59 @@ describe('Datos personales · el detector funciona', () => {
       expect(reglasIncumplidas(linea, [])).toEqual(['email no permitido']);
     },
   );
+
+  it('en un GIF, una ruta o un email fuera de los píxeles y un valor de la máquina en los bytes cuentan', () => {
+    const blanco = Buffer.alloc(2 * 2 * 4, 255);
+    const gif = armarGif({ ancho: 2, alto: 2, cuadros: [{ rgba: blanco, demoraMs: 125 }] });
+    const conComentario = (texto: string) =>
+      Buffer.concat([
+        gif.subarray(0, -1),
+        Buffer.from([0x21, 0xfe, Buffer.byteLength(texto, 'latin1')]),
+        Buffer.from(texto, 'latin1'),
+        Buffer.from([0x00, 0x3b]),
+      ]);
+    const revisar = (datos: Buffer) => reglasDeGif('docs/x.gif', maquina, () => datos);
+    // Control: el GIF limpio no da nada.
+    expect(revisar(gif)).toEqual([]);
+    expect(revisar(conComentario(`C:\\Users\\${N}\\AppData`))).toEqual([
+      'fuera de los píxeles: ruta de usuario con un nombre no permitido',
+    ]);
+    expect(revisar(conComentario(`ana@${CORREO}`))).toEqual([
+      'fuera de los píxeles: email no permitido',
+    ]);
+    // El valor de la máquina, pegado al final de los bytes (fuera de toda estructura), también.
+    expect(revisar(Buffer.concat([gif, Buffer.from(` ${FICTICIO} `, 'latin1')]))).toContain(
+      'en los bytes: usuario de la máquina',
+    );
+    // Solo los .gif.
+    expect(reglasDeGif('docs/x.png', maquina, () => conComentario(`ana@${CORREO}`))).toEqual([]);
+  });
+
+  it('la cuenta del repositorio: solo como <cuenta>/qatlas-app y solo en README, SECURITY y las notas', () => {
+    const cuenta = `${N}-ficticia`;
+    const comando = `gh attestation verify x.exe --repo ${cuenta}/qatlas-app`;
+    // Control: en los archivos permitidos, pasa.
+    for (const archivo of ['README.md', 'SECURITY.md', 'docs/versiones/0.1.0.md']) {
+      expect(reglasDelRepositorio(archivo, comando, cuenta)).toEqual([]);
+    }
+    expect(reglasDelRepositorio('docs/fase-2.md', comando, cuenta)).toEqual([
+      'cuenta de GitHub del repositorio fuera de README, SECURITY y las notas de versión',
+    ]);
+    expect(reglasDelRepositorio('README.md', `hecho por ${cuenta}`, cuenta)).toEqual([
+      'cuenta de GitHub del repositorio',
+    ]);
+    expect(
+      reglasDelRepositorio(
+        'README.md',
+        'gh attestation verify x.exe --repo otra/qatlas-app',
+        cuenta,
+      ),
+    ).toEqual(['otra cuenta en el comando del repositorio']);
+    // Sin la cuenta en el texto, nada (por ejemplo, la carpeta del checkout del runner).
+    expect(reglasDelRepositorio('x.ts', '/home/runner/work/qatlas-app/qatlas-app', cuenta)).toEqual(
+      [],
+    );
+  });
 
   it('no confunde versiones de paquetes con emails', () => {
     expect(reglasIncumplidas('npx paquete@1.10.3 y @types/node@22.0.0', [])).toEqual([]);

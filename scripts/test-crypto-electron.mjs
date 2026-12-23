@@ -7,12 +7,12 @@
  * `runtime-electron` verifica que realmente se esté en Electron.
  */
 import { spawnSync } from 'node:child_process';
-import { createRequire } from 'node:module';
 import path from 'node:path';
+import { rutaElectron } from './ruta-electron.mjs';
 
 const raiz = path.resolve(import.meta.dirname, '..');
-const require = createRequire(path.join(raiz, 'apps/desktop/package.json'));
-const electron = require('electron');
+// Sin pasar por el index.js de electron, que lo bajaría si falta: si falta, pide setup:native.
+const electron = rutaElectron();
 const vitest = path.join(raiz, 'node_modules/vitest/vitest.mjs');
 
 const { status, error } = spawnSync(
