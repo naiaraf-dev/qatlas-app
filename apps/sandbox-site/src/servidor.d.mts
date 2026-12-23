@@ -1,6 +1,8 @@
 export const HOST_ESCUCHA: string;
 export const PUERTO_POR_DEFECTO: number;
 export const HOST_SITIO: string;
+/** El nombre que sugiere la zona `/descargas/` para su `.exe` inofensivo. */
+export const NOMBRE_DESCARGA: string;
 /** Lo que tira `/webgl` cuando el navegador no tiene WebGL. */
 export const MENSAJE_SIN_WEBGL: string;
 export const CREDENCIALES_DE_PRUEBA: { usuario: string; clave: string };
@@ -60,6 +62,11 @@ export interface SandboxActivo {
     wsMensajes: string[];
   };
   autenticacion: ZonaAutenticada;
+  /**
+   * La zona `/descargas/` (descargas.mjs): el contenido único del `.exe` inofensivo y cada vez que el
+   * navegador lo pidió (el testigo de que hubo un intento).
+   */
+  descargas: { registro: { pedidos: ('archivo.exe' | 'adjunto')[] }; contenido: Buffer };
   /** El log del backend de prueba (TS-13): lo que imprimió el servidor. */
   registroBackend: string[];
   /** Arregla un bug plantado, por su ID del oráculo (`ARREGLABLES`). Uno que no se puede arreglar falla. */

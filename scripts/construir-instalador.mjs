@@ -173,9 +173,10 @@ async function construir() {
     guardia.sacar();
     sacarCompilados();
     console.log('[instalador] Procesos que pidió electron-builder:');
-    for (const { ejecutable, permitido, motivo } of guardia.lanzados) {
+    for (const { ejecutable, permitido, motivo, opciones } of guardia.lanzados) {
+      const conOpciones = opciones.length > 0 ? ` · opciones: ${opciones.join(' ')}` : '';
       console.log(
-        `[instalador] - ${ejecutable}: ${permitido ? 'lanzado' : 'RECHAZADO'} (${motivo})`,
+        `[instalador] - ${ejecutable}: ${permitido ? 'lanzado' : 'RECHAZADO'} (${motivo})${conOpciones}`,
       );
     }
   }

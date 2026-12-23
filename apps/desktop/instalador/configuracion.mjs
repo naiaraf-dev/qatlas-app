@@ -73,7 +73,7 @@ export function configuracion({ carpetaNavegador, revisionNavegador, include }) 
       buildResources: path.join(ESCRITORIO, 'resources'),
     },
     electronDist: path.join(RAIZ, 'node_modules/electron/dist'),
-    electronVersion: '45.6.1',
+    electronVersion: '45.8.2',
     npmRebuild: false,
     nodeGypRebuild: false,
     buildDependenciesFromSource: false,

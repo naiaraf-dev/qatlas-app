@@ -70,7 +70,7 @@ destino (también Linux con musl) la verificación falla cerrada.
   cualquier script permitido; si no coincide, no corre ninguno. Revisado el 2026-12-06: su atestación SLSA
   dice repositorio `github.com/electron/extract-zip` (de la organización electron, no es un fork), workflow
   `.github/workflows/release.yml` en `main` y commit `d0e50f90da2a89aba3db23c3fbff038a7586d197`; el
-  digest es el `integrity` del lockfile, y electron 45.6.1 lo declara en sus dependencias.
+  digest es el `integrity` del lockfile, y electron 45.6.1 lo declara en sus dependencias (sigue igual con 45.8.2).
 - **Build:** `@rolldown/binding-*`, `@tailwindcss/oxide-*` y `lightningcss-*` de esos dos destinos. Los
   verifican `nativos:verificar` (CI y `check`, antes de lint y tests) y el build de apps/desktop, antes de
   cargar Vite.
@@ -123,7 +123,7 @@ de las fechas con la consulta simulada, con el caso del #45 como control.
 
 ## electron-builder: `tar` y `plist` por `overrides` (altas, semana 10)
 
-electron-builder 26.18.0 (solo build, ADR 051) trae dos paquetes con avisos altos que `audit:deps` no deja
+electron-builder 26.18.x (26.18.0, y la 26.18.1 desde el 2026-12-22; solo build, ADR 051) trae dos paquetes con avisos altos que `audit:deps` no deja
 pasar. Ninguno corre al armar el instalador de Windows, pero el audit los cuenta igual: se fijan por
 `overrides`, con el motivo en `//overrides` del `package.json` de la raíz.
 
@@ -169,12 +169,19 @@ pasar. Ninguno corre al armar el instalador de Windows, pero el audit los cuenta
 - **Revisado de nuevo (2026-12-06, PR de Dependabot #42):** Vite 8.4.1 sigue pidiendo
   `napi-windows-process-start-time` ^0.1.0, y no hay otra versión del binario. Vite 8.4.1 y
   `@vitejs/plugin-react` 6.3.1 esperan hasta el 2026-12-13. El resto del grupo se actualizó.
+- **Revisado de nuevo (2026-12-22, PR de Dependabot #56):** `@vitejs/plugin-react` 6.3.1 entra (pide
+  `vite ^8.0.0`, anda con la 8.3.8). **Vite 8.4.4 espera, por decisión de la autora:** no corrige ningún
+  aviso (la 8.3.8 no tiene) y trae rolldown ~1.5.0 (habría que sacar el override de 1.2.18, con hashes nuevos
+  y el binding WebAssembly) y `napi-windows-process-start-time` 0.1.0 (dos `.node` de Windows, creado el
+  2026-11-13: ya cumple los 30 días, pero sería una entrada nueva en `nativos-revisados.json`). Mientras siga
+  afuera, Dependabot lo vuelve a proponer en el grupo.
 
 ## cross-spawn empaquetado dentro de playwright-core (sin alerta de npm audit)
 
 - **Qué es:** `playwright-core` lleva su propia copia de `cross-spawn` dentro de `lib/utilsBundle.js`.
   npm audit no la ve, porque no figura en el lockfile. En 1.65.1 era la 7.0.6; en 1.65.2 es la 7.1.0, que
   corrige GHSA-ghv9-86vm-4v8m y GHSA-m6qr-m48x-3xhh pero sigue dentro de GHSA-w3gc-668g-rf8f (< 7.1.1).
+  **En 1.66.1 es la 7.1.2** (2026-12-22): queda fuera de los tres avisos.
 - **Por qué no nos afecta:** el bundle no la exporta. Solo la usa el cliente stdio del SDK de MCP que
   Playwright trae para su servidor MCP. El runner y la app lanzan el navegador con `launch` y nunca usan MCP.
   Ningún argumento de afuera llega a esa copia.

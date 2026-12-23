@@ -17,7 +17,7 @@ import { appendFileSync, mkdirSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { expect, type test as pruebaBase } from '@playwright/test';
-import { descendientes, identidad, procesos } from './arbol-procesos';
+import { cadenaComoTexto, cadenaHasta, descendientes, identidad, procesos } from './arbol-procesos';
 
 const RESUMEN = path.resolve(import.meta.dirname, '..', 'test-results', 'procesos-y-memoria.txt');
 const INTERVALO_MS = 5000;
@@ -36,12 +36,20 @@ export function vigilarProcesos(test: typeof pruebaBase, archivo: string): void 
   const libreAlEmpezar = os.freemem();
   // La mínima durante el archivo: la memoria más usada (se mide al anotar).
   let libreMinima = libreAlEmpezar;
-  const vistos = new Map<string, { pid: number; tipo: string }>();
+  // Cada proceso nuevo, con su cadena de padres hasta el test tal como estaba al verlo por primera vez.
+  const vistos = new Map<string, { pid: number; tipo: string; cadena: string }>();
   const anotar = () => {
     libreMinima = Math.min(libreMinima, os.freemem());
-    for (const p of descendientes(procesos(), process.pid)) {
+    const todos = procesos();
+    for (const p of descendientes(todos, process.pid)) {
       const clave = identidad(p);
-      if (!previos.has(clave)) vistos.set(clave, { pid: p.pid, tipo: tipo(p.nombre) });
+      if (!previos.has(clave) && !vistos.has(clave)) {
+        vistos.set(clave, {
+          pid: p.pid,
+          tipo: tipo(p.nombre),
+          cadena: cadenaComoTexto(cadenaHasta(todos, p.pid, process.pid)),
+        });
+      }
     }
   };
   const temporizador = setInterval(() => {
@@ -61,7 +69,7 @@ export function vigilarProcesos(test: typeof pruebaBase, archivo: string): void 
   test.afterAll(async () => {
     clearInterval(temporizador);
     anotar();
-    let vivos: { pid: number; tipo: string }[];
+    let vivos: { pid: number; tipo: string; cadena: string }[];
     const limite = Date.now() + ESPERA_MAXIMA_MS;
     do {
       const activos = new Set(procesos().map(identidad));
@@ -75,9 +83,16 @@ export function vigilarProcesos(test: typeof pruebaBase, archivo: string): void 
       `(mínima ${gb(libreMinima)}) ` +
       `de ${gb(os.totalmem())} · lanzó ${String(vistos.size)} procesos · quedan vivos ${String(vivos.length)}` +
       (vivos.length > 0 ? ` (${vivos.map((v) => `${v.tipo}:${String(v.pid)}`).join(', ')})` : '');
-    console.log(linea);
+    // Para cada uno que quedó vivo, la cadena hasta el proceso del test: PID, tipo y padre, sin rutas.
+    const cadenas = vivos.map(
+      (v) => `[procesos y memoria] ${nombre}: cadena de ${v.tipo}:${String(v.pid)}: ${v.cadena}`,
+    );
+    for (const texto of [linea, ...cadenas]) console.log(texto);
     mkdirSync(path.dirname(RESUMEN), { recursive: true });
-    appendFileSync(RESUMEN, `${linea}\n`);
-    expect(vivos, `procesos que ${nombre} dejó abiertos`).toEqual([]);
+    appendFileSync(RESUMEN, [linea, ...cadenas].map((t) => `${t}\n`).join(''));
+    expect(
+      vivos.map(({ pid, tipo }) => ({ pid, tipo })),
+      `procesos que ${nombre} dejó abiertos`,
+    ).toEqual([]);
   });
 }

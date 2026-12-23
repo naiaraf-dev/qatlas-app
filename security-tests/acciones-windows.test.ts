@@ -124,6 +124,7 @@ describe('Comandos de Linux en jobs de Windows', () => {
         'version.yml · instalador',
         'preparar-e2e (por version.yml · instalador)',
         'nativos.yml · compilar',
+        'navegador.yml · calcular',
       ]),
     );
     // Los jobs de Linux no cuentan.

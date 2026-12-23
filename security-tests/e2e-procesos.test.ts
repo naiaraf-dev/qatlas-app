@@ -7,7 +7,15 @@ import { spawn } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { descendientes, identidad, procesos } from '../e2e/arbol-procesos';
+import {
+  cadenaComoTexto,
+  cadenaHasta,
+  descendientes,
+  identidad,
+  procesos,
+} from '../e2e/arbol-procesos';
+import { LIMITE_LANZAMIENTO_MS } from '../e2e/lanzar';
+import { registroDeLanzamiento, sinRutas } from '../e2e/registro-lanzamiento';
 
 const E2E = path.resolve(import.meta.dirname, '../e2e');
 const LLAMADA = 'vigilarProcesos(test, import.meta.filename);';
@@ -88,5 +96,96 @@ describe('E2E: vigilancia de procesos', () => {
       (nombre) => ultimaSentencia(readFileSync(path.join(E2E, nombre), 'utf8')) !== LLAMADA,
     );
     expect(sin).toEqual([]);
+  });
+});
+
+describe('E2E: la cadena de un proceso que quedó vivo, hasta el test', () => {
+  // Como en Windows: Playwright lanza la app con shell, así que cmd es el padre de QAtlas.
+  const arbol = [
+    { pid: 1, ppid: 0, creado: 0, nombre: 'services.exe' },
+    { pid: 10, ppid: 1, creado: 1000, nombre: 'node.exe' },
+    { pid: 4900, ppid: 10, creado: 2000, nombre: 'cmd.exe' },
+    { pid: 628, ppid: 4900, creado: 3000, nombre: 'QAtlas.exe' },
+    { pid: 6204, ppid: 628, creado: 4000, nombre: 'C:\\Users\\ana\\QAtlas.exe' },
+  ];
+
+  it('da PID, tipo y padre de cada eslabón, del proceso al test, sin rutas', () => {
+    const cadena = cadenaHasta(arbol, 6204, 10);
+    expect(cadena).toEqual([
+      { pid: 6204, tipo: 'QAtlas', ppid: 628 },
+      { pid: 628, tipo: 'QAtlas', ppid: 4900 },
+      { pid: 4900, tipo: 'cmd', ppid: 10 },
+      { pid: 10, tipo: 'node', ppid: 1 },
+    ]);
+    expect(cadenaComoTexto(cadena)).toBe(
+      'QAtlas:6204 (padre 628) ← QAtlas:628 (padre 4900) ← cmd:4900 (padre 10) ← node:10 (padre 1)',
+    );
+    expect(cadenaComoTexto(cadena)).not.toContain('ana');
+  });
+
+  it('control: distingue un cmd hijo de QAtlas de uno padre', () => {
+    const hijo = [
+      ...arbol.filter((p) => p.pid !== 4900),
+      { pid: 628, ppid: 10, creado: 3000, nombre: 'QAtlas.exe' },
+      { pid: 4900, ppid: 628, creado: 5000, nombre: 'cmd.exe' },
+    ].filter((p, i, todos) => todos.findLastIndex((q) => q.pid === p.pid) === i);
+    expect(cadenaHasta(hijo, 4900, 10).map((e) => e.tipo)).toEqual(['cmd', 'QAtlas', 'node']);
+    expect(cadenaHasta(arbol, 4900, 10).map((e) => e.tipo)).toEqual(['cmd', 'node']);
+  });
+
+  it('si el padre murió o su PID es de otro proceso más nuevo, la cadena lo dice con «?»', () => {
+    const huerfano = [{ pid: 628, ppid: 4900, creado: 3000, nombre: 'QAtlas.exe' }];
+    expect(cadenaHasta(huerfano, 628, 10)).toEqual([
+      { pid: 628, tipo: 'QAtlas', ppid: 4900 },
+      { pid: 4900, tipo: '?', ppid: -1 },
+    ]);
+    const reutilizado = [...huerfano, { pid: 4900, ppid: 10, creado: 9000, nombre: 'otro.exe' }];
+    expect(cadenaHasta(reutilizado, 628, 10).at(-1)).toEqual({ pid: 4900, tipo: '?', ppid: -1 });
+  });
+
+  it('el vigilante imprime la cadena de cada proceso que quedó vivo', () => {
+    const fuente = readFileSync(path.join(E2E, 'procesos.ts'), 'utf8');
+    expect(fuente).toContain('cadenaHasta(todos, p.pid, process.pid)');
+    expect(fuente).toMatch(/cadena de \$\{v\.tipo\}/);
+  });
+});
+
+describe('E2E: el registro de un lanzamiento que falla, sin rutas', () => {
+  const mensaje = [
+    'electron.launch: Timeout 20000ms exceeded.',
+    'Call log:',
+    '  - <launching> "C:\\Users\\ana\\AppData\\Local\\Temp\\qatlas-smoke\\QAtlas.exe" "--inspect=0" "--user-data-dir=C:\\Users\\ana\\datos"',
+    '  - <launched> pid=4900',
+    '  - [pid=4900][err] Debugger listening on ws://127.0.0.1:9229/1f2e',
+    '  - [pid=4900][err] [qatlas] instalacion.verificada completa=true',
+    '  - [pid=4900][err] no se pudo abrir C:\\Users\\ana\\datos\\lockfile',
+    '  - [pid=4900] <process did exit: exitCode=1, signal=null>',
+  ].join('\n');
+
+  it('deja los pasos y la salida de la app, sin el comando ni rutas', () => {
+    const lineas = registroDeLanzamiento(mensaje);
+    expect(lineas).toEqual([
+      'electron.launch: Timeout 20000ms exceeded.',
+      '<launching>',
+      '<launched> pid=4900',
+      '[pid=4900][err] Debugger listening on ws:<ruta>',
+      '[pid=4900][err] [qatlas] instalacion.verificada completa=true',
+      '[pid=4900][err] no se pudo abrir <ruta>',
+      '[pid=4900] <process did exit: exitCode=1, signal=null>',
+    ]);
+    expect(lineas.join('\n')).not.toContain('ana');
+  });
+
+  it('control: sin el filtro, el mensaje de Playwright tiene la ruta y la línea de comandos', () => {
+    expect(mensaje).toContain('ana');
+    expect(sinRutas('abrir D:\\demo\\x y ./otra y ~/más')).toBe('abrir <ruta> y <ruta> y <ruta>');
+  });
+
+  it('el lanzamiento tiene un límite propio, menor que el del hook, y no muestra el error original', () => {
+    expect(LIMITE_LANZAMIENTO_MS).toBeLessThan(30_000);
+    const fuente = readFileSync(path.join(E2E, 'lanzar.ts'), 'utf8');
+    expect(fuente).toContain('timeout: LIMITE_LANZAMIENTO_MS');
+    expect(fuente).toContain('registroDeLanzamiento(');
+    expect(fuente).not.toMatch(/throw error/);
   });
 });

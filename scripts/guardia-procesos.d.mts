@@ -9,6 +9,7 @@ export function decidir(
   contexto: ContextoGuardia,
 ): { permitido: boolean; motivo: string };
 export function instalarGuardia(contexto: ContextoGuardia): {
-  lanzados: { ejecutable: string; permitido: boolean; motivo: string }[];
+  lanzados: { ejecutable: string; permitido: boolean; motivo: string; opciones: string[] }[];
   sacar(): void;
 };
+export function opcionesVisibles(argumentos: unknown): string[];

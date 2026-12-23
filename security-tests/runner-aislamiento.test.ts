@@ -71,6 +71,7 @@ describe('El código del motor no abre red ni procesos por su cuenta', () => {
 
   it('hay código que revisar', () => {
     expect(motor.map((f) => f.nombre).sort()).toEqual([
+      'argumentos.ts',
       'chequeos.ts',
       'crawler.ts',
       'diagnostico.ts',
@@ -299,13 +300,15 @@ describe('Configuración del navegador', () => {
     // En la carpeta de la ejecución, nunca en el temporal del sistema (ADR 018).
     expect(visible).toContain("mkdtemp(path.join(carpetaPerfil, 'asistido-'))");
     expect(motor).not.toMatch(/tmpdir/);
+    // El perfil llega como argumento; la carpeta de trabajo es la de la instalación (perfiles.ts).
     const entrada = readFileSync(path.join(RUNNER, 'motor/entrada-runner.ts'), 'utf8');
-    expect(entrada).toContain('carpetaPerfil: process.cwd()');
+    expect(entrada).toContain('carpetaPerfil = carpetaPerfilDeArgumentos(process.argv);');
+    expect(entrada).not.toMatch(/process\.cwd\(\)/);
     const procesos = readFileSync(
       path.join(RAIZ, 'apps/desktop/src/main/ejecuciones/procesos.ts'),
       'utf8',
     );
-    expect(procesos).toContain('cwd: perfil,');
+    expect(procesos).not.toContain('cwd: perfil');
     expect(visible.match(/borrarPerfil\(\)/g)?.length).toBe(2);
   });
 
@@ -351,17 +354,42 @@ describe('Procesos', () => {
   );
 
   it('el entorno y la salida están cerrados, en los dos procesos', () => {
-    expect(procesos.match(/env: entornoMinimo\(/g)).toHaveLength(2);
+    // El proxy, con el mínimo; el runner, con el de opcionesDelRunner (el mínimo más lo suyo).
+    expect(procesos.match(/env: entornoMinimo\(/g)).toHaveLength(1);
+    expect(procesos).toContain('env: opciones.env,');
     expect(procesos.match(/stdio: 'ignore'/g)).toHaveLength(2);
+  });
+
+  it('el runner, el proxy y el importador trabajan en la carpeta de la instalación, nunca en una escribible', () => {
+    const indice = readFileSync(path.join(RAIZ, 'apps/desktop/src/main/index.ts'), 'utf8');
+    const importador =
+      /utilityProcess\.fork\(path\.join\(import\.meta\.dirname, 'proceso-importador\.js'\)[\s\S]*?\}\)/.exec(
+        indice,
+      )?.[0] ?? '';
+    expect(importador).toContain('cwd: carpetaDeTrabajo(process.execPath),');
+    const proxy = /iniciarProxy:[\s\S]*?\}\),/.exec(procesos)?.[0] ?? '';
+    expect(proxy).toContain('cwd: carpetaDeTrabajo(process.execPath),');
+    expect(procesos).toContain('cwd: opciones.cwd,');
+    expect(procesos).toContain('opciones.argumentos,');
+    expect(procesos).toContain('ejecutable: process.execPath,');
+    // Control: cada utilityProcess de la app elige su carpeta de trabajo.
+    const forks = [procesos, indice].flatMap((t) => t.match(/utilityProcess\.fork\(/g) ?? []);
+    expect(forks).toHaveLength(3);
   });
 
   it('las variables de pantalla van solo al runner, y la lista es de nombres exactos (ADR 028)', () => {
     // El proxy: entorno mínimo sin agregados.
     expect(procesos).toContain('env: entornoMinimo(process.env, {}),');
-    expect(procesos.match(/variablesDePantalla\(/g)).toHaveLength(1);
+    expect(procesos).not.toContain('variablesDePantalla(');
     const runner =
       /iniciarRunner:[\s\S]*?utilityProcess\.fork[\s\S]*?\}\);/.exec(procesos)?.[0] ?? '';
-    expect(runner).toContain('...variablesDePantalla(process.env, process.platform),');
+    expect(runner).toContain('opciones.argumentos');
+    // Las de pantalla las agrega entornoDelRunner, y solo en Linux (variablesDePantalla).
+    const perfilesFuente = readFileSync(
+      path.join(RAIZ, 'apps/desktop/src/main/ejecuciones/perfiles.ts'),
+      'utf8',
+    );
+    expect(perfilesFuente).toContain('...variablesDePantalla(origen, plataforma), ...extra');
     const perfiles = readFileSync(
       path.join(RAIZ, 'apps/desktop/src/main/ejecuciones/perfiles.ts'),
       'utf8',

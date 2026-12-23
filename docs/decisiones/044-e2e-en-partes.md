@@ -180,6 +180,21 @@ npm`) la restaura en cada corrida con el mismo lockfile. Si una vez llegó una r
   las firmas (otro código, una firma que no coincide, una clave desconocida en una atestación completa, o una
   respuesta incompleta que se repite en cada corrida) no se relanza: se diagnostica. Las firmas nunca se
   saltean, se pasan a advertencia ni se excluye un paquete sin consultar.
+- **El caso de `electron-publish@26.18.0` (2026-12-22): otra copia mala en el CDN, con otro síntoma.** Es aparte
+  del de `pkijs` y no es el patrón que permite relanzar.
+  - **El error:** `FETCH_ERROR`, «invalid json response body … Unexpected token 'O', "OK"». La respuesta de
+    atestaciones de `electron-publish@26.18.0` (llega con electron-builder 26.18.0, por `app-builder-lib`) trae
+    solo el texto `OK`, no JSON.
+  - **Comprobado:** 2 de 2 corridas del día desde el CI la recibieron, las dos con `last-modified` del
+    **2026-11-24 21:53:42 GMT**: la del PR de Dependabot #56 (19:17 UTC, run 51146835066) y la del PR #57 (20:57
+    UTC, run 51167884858). Desde otra red, la misma URL devuelve el JSON completo (atestación de publicación con
+    `SHA256:DhQ8…` y procedencia), con `last-modified` del 2026-12-22. El paquete se publicó el 2026-10-20: la
+    copia mala es de 35 días después, así que no es la carrera de la publicación de `pkijs`.
+  - **Supuesto:** el nodo del CDN que atiende a los runners de GitHub guardó una respuesta de error del origen y
+    la sigue sirviendo con el `Cache-Control` de un año.
+  - **No se relanza:** la respuesta no es una atestación incompleta sino un cuerpo que no es JSON, y se repitió en
+    las dos corridas con la misma copia. Frena las firmas de todo PR y del nocturno mientras npm no la borre.
+  - **Para reportar:** el texto para sumarlo al reporte a npm está listo; lo manda la autora.
 
 ## Cuando no corre ninguna parte
 

@@ -1,0 +1,85 @@
+# Hash del navegador de pruebas en dos runners por sistema (ADR 020).
+#
+# Cada runner baja el Chromium del playwright-core del lockfile de cero (sin la caché del CI, en una carpeta
+# vacía) y calcula el hash de su carpeta. Las dos copias de cada sistema tienen que coincidir entre sí y con
+# scripts/navegador-hashes.json; si no, falla. Con una revisión nueva sin registrar, el resumen y el log
+# muestran el hash de cada copia y de dónde bajó, para que la autora lo apruebe antes de registrarlo.
+# Playwright no publica checksums de sus navegadores: la comparación es entre runners distintos.
+#
+# Lo llama el CI (workflow_call). Imágenes fijas, como los nativos (ADR 051).
+name: Navegador de pruebas
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  calcular:
+    name: Calcular · ${{ matrix.so }} · copia ${{ matrix.copia }}
+    runs-on: ${{ matrix.so }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        so: [windows-2022, ubuntu-26.04]
+        copia: [a, b]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Sin la caché de npm: este job no reutiliza nada de otra corrida.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      # npm exacto de packageManager, con Corepack (ADR 040).
+      - name: npm de packageManager
+        run: corepack enable npm
+      - name: Versión de npm
+        run: node scripts/version-de-npm.mjs "$(npm --version)"
+      # .npmrc tiene ignore-scripts=true: ningún paquete ejecuta código al instalarse.
+      - run: npm ci
+      # En una carpeta vacía del runner, nunca la caché del CI. Sin dependencias del sistema: solo se leen
+      # los archivos, el navegador no se lanza.
+      - name: Bajar el navegador de cero
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/navegadores
+        run: npx playwright install --no-shell chromium 2>&1 | tee "$RUNNER_TEMP/instalacion.log"
+      - name: Calcular el hash
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/navegadores
+        run: |
+          mkdir -p "$RUNNER_TEMP/salida"
+          node scripts/navegador-ci.mjs calcular "$RUNNER_TEMP/salida/navegador.json" \
+            --so "${{ matrix.so }}" --copia "${{ matrix.copia }}" --log "$RUNNER_TEMP/instalacion.log"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: navegador-${{ matrix.so }}-${{ matrix.copia }}
+          path: ${{ runner.temp }}/salida
+          retention-days: 7
+          if-no-files-found: error
+
+  comparar:
+    name: Las dos copias y el registro
+    needs: calcular
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: navegador-*
+          path: ${{ runner.temp }}/resultados
+      # En el resumen del run y en el log; con pipefail, si no coincide, falla el paso.
+      - name: Comparar
+        shell: bash
+        run: node scripts/navegador-ci.mjs comparar "$RUNNER_TEMP/resultados" | tee -a "$GITHUB_STEP_SUMMARY"

@@ -69,7 +69,7 @@ SOFTWARE.
 ## react-aria-components y React Aria (Adobe)
 
 - Proyecto: https://github.com/adobe/react-spectrum (Adobe)
-- Versión: react-aria-components 1.22.1, fija (ADR 042).
+- Versión: react-aria-components 1.23.0, fija (ADR 042).
 - Licencia: Apache License 2.0; el texto completo está al final. Copyright 2019 Adobe.
 - Qué se usa: los componentes accesibles sin estilos de la interfaz (Select, Checkbox, Switch,
   NumberField, Slider, Disclosure, Tooltip, Dialog y Toast), en `apps/desktop/src/renderer/src/ui/`. El

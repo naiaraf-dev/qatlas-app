@@ -62,6 +62,11 @@ privacidad) antes de cualquier cambio: es el requisito central del proyecto.
   procesos (`guardia-procesos.mjs`) solo deja lanzar esas herramientas, con su hash, y lo que genera el build. Ningún
   binario de electron-winstaller ni de @electron/windows-sign se ejecuta. Ese registro sigue la misma regla que
   nativos-revisados.json: nunca agregar, cambiar ni sacar una entrada sin el consentimiento explícito de la autora.
+  La guardia imprime las opciones de cada llamada sin rutas (`opcionesVisibles`).
+- La prueba «contenido» del instalado compara los `.exe`, `.dll` y `.node` de la carpeta instalada con
+  `scripts/ejecutables-instalados.json`, por nombre: falta uno o aparece otro, falla. Esa lista sigue la regla de
+  nativos-revisados.json: nunca agregar, cambiar ni sacar una entrada sin el consentimiento explícito de la autora,
+  aunque el CI falle (por ejemplo, al subir Playwright o Electron): se propone el cambio y se espera.
 - argon2 y SQLCipher del instalador se compilan desde el tarball con la receta fija de
   `scripts/compilar-nativos.mjs` (carpeta `C:\qb` o `/tmp/qb`, ADR 007), en dos runners, y tienen que coincidir
   con `scripts/nativos-compilados.json`. Ese registro (headers de Node, `node.lib`, herramientas y compilados) sigue
@@ -98,6 +103,12 @@ privacidad) antes de cualquier cambio: es el requisito central del proyecto.
 - El proceso principal lanza un solo proceso: `reg.exe`, para leer el firewall (`main/security/firewall.ts`):
   ruta de `SystemRoot` validada, argumentos constantes, entorno fijo, sin shell. Un test prohíbe `child_process`
   en cualquier otro archivo del principal, del preload o de la interfaz.
+- El runner no lanza procesos por su cuenta, pero `playwright-core` sí: en Windows, al cerrar un Chromium a la fuerza,
+  `cmd` y `taskkill`. El runner se lanza solo con `opcionesDelRunner` (`ejecuciones/perfiles.ts`): carpeta de trabajo
+  en la instalación, el perfil como argumento (`--qatlas-perfil=`), y en Windows `ComSpec` y `PATH` fijos desde un
+  `SystemRoot` validado y `NoDefaultCurrentDirectoryInExePath`. El proxy y el importador también trabajan en la carpeta
+  de la instalación. Nunca un proceso de la app con su carpeta de trabajo en una carpeta escribible (perfil, datos,
+  temporal). `runner-busqueda-de-ejecutables.test.ts` lo prueba con ejecutables falsos, capa por capa (ADR 017).
 - La contraseña de un paquete nunca viaja a la interfaz: la muestra el proceso principal (`mostrarContrasena`) y
   ninguna respuesta del IPC la trae. Lo que llega de afuera se abre solo en `packages/importers` (proceso aislado):
   ese código no importa red, archivos, procesos, `electron`, la base ni Argon2id (un test lo verifica, transitivo).
@@ -226,8 +237,8 @@ privacidad) antes de cualquier cambio: es el requisito central del proyecto.
 
 - Nunca hacer push, pull ni fetch de remotos, merge a `develop` o `main`, force push ni borrar ramas
   remotas. Eso lo hace la autora. Claude solo commitea en local.
-- `gh` solo para leer runs del CI (`gh run list`, `gh run view`, `gh run view --log-failed`).
-  Cualquier acción que cambie algo en GitHub la hace la autora.
+- `gh` solo para leer: runs del CI (`gh run list`, `gh run view`, `gh run view --log-failed`) y PR
+  (`gh pr list`, `gh pr view`, `gh pr diff`). Cualquier acción que cambie algo en GitHub la hace la autora.
 - Ramas: siempre `feat/[funcionalidad-modulo]`, creadas desde `develop` (ej.: `feat/boveda-db`,
   `feat/escaneo-runner`, `feat/importacion-excel`).
 - Nunca commitear en `main` ni en `develop`.

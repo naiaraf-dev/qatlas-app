@@ -2,7 +2,9 @@
  * Prueba QAtlas instalado de verdad (CI de Windows y workflow de versión; ADR 051). No se corre en el
  * equipo de desarrollo: necesita un instalador ya ejecutado con permisos de administrador.
  *
- *   node scripts/probar-instalado.mjs instalado <carpeta>   fuses, contenido, navegador y regla de firewall
+ *   node scripts/probar-instalado.mjs instalado <carpeta>   fuses, contenido (con la lista de .exe, .dll y
+ *       .node de scripts/ejecutables-instalados.json), carpeta protegida (los usuarios comunes no escriben en
+ *       ella) con su control, navegador y regla de firewall
  *   node scripts/probar-instalado.mjs sin-regla             después de desinstalar: la regla ya no existe
  *   node scripts/probar-instalado.mjs copia-smoke <carpeta> <destino>
  *       copia lo instalado y enciende solo la fuse de inspección (D9): el único byte distinto, para que
@@ -41,11 +43,77 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { destinoCompilado } from './compilar-nativos.mjs';
 import { verificarCarpeta } from './contenido-del-paquete.mjs';
 import { FUSES, leerFuses, problemasDeFuses } from './fuses.mjs';
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const NOMBRE_DE_LA_REGLA = 'QAtlas - navegador de pruebas (entrada bloqueada)';
+
+/** Los `.exe`, `.dll` y `.node` esperados en lo instalado: un registro, como los de hashes (CLAUDE.md). */
+export const EJECUTABLES_ESPERADOS = path.join(RAIZ, 'scripts/ejecutables-instalados.json');
+
+const ES_EJECUTABLE = /\.(exe|dll|node)$/i;
+
+/**
+ * Los `.exe`, `.dll` y `.node` de una carpeta, por ruta relativa con `/`, ordenados.
+ *
+ * @param {string} carpeta
+ * @returns {string[]}
+ */
+export function listarEjecutables(carpeta) {
+  return readdirSync(carpeta, { recursive: true, withFileTypes: true })
+    .filter((e) => e.isFile() && ES_EJECUTABLE.test(e.name))
+    .map((e) => path.relative(carpeta, path.join(e.parentPath, e.name)).split(path.sep).join('/'))
+    .sort();
+}
+
+/**
+ * Lo que falta y lo que sobra contra la lista esperada, por nombre exacto. Una lista esperada vacía o mal
+ * formada falla: nunca se aprueba contra nada.
+ *
+ * @param {string[]} encontrados
+ * @param {unknown} esperados
+ * @returns {string[]}
+ */
+export function problemasDeEjecutables(encontrados, esperados) {
+  if (
+    !Array.isArray(esperados) ||
+    esperados.length === 0 ||
+    !esperados.every((e) => typeof e === 'string')
+  ) {
+    return ['la lista de ejecutables esperados está vacía o mal formada'];
+  }
+  const hay = new Set(encontrados);
+  const esperado = new Set(esperados);
+  return [
+    ...esperados.filter((e) => !hay.has(e)).map((e) => `falta un ejecutable: ${e}`),
+    ...encontrados.filter((e) => !esperado.has(e)).map((e) => `ejecutable no esperado: ${e}`),
+  ];
+}
+
+/**
+ * Los `.node` de la lista tienen que ser exactamente los compilados de `nativos-compilados.json`, en el lugar
+ * donde los pone el armado (`destinoCompilado`): si cambia la receta y no la lista, falla en check.
+ *
+ * @param {string[]} lista
+ * @param {string[]} paquetes los paquetes de `compilados` en nativos-compilados.json
+ * @returns {string[]}
+ */
+export function problemasDeNativosDeLaLista(lista, paquetes) {
+  if (paquetes.length === 0) return ['nativos-compilados.json no tiene compilados'];
+  const esperados = paquetes.map(
+    (p) =>
+      `resources/app.asar.unpacked/node_modules/${p}/${destinoCompilado(/** @type {any} */ (p))}`,
+  );
+  const enLaLista = lista.filter((a) => /\.node$/i.test(a));
+  return [
+    ...esperados.filter((e) => !enLaLista.includes(e)).map((e) => `falta en la lista: ${e}`),
+    ...enLaLista
+      .filter((e) => !esperados.includes(e))
+      .map((e) => `no es un compilado registrado: ${e}`),
+  ];
+}
 
 /**
  * Lo que no cumple la regla de firewall leída con PowerShell (`Get-NetFirewallRule` y sus filtros), como
@@ -116,6 +184,130 @@ export function listaDePowershell(salida) {
   return datos;
 }
 
+/**
+ * Los únicos que pueden escribir en la carpeta instalada, por SID (no por nombre: los nombres cambian con el
+ * idioma de Windows). Es la carpeta de trabajo del runner, del proxy y del importador, y ahí se buscan
+ * ejecutables por nombre (perfiles.ts): ni los usuarios comunes ni la cuenta de quien instaló pueden poner
+ * nada. Son los de `Program Files`. Propietario creador solo vale para lo que uno mismo crea, y nadie más
+ * puede crear.
+ */
+export const PUEDEN_ESCRIBIR = {
+  'S-1-3-0': 'Propietario creador',
+  'S-1-5-18': 'SYSTEM',
+  'S-1-5-32-544': 'Administradores',
+  'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464': 'TrustedInstaller',
+};
+
+/** Los grupos de usuarios comunes, para nombrarlos en el mensaje. */
+export const USUARIOS_COMUNES = {
+  'S-1-1-0': 'Todos',
+  'S-1-5-4': 'Interactivo',
+  'S-1-5-11': 'Usuarios autentificados',
+  'S-1-5-32-545': 'Usuarios',
+};
+
+/**
+ * Los derechos que dejan poner algo en la carpeta, o darse permiso para hacerlo: crear archivos (0x2) o
+ * carpetas (0x4), cambiar los permisos (0x40000) o el dueño (0x80000), y los genéricos de escritura
+ * (0x40000000) y de todo (0x10000000).
+ */
+export const DERECHOS_DE_ESCRITURA = 0x2 | 0x4 | 0x40000 | 0x80000 | 0x10000000 | 0x40000000;
+
+/**
+ * Cómo se nombra una identidad en el mensaje, sin datos de la máquina: el SID de una cuenta o un grupo local
+ * (S-1-5-21-…) no se imprime.
+ *
+ * @param {string} sid
+ */
+function nombreDeIdentidad(sid) {
+  const comun = USUARIOS_COMUNES[/** @type {keyof typeof USUARIOS_COMUNES} */ (sid)];
+  if (comun) return `«${comun}»`;
+  if (sid.startsWith('S-1-5-21-')) return 'una cuenta o grupo de la máquina';
+  return `la identidad ${sid}`;
+}
+
+/**
+ * Lo que no cumple la lista de permisos de una carpeta (`GetAccessRules` con SID): ninguna entrada que permita
+ * escribir a alguien fuera de `PUEDEN_ESCRIBIR`. Cuenta también la que solo se hereda (vale para lo de
+ * adentro). Una lista vacía o mal formada falla: nunca se aprueba sin leer.
+ *
+ * @param {unknown} entradas
+ * @returns {string[]}
+ */
+export function problemasDeEscritura(entradas) {
+  if (!Array.isArray(entradas) || entradas.length === 0) {
+    return ['no se pudo leer la lista de permisos'];
+  }
+  const problemas = new Set();
+  for (const entrada of entradas) {
+    const { sid, derechos, tipo } = /** @type {Record<string, unknown>} */ (entrada ?? {});
+    if (
+      typeof sid !== 'string' ||
+      !sid.startsWith('S-') ||
+      typeof derechos !== 'number' ||
+      (tipo !== 'Allow' && tipo !== 'Deny')
+    ) {
+      problemas.add('una entrada de la lista de permisos no tiene la forma esperada');
+      continue;
+    }
+    if (tipo === 'Allow' && (derechos & DERECHOS_DE_ESCRITURA) !== 0 && !(sid in PUEDEN_ESCRIBIR)) {
+      problemas.add(`${nombreDeIdentidad(sid)} puede escribir`);
+    }
+  }
+  return [...problemas];
+}
+
+/** El comando que lee la lista de permisos de `QATLAS_CARPETA`, con SID, para Windows PowerShell 5.1. */
+export const COMANDO_DE_PERMISOS = `
+  $acl = Get-Acl -LiteralPath $env:QATLAS_CARPETA
+  ${listaComoJson(`$acl.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier]) | ForEach-Object {
+    [pscustomobject]@{
+      sid = [string]$_.IdentityReference.Value; derechos = [int64]$_.FileSystemRights.value__;
+      tipo = [string]$_.AccessControlType
+    }
+  }`)}`;
+
+/**
+ * La lista de permisos de una carpeta. La ruta va por el entorno, nunca dentro del comando.
+ *
+ * @param {string} carpeta
+ */
+export function leerPermisos(carpeta) {
+  const salida = execFileSync(
+    POWERSHELL,
+    ['-NoProfile', '-NonInteractive', '-Command', COMANDO_DE_PERMISOS],
+    { encoding: 'utf8', env: { ...process.env, QATLAS_CARPETA: carpeta } },
+  );
+  return listaDePowershell(salida);
+}
+
+/**
+ * El control de «carpeta-protegida»: una carpeta nueva del temporal (donde escribe la cuenta que la creó), a
+ * la que además se les da a los Usuarios permiso de modificar con `icacls` (por SID). Se tienen que detectar
+ * las dos cosas. Después se borra.
+ */
+export function controlCarpetaEscribible() {
+  const carpeta = mkdtempSync(path.join(os.tmpdir(), 'qatlas-escribible-'));
+  try {
+    execFileSync(
+      path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'icacls.exe'),
+      [carpeta, '/grant', '*S-1-5-32-545:(OI)(CI)M'],
+      { stdio: 'ignore', windowsHide: true },
+    );
+    const problemas = problemasDeEscritura(leerPermisos(carpeta));
+    return [
+      ...(problemas.includes('«Usuarios» puede escribir')
+        ? []
+        : ['no detectó que los Usuarios pueden escribir']),
+      ...(problemas.includes('una cuenta o grupo de la máquina puede escribir')
+        ? []
+        : ['no detectó que la cuenta que creó la carpeta puede escribir']),
+    ];
+  } finally {
+    rmSync(carpeta, { recursive: true, force: true });
+  }
+}
+
 /** Las reglas con el nombre de QAtlas, con sus filtros. */
 function leerReglas() {
   const salida = execFileSync(
@@ -136,7 +328,7 @@ function revisionInstalada(navegadores) {
 }
 
 /**
- * Las cuatro comprobaciones de lo instalado, cada una por su cuenta: una que falla no frena a las otras.
+ * Las comprobaciones de lo instalado, cada una por su cuenta: una que falla no frena a las otras.
  *
  * @param {string} carpeta
  * @returns {Comprobacion[]}
@@ -148,7 +340,24 @@ function comprobacionesDeLoInstalado(carpeta) {
       prueba: 'fuses',
       correr: () => problemasDeFuses(readFileSync(path.join(carpeta, 'QAtlas.exe'))),
     },
-    { prueba: 'contenido', correr: () => verificarCarpeta(RAIZ, path.join(carpeta, 'resources')) },
+    {
+      prueba: 'contenido',
+      correr: () => [
+        ...verificarCarpeta(RAIZ, path.join(carpeta, 'resources')),
+        ...problemasDeEjecutables(
+          listarEjecutables(carpeta),
+          JSON.parse(readFileSync(EJECUTABLES_ESPERADOS, 'utf8')).archivos,
+        ),
+      ],
+    },
+    {
+      prueba: 'carpeta-protegida',
+      correr: () => {
+        if (!existsSync(path.join(carpeta, 'QAtlas.exe'))) throw new Error('no está QAtlas.exe');
+        return problemasDeEscritura(leerPermisos(carpeta));
+      },
+    },
+    { prueba: 'control-carpeta-escribible', correr: controlCarpetaEscribible },
     {
       prueba: 'navegador',
       correr: () => {
@@ -188,10 +397,13 @@ export const PRUEBAS = {
   instalacion: [],
   fuses: ['instalacion'],
   contenido: ['instalacion'],
+  'carpeta-protegida': ['instalacion'],
+  'control-carpeta-escribible': [],
   navegador: ['instalacion'],
   firewall: ['instalacion'],
   'depuracion-instalado': ['instalacion'],
   'control-electron-dev': [],
+  'busqueda-de-ejecutables': [],
   'copia-smoke': ['instalacion', 'fuses'],
   'control-copia': ['copia-smoke'],
   smoke: ['copia-smoke'],

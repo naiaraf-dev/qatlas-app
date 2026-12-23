@@ -22,7 +22,7 @@ Estados: **cumple** (con test), **cumple, sin test propio** (pendiente de test, 
 | 13  | Limitar la navegación                           | cumple, sin test propio | `will-navigate` y `will-redirect` se cancelan fuera del origen de la app; la decisión es `makeSenderCheck`, la misma del IPC.                                                                                                                | La decisión: TS-08 (origen exacto). Pendiente: un E2E que intente navegar afuera.                                        |
 | 14  | Limitar ventanas nuevas                         | cumple                  | `setWindowOpenHandler` siempre niega.                                                                                                                                                                                                        | Smoke («la app no muestra ventanas nuevas…»)                                                                             |
 | 15  | `shell.openExternal` con contenido no confiable | cumple                  | No se usa. Abrir links externos llega con un canal propio, solo HTTPS y con confirmación (3.6).                                                                                                                                              | TS-07 («no se usa shell.openExternal…»)                                                                                  |
-| 16  | Electron actualizado                            | cumple                  | Versión exacta (45.6.1), revisada con la skill `revision-dependencias`; un parche crítico se adopta en menos de 2 semanas (3.6). Dependabot avisa.                                                                                           | `npm run check` (versión exacta); revisión manual por versión                                                            |
+| 16  | Electron actualizado                            | cumple                  | Versión exacta (45.8.2), revisada con la skill `revision-dependencias`; un parche crítico se adopta en menos de 2 semanas (3.6). Dependabot avisa.                                                                                           | `npm run check` (versión exacta); revisión manual por versión                                                            |
 | 17  | Validar el remitente del IPC                    | cumple                  | Cada canal mira el origen del remitente, valida la entrada y la salida con Zod `.strict()`, y queda bloqueado con la bóveda bloqueada salvo `CANALES_SIN_BOVEDA`.                                                                            | TS-08                                                                                                                    |
 | 18  | Protocolo propio en vez de `file://`            | cumple                  | `app://`, con path traversal rechazado y CSP en cada respuesta.                                                                                                                                                                              | `app-protocol.test.ts`, smoke («carga desde app://»)                                                                     |
 | 19  | Fuses                                           | cumple                  | Apagadas: `RunAsNode`, `EnableNodeOptionsEnvironmentVariable`, `EnableNodeCliInspectArguments` y `GrantFileProtocolExtraPrivileges`. Encendidas: cifrado de cookies, validación de integridad del asar y carga solo desde el asar (ADR 051). | `fuses.test.ts`, `construir-instalador.mjs` (sobre el `.exe`), job del CI y workflow de versión (`probar-instalado.mjs`) |
@@ -46,6 +46,15 @@ Estados: **cumple** (con test), **cumple, sin test propio** (pendiente de test, 
   sin shell; `windowsHide`. Si un perfil está apagado o no se puede comprobar, la app avisa. Lo prueban
   `firewall.test.ts` (también que ningún otro archivo del principal, del preload ni de la interfaz toque
   `child_process`) y TS-08.
+- **Procesos que lanza el runner:** solo `playwright-core`, y en Windows, al cerrar un Chromium a la fuerza, `cmd` y
+  `taskkill`. Nunca se buscan en una carpeta escribible: `ComSpec` fijo, `NoDefaultCurrentDirectoryInExePath`,
+  `PATH` de sistema y la carpeta de trabajo en la instalación (también la del proxy y la del importador); el perfil va
+  como argumento. Lo prueba `runner-busqueda-de-ejecutables.test.ts` con ejecutables falsos, capa por capa, y el job
+  de Windows comprueba que en la carpeta instalada solo escriben SYSTEM, Administradores, TrustedInstaller y
+  Propietario creador (E-61, ADR 017).
+- **Descargas del navegador de pruebas:** bloqueadas en cada contexto (`acceptDownloads: false`). Lo prueba
+  `e2e/descargas.e2e.ts` con un escaneo real y con la ventana del asistido, con el testigo del sandbox y sus
+  controles (E-62, ADR 017).
 
 ## Pendientes
 

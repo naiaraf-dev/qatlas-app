@@ -28,6 +28,7 @@ export const PARTES = [
   {
     nombre: 'ejecuciones y escaneos',
     archivos: [
+      'descargas',
       'ejecuciones',
       'escaneo',
       'escaneo-oraculo',

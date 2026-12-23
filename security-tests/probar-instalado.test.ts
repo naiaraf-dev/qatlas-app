@@ -6,6 +6,9 @@
  * También: los comandos a Windows PowerShell 5.1 (el de System32) no usan sintaxis de PowerShell 7, y cada
  * comprobación de lo instalado corre aunque falle una anterior; la que depende de una que no se aprobó queda
  * «no se pudo probar», nunca aprobada, y el resumen lista todas y falla si alguna no se aprobó.
+ *
+ * Y la carpeta instalada: solo escriben SYSTEM, Administradores, TrustedInstaller y Propietario creador (es la
+ * carpeta de trabajo del runner, del proxy y del importador; perfiles.ts).
  */
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
@@ -28,6 +31,10 @@ import {
   NOMBRE_DE_LA_REGLA,
   problemasDeLaRegla,
   type ReglaLeida,
+  controlCarpetaEscribible,
+  leerPermisos,
+  problemasDeEscritura,
+  PRUEBAS,
 } from '../scripts/probar-instalado.mjs';
 
 const RAIZ = path.resolve(import.meta.dirname, '..');
@@ -393,6 +400,7 @@ function problemasDeLosPasos(workflow: string, conjunto: 'ci' | 'version'): stri
   for (const [prueba, texto] of [
     ['depuracion-instalado', '--prueba depuracion-instalado'],
     ['control-electron-dev', '--prueba control-electron-dev'],
+    ['busqueda-de-ejecutables', 'registrar busqueda-de-ejecutables'],
     ['instalacion', 'registrar instalacion'],
     ['desinstalacion', 'registrar desinstalacion'],
     ...(conjunto === 'ci'
@@ -445,4 +453,96 @@ describe('Los jobs que instalan corren todas las pruebas y terminan con el resum
       'un paso después del resumen corre aunque haya fallas',
     );
   });
+});
+
+describe('La carpeta instalada: solo escriben SYSTEM, Administradores, TrustedInstaller y Propietario creador', () => {
+  const SISTEMA = 'S-1-5-18';
+  const ADMINISTRADORES = 'S-1-5-32-544';
+  const USUARIOS = 'S-1-5-32-545';
+  // Como Program Files: los que pueden escribir, y los Usuarios con lectura y ejecución (0x1200a9) y la
+  // genérica de lectura y ejecución heredable (0xa0000000, negativa como int32).
+  const PROGRAM_FILES = [
+    { sid: SISTEMA, derechos: 0x1f01ff, tipo: 'Allow' },
+    { sid: ADMINISTRADORES, derechos: 0x1f01ff, tipo: 'Allow' },
+    {
+      sid: 'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464',
+      derechos: 0x1f01ff,
+      tipo: 'Allow',
+    },
+    { sid: 'S-1-3-0', derechos: 0x10000000, tipo: 'Allow' },
+    { sid: USUARIOS, derechos: 0x1200a9, tipo: 'Allow' },
+    { sid: USUARIOS, derechos: -1610612736, tipo: 'Allow' },
+    { sid: 'S-1-15-2-1', derechos: 0x1200a9, tipo: 'Allow' },
+  ];
+
+  it('una lista como la de Program Files pasa', () => {
+    expect(problemasDeEscritura(PROGRAM_FILES)).toEqual([]);
+  });
+
+  it.each([
+    [
+      'los Usuarios con modificar',
+      { sid: USUARIOS, derechos: 0x1301bf, tipo: 'Allow' },
+      '«Usuarios» puede escribir',
+    ],
+    [
+      'Todos con crear archivos',
+      { sid: 'S-1-1-0', derechos: 0x2, tipo: 'Allow' },
+      '«Todos» puede escribir',
+    ],
+    [
+      'los autentificados con crear carpetas',
+      { sid: 'S-1-5-11', derechos: 0x4, tipo: 'Allow' },
+      '«Usuarios autentificados» puede escribir',
+    ],
+    [
+      'los interactivos con cambiar permisos',
+      { sid: 'S-1-5-4', derechos: 0x40000, tipo: 'Allow' },
+      '«Interactivo» puede escribir',
+    ],
+    [
+      'los Usuarios con la genérica de escritura',
+      { sid: USUARIOS, derechos: 0x40000000, tipo: 'Allow' },
+      '«Usuarios» puede escribir',
+    ],
+    [
+      'la cuenta de quien instaló, con control total',
+      { sid: 'S-1-5-21-1-2-3-1001', derechos: 0x1f01ff, tipo: 'Allow' },
+      'una cuenta o grupo de la máquina puede escribir',
+    ],
+    [
+      'otra identidad con cambiar el dueño',
+      { sid: 'S-1-5-32-547', derechos: 0x80000, tipo: 'Allow' },
+      'la identidad S-1-5-32-547 puede escribir',
+    ],
+  ])('control: %s, falla', (_nombre, entrada, problema) => {
+    expect(problemasDeEscritura([...PROGRAM_FILES, entrada])).toEqual([problema]);
+  });
+
+  it('una entrada que niega no da permiso, y una lista vacía o mal formada falla', () => {
+    expect(
+      problemasDeEscritura([...PROGRAM_FILES, { sid: USUARIOS, derechos: 0x1f01ff, tipo: 'Deny' }]),
+    ).toEqual([]);
+    expect(problemasDeEscritura([])).toEqual(['no se pudo leer la lista de permisos']);
+    expect(problemasDeEscritura({})).toEqual(['no se pudo leer la lista de permisos']);
+    expect(problemasDeEscritura([{ sid: 'BUILTIN\\Users', derechos: 0x2, tipo: 'Allow' }])).toEqual(
+      ['una entrada de la lista de permisos no tiene la forma esperada'],
+    );
+  });
+
+  it('la prueba y su control están en el registro, y el control no depende de la instalación', () => {
+    expect(PRUEBAS['carpeta-protegida']).toEqual(['instalacion']);
+    expect(PRUEBAS['control-carpeta-escribible']).toEqual([]);
+    expect(CONJUNTOS.ci).toContain('carpeta-protegida');
+    expect(CONJUNTOS.version).toContain('control-carpeta-escribible');
+  });
+
+  it.runIf(process.platform === 'win32')(
+    'en Windows, de verdad: la carpeta de Windows pasa y el control detecta una carpeta escribible',
+    { timeout: 60_000 },
+    () => {
+      expect(problemasDeEscritura(leerPermisos(process.env.SystemRoot ?? ''))).toEqual([]);
+      expect(controlCarpetaEscribible()).toEqual([]);
+    },
+  );
 });

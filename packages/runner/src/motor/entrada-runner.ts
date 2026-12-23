@@ -1,5 +1,6 @@
 import type { MensajeDelRunner } from '../protocolo';
 import { instalarAgente } from '../red/agente';
+import { carpetaPerfilDeArgumentos } from './argumentos';
 import { crearRunner } from './runner';
 
 /**
@@ -23,11 +24,18 @@ instalarAgente(new Set(), ({ destino, regla }) => {
   enviar({ tipo: 'conexion', proceso: 'runner', destino, permitida: false, regla });
 });
 
+// La carpeta de la ejecución, dentro de la carpeta de datos (ADR 018), llega como argumento. No se toma del
+// temporal ni de la carpeta de trabajo (que es la de la instalación). Sin ella, el runner no arranca.
+let carpetaPerfil: string;
+try {
+  carpetaPerfil = carpetaPerfilDeArgumentos(process.argv);
+} catch {
+  process.exit(1);
+}
+
 const runner = crearRunner({
   enviar,
-  // El proceso principal lo arranca con la carpeta de la ejecución como directorio de trabajo, dentro
-  // de la carpeta de datos (ADR 018). No se toma del temporal: si TEMP faltara, igual queda ahí.
-  carpetaPerfil: process.cwd(),
+  carpetaPerfil,
   alTerminar: (codigo) => {
     process.exit(codigo);
   },

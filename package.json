@@ -42,24 +42,24 @@
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
-    "@playwright/test": "1.65.2",
+    "@playwright/test": "1.66.1",
     "@tesseract.js-data/eng": "1.0.0",
-    "@types/node": "22.20.7",
+    "@types/node": "22.20.8",
     "@vitest/coverage-v8": "5.1.2",
-    "eslint": "10.16.0",
+    "eslint": "10.17.0",
     "eslint-plugin-react-hooks": "7.1.1",
     "globals": "17.15.0",
-    "prettier": "3.10.2",
+    "prettier": "3.10.3",
     "tesseract.js": "7.0.0",
     "tesseract.js-core": "7.0.0",
     "typescript": "6.0.3",
-    "typescript-eslint": "8.74.0",
+    "typescript-eslint": "8.76.0",
     "vitest": "5.1.2"
   },
   "//overrides": [
     "rolldown 1.2.18 exacta: Vite 8.3.8 pide ~1.2.18 y npm elegiría la 1.2.19, que suma un binding WebAssembly opcional y cinco paquetes nuevos (uno en beta) que no usamos. Sacarlo cuando Vite o electron-vite pidan una versión de rolldown fuera de ~1.2.18, revisando qué trae la nueva.",
-    "tar 8.0.2 exacta: electron-builder 26.18.0 trae tar 7.5.x, con avisos altos (escapes por enlaces al extraer, inyección en encabezados PAX, agotamiento de memoria) corregidos recién en la 8; la 8.0.2 tenía más de 7 días. electron-builder solo lo usa para extraer sus toolsets, que no usamos (las herramientas las extrae nuestro lector). Sacarlo cuando electron-builder pida tar 8.",
-    "plist 5.0.1 exacta: electron-builder 26.18.0 trae plist 3.1.0, con un aviso alto; solo se usa para firmar en macOS, que no armamos. La 5.0.1 tiene atestación y más de 7 días. Sacarlo cuando electron-builder pida un plist sin el aviso.",
+    "tar 8.0.2 exacta: electron-builder 26.18.x trae tar 7.5.x, con avisos altos (escapes por enlaces al extraer, inyección en encabezados PAX, agotamiento de memoria) corregidos recién en la 8; la 8.0.2 tenía más de 7 días. electron-builder solo lo usa para extraer sus toolsets, que no usamos (las herramientas las extrae nuestro lector). Sacarlo cuando electron-builder pida tar 8.",
+    "plist 5.0.1 exacta: electron-builder 26.18.x trae plist 3.1.0, con un aviso alto; solo se usa para firmar en macOS, que no armamos. La 5.0.1 tiene atestación y más de 7 días. Sacarlo cuando electron-builder pida un plist sin el aviso.",
     "Ver docs/seguridad/dependencias.md."
   ],
   "overrides": {

@@ -7,7 +7,7 @@
  */
 
 /**
- * Las funciones de Chromium que Playwright 1.65.1 apaga con su propio `--disable-features`
+ * Las funciones de Chromium que Playwright 1.66.1 apaga con su propio `--disable-features`
  * (`chromiumSwitches.ts`). Chromium se queda solo con el **último** `--disable-features` de la línea de
  * comando: si QAtlas pasa el suyo, el de Playwright deja de valer. Hasta el 2026-11-25 pasaba eso, y se
  * volvían a encender la elegibilidad de AI Mode (`www.google.com/async/folae`), la hora de red
@@ -23,6 +23,7 @@ export const FUNCIONES_APAGADAS_POR_PLAYWRIGHT = [
   'LensOverlay',
   'MediaRouter',
   'PaintHolding',
+  'SuppressFullscreenFromUnfocusedView',
   'ThirdPartyStoragePartitioning',
   'AvoidCorsURLLoaderRestartOnRedirect',
   'TcpPortRandomizationWin',

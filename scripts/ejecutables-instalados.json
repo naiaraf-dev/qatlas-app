@@ -1,0 +1,33 @@
+{
+  "descripcion": "Los .exe, .dll y .node que deja el instalador en la carpeta instalada, por ruta relativa (scripts/probar-instalado.mjs, prueba «contenido»). Falta uno o aparece otro: falla. Solo se cambia con el consentimiento de la autora (CLAUDE.md).",
+  "archivos": [
+    "QAtlas.exe",
+    "QAtlas_wer.dll",
+    "Uninstall QAtlas.exe",
+    "d3dcompiler_47.dll",
+    "dxcompiler.dll",
+    "ffmpeg.dll",
+    "resources/app.asar.unpacked/node_modules/argon2/build/Release/argon2.node",
+    "resources/app.asar.unpacked/node_modules/better-sqlite3-multiple-ciphers/build/Release/better_sqlite3.node",
+    "resources/elevate.exe",
+    "resources/navegadores/chromium-1260/chrome-win64/D3DCompiler_47.dll",
+    "resources/navegadores/chromium-1260/chrome-win64/chrome.dll",
+    "resources/navegadores/chromium-1260/chrome-win64/chrome.exe",
+    "resources/navegadores/chromium-1260/chrome-win64/chrome_elf.dll",
+    "resources/navegadores/chromium-1260/chrome-win64/chrome_proxy.exe",
+    "resources/navegadores/chromium-1260/chrome-win64/chrome_pwa_launcher.exe",
+    "resources/navegadores/chromium-1260/chrome-win64/chrome_renderer.dll",
+    "resources/navegadores/chromium-1260/chrome-win64/chrome_wer.dll",
+    "resources/navegadores/chromium-1260/chrome-win64/dxcompiler.dll",
+    "resources/navegadores/chromium-1260/chrome-win64/elevated_tracing_service.exe",
+    "resources/navegadores/chromium-1260/chrome-win64/elevation_service.exe",
+    "resources/navegadores/chromium-1260/chrome-win64/libEGL.dll",
+    "resources/navegadores/chromium-1260/chrome-win64/libGLESv2.dll",
+    "resources/navegadores/chromium-1260/chrome-win64/notification_helper.exe",
+    "resources/navegadores/chromium-1260/chrome-win64/setup.exe",
+    "resources/navegadores/chromium-1260/chrome-win64/vk_swiftshader.dll",
+    "resources/navegadores/chromium-1260/chrome-win64/vulkan-1.dll",
+    "vk_swiftshader.dll",
+    "vulkan-1.dll"
+  ]
+}

@@ -94,6 +94,14 @@ jobs:
         run: node scripts/probar-instalado.mjs depuracion "$INSTALADO/QAtlas.exe" rechaza --prueba depuracion-instalado
       - if: ${{ !cancelled() && steps.iniciar.outcome == 'success' }}
         run: node scripts/probar-instalado.mjs depuracion node_modules/electron/dist/electron.exe acepta --prueba control-electron-dev
+      # El runner no busca cmd ni taskkill en una carpeta escribible: el control positivo con ejecutables falsos,
+      # cada capa por separado (runner-busqueda-de-ejecutables.test.ts). Con Electron y el navegador de preparar-e2e.
+      - name: Búsqueda de ejecutables del runner
+        if: ${{ !cancelled() && steps.iniciar.outcome == 'success' }}
+        run: |
+          codigo=0
+          npx vitest run security-tests/runner-busqueda-de-ejecutables.test.ts || codigo=$?
+          node scripts/probar-instalado.mjs registrar busqueda-de-ejecutables "$codigo"
       - name: Desinstalar en silencio
         if: ${{ !cancelled() && steps.iniciar.outcome == 'success' }}
         shell: pwsh
