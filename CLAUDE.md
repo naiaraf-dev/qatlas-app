@@ -99,7 +99,10 @@ privacidad) antes de cualquier cambio: es el requisito central del proyecto.
   de procesos (ADR 051); argon2 y SQLCipher compilados desde el tarball (ADR 007); fuses y rechazo de la
   depuración remota; regla de firewall y aviso de firewall apagado; avisos de terceros; navegador empaquetado y
   verificado por la app; workflow de versión sin firma (D15); job de Windows que instala y prueba.
-- Próximo: semana 10b (ver los pendientes de abajo y `docs/fase-2.md`).
+- Fase 1, semana 10b terminada: README con el GIF generado en el CI (ADR 052), SECURITY.md, notas de la 0.1.0
+  (`docs/versiones/0.1.0.md`) con el checklist del Anexo B y `docs/fase-2.md` con cada pendiente. **La fase 1 está
+  cerrada** (versión 0.1.0, Windows x64); el tag y la release los hace la autora.
+- Próximo: la fase 2 (`docs/fase-2.md`).
 - El proceso principal lanza un solo proceso: `reg.exe`, para leer el firewall (`main/security/firewall.ts`):
   ruta de `SystemRoot` validada, argumentos constantes, entorno fijo, sin shell. Un test prohíbe `child_process`
   en cualquier otro archivo del principal, del preload o de la interfaz.
@@ -168,7 +171,7 @@ privacidad) antes de cualquier cambio: es el requisito central del proyecto.
 - Cada tabla nueva con `proyecto_id` va en `TABLAS_DE_PROYECTO` (un test lo verifica), y un canal IPC
   nuevo queda bloqueado con la bóveda bloqueada salvo que se agregue a `CANALES_SIN_BOVEDA`.
 - La auditoría guarda solo IDs y nombres de campos (ADR 015).
-- Pendientes de la semana 10b: lo que sigue del plan de 10 (D13, D14 y el cierre de la fase 1). La firma del
+- Pendientes al cerrar la fase 1 (cada uno con su test o su borrador de issue en `docs/fase-2.md`). La firma del
   instalador y del Chromium empaquetado espera un certificado (D15, `FIRMA = null`): activarla registra el
   hash de `signtool`. En Linux, el sandbox de Chromium necesita configuración (en CI se usa `sysctl`): si
   algún día se distribuye para Linux, resolverlo en el instalador sin relajar la seguridad del equipo del
