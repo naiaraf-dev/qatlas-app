@@ -368,13 +368,27 @@ describe('probar-instalado.mjs por línea de comandos', () => {
   it('control: todo aprobado, sale con 0; sin el archivo del registro, falla', () => {
     carpeta = mkdtempSync(path.join(os.tmpdir(), 'qatlas-pruebas-'));
     const archivo = path.join(carpeta, 'pruebas.jsonl');
-    expect(correr(archivo, 'iniciar').status).toBe(0);
-    for (const prueba of CONJUNTOS.version)
-      expect(correr(archivo, 'registrar', prueba, '0').status).toBe(0);
-    expect(correr(archivo, 'resumen', 'version').status).toBe(0);
-    expect(correr(undefined, 'resumen', 'version').status).toBe(1);
-    expect(correr(path.join(carpeta, 'no-iniciado.jsonl'), 'puede', 'smoke').status).toBe(1);
-  });
+    // Cuánto tarda cada proceso: si vuelve a ser lento, se ve cuál fue.
+    const tiempos: string[] = [];
+    const medido = (nombre: string, ...args: Parameters<typeof correr>) => {
+      const inicio = performance.now();
+      const { status } = correr(...args);
+      tiempos.push(`${nombre} ${String(Math.round(performance.now() - inicio))}`);
+      return status;
+    };
+    try {
+      expect(medido('iniciar', archivo, 'iniciar')).toBe(0);
+      for (const prueba of CONJUNTOS.version)
+        expect(medido(prueba, archivo, 'registrar', prueba, '0')).toBe(0);
+      expect(medido('resumen', archivo, 'resumen', 'version')).toBe(0);
+      expect(medido('resumen-sin-archivo', undefined, 'resumen', 'version')).toBe(1);
+      const noIniciado = path.join(carpeta, 'no-iniciado.jsonl');
+      expect(medido('puede-sin-iniciar', noIniciado, 'puede', 'smoke')).toBe(1);
+    } finally {
+      console.log(`[tiempos] ms por proceso: ${tiempos.join(', ')}`);
+    }
+    // 16 procesos seguidos: con la suite completa, todos tardan más y juntos rozan los 5 s por defecto.
+  }, 30_000);
 });
 
 /** Los pasos del job a partir del registro de las pruebas: todos corren aunque falle uno anterior. */
