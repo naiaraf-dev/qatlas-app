@@ -35,7 +35,6 @@ import {
   carpetaDeTrabajo,
   entornoDelRunner,
   entornoMinimo,
-  NOMBRE_LOG_CHROMIUM,
   opcionesDelRunner,
 } from '../apps/desktop/src/main/ejecuciones/perfiles';
 import {
@@ -125,10 +124,6 @@ describe('Las capas, como funciones', () => {
       `${ARGUMENTO_PERFIL}C:\\Users\\ana\\AppData\\Local\\QAtlas\\perfiles\\a`,
     ]);
     expect(opciones.env.TEMP).toBe('C:\\Users\\ana\\AppData\\Local\\QAtlas\\perfiles\\a');
-    // El log de Chromium, si lo escribe, dentro del perfil, que se borra al terminar (medida sin comprobar).
-    expect(opciones.env.CHROME_LOG_FILE).toBe(
-      path.join('C:\\Users\\ana\\AppData\\Local\\QAtlas\\perfiles\\a', NOMBRE_LOG_CHROMIUM),
-    );
   });
 
   it('el runner exige un solo argumento de perfil, con una ruta absoluta y normalizada', () => {
@@ -256,9 +251,7 @@ class Falso {
       expect(origen.SystemDrive).toBeTruthy();
       const { cwd, env } = opciones({ ...carpetas, origen });
       const configuracion = path.join(raiz, 'configuracion.json');
-      // El log de Chromium dentro del perfil, como en el runner (las opciones de antes no lo traían).
-      const conLog = { CHROME_LOG_FILE: path.join(carpetas.perfil, NOMBRE_LOG_CHROMIUM), ...env };
-      writeFileSync(configuracion, JSON.stringify({ cwd, env: conLog }));
+      writeFileSync(configuracion, JSON.stringify({ cwd, env }));
       const resultado = spawnSync(electron, [APOYO, configuracion], {
         env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
         encoding: 'utf8',

@@ -111,14 +111,6 @@ export function entornoDelRunner(
   return { ...resto, ...capas };
 }
 
-/**
- * El log de Chromium, si lo escribe, va dentro del perfil de la ejecución, que se borra al terminar (ADR 018): sin
- * esto va junto a su ejecutable, en la carpeta del navegador. Medida sin comprobar: no se pudo reproducir el
- * `debug.log` que apareció ahí una vez, y ese mensaje puede salir antes de que Chromium lea la variable. Lo que sí
- * lo detecta es que la carpeta del navegador quede igual (`runner-busqueda-de-ejecutables` y TS-01).
- */
-export const NOMBRE_LOG_CHROMIUM = 'chrome_debug.log';
-
 export interface OpcionesDelRunner {
   argumentos: string[];
   cwd: string;
@@ -157,7 +149,6 @@ export function opcionesDelRunner({
       TEMP: perfil,
       TMP: perfil,
       TMPDIR: perfil,
-      CHROME_LOG_FILE: path.join(perfil, NOMBRE_LOG_CHROMIUM),
       ...(rutaNavegadores ? { PLAYWRIGHT_BROWSERS_PATH: rutaNavegadores } : {}),
     }),
   };
