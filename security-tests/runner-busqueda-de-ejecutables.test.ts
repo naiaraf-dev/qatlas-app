@@ -11,17 +11,22 @@
  *   la instalación (lo puesto en el perfil), `NoDefaultCurrentDirectoryInExePath` (lo puesto en la carpeta de
  *   trabajo) y el `PATH` fijo (lo puesto en una carpeta del usuario en el PATH);
  * - con las opciones reales (`opcionesDelRunner`), ninguna marca, aunque la carpeta de trabajo fuera escribible;
- * - al final, la carpeta del navegador quedó igual: una vez apareció ahí un `debug.log` de Chromium después de
- *   este test, que cambia su hash (rompe `navegador:verificar`) y es un log fuera del perfil (ADR 018).
+ * - al final, la carpeta del navegador verificado quedó igual.
+ *
+ * Chromium corre desde una copia, con el hash registrado, en la carpeta temporal del test: cerrado a la fuerza puede
+ * dejar un `debug.log` junto a su ejecutable, que cambiaría el hash de la instalación (ADR 018). Si aparece en la
+ * copia, se informa.
  *
  * Solo en Windows (check local y job del instalador). En Linux no aplica: no hay `cmd` ni `taskkill`.
  */
 import { execFileSync, spawnSync } from 'node:child_process';
 import {
   copyFileSync,
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   readdirSync,
   rmSync,
   writeFileSync,
@@ -44,7 +49,10 @@ import {
 import {
   carpetaDelNavegador,
   diferencias,
+  hashDeCarpeta,
+  hashDeInventario,
   inventarioDeCarpeta,
+  logsDeChromium,
 } from '../scripts/inventario-carpeta.mjs';
 import { rutaElectron } from '../scripts/ruta-electron.mjs';
 
@@ -164,6 +172,7 @@ describe.runIf(process.platform === 'win32')(
     let electron = '';
     let escenario = 0;
     let navegador = '';
+    let navegadores = '';
     let inventarioAntes = new Map<string, string>();
 
     beforeAll(async () => {
@@ -178,7 +187,8 @@ describe.runIf(process.platform === 'win32')(
         requerir('playwright-core') as typeof import('playwright-core')
       ).chromium.executablePath();
       if (!existsSync(chromium)) throw new Error('falta el navegador: npm run navegador:instalar');
-      navegador = carpetaDelNavegador(chromium).carpeta;
+      const instalado = carpetaDelNavegador(chromium);
+      navegador = instalado.carpeta;
 
       base = mkdtempSync(path.join(os.tmpdir(), 'qatlas-busqueda-'));
       const fuente = path.join(base, 'Falso.cs');
@@ -200,11 +210,34 @@ class Falso {
         windowsHide: true,
       });
       inventarioAntes = await inventarioDeCarpeta(navegador);
+      navegadores = path.join(base, 'navegadores');
+      const copia = path.join(navegadores, instalado.revision);
+      cpSync(navegador, copia, { recursive: true });
+      const registro = JSON.parse(
+        readFileSync(path.join(import.meta.dirname, '../scripts/navegador-hashes.json'), 'utf8'),
+      ) as Record<string, Record<string, string>>;
+      const esperado = registro[instalado.revision]?.[`win32-${process.arch}`];
+      // La copia y la instalación, con el hash registrado: si no, no se lanza nada.
+      if (!esperado || (await hashDeCarpeta(copia)) !== esperado)
+        throw new Error('la copia del navegador no tiene el hash registrado');
+      if (hashDeInventario(inventarioAntes) !== esperado)
+        throw new Error('el navegador instalado no coincide: npm run navegador:verificar');
     }, 120_000);
 
-    afterAll(() => {
-      if (base) rmSync(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
-    });
+    // Un proceso auxiliar de Chromium que nace durante el taskkill lo sobrevive unos 15 s y tiene abierta la copia
+    // (ADR 018). Termina solo: se reintenta hasta poder borrarla, y si no se puede, falla.
+    afterAll(async () => {
+      const limite = Date.now() + 45_000;
+      while (base) {
+        try {
+          rmSync(base, { recursive: true, force: true });
+          return;
+        } catch (error) {
+          if (Date.now() > limite) throw error;
+          await new Promise((r) => setTimeout(r, 500));
+        }
+      }
+    }, 60_000);
 
     /**
      * Arma las carpetas de un escenario, pone los falsos pedidos, corre el apoyo y devuelve las marcas.
@@ -251,9 +284,14 @@ class Falso {
       expect(origen.SystemDrive).toBeTruthy();
       const { cwd, env } = opciones({ ...carpetas, origen });
       const configuracion = path.join(raiz, 'configuracion.json');
-      writeFileSync(configuracion, JSON.stringify({ cwd, env }));
+      writeFileSync(configuracion, JSON.stringify({ cwd, env, navegadores }));
       const resultado = spawnSync(electron, [APOYO, configuracion], {
-        env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+        // Playwright lee la carpeta de los navegadores al importarse: va en el entorno inicial.
+        env: {
+          ...process.env,
+          ELECTRON_RUN_AS_NODE: '1',
+          PLAYWRIGHT_BROWSERS_PATH: navegadores,
+        },
         encoding: 'utf8',
         timeout: 60_000,
         windowsHide: true,
@@ -353,6 +391,22 @@ class Falso {
       ).toEqual([]);
     }, 90_000);
 
+    it('control: si Chromium no sale de la copia, el apoyo no lanza nada', () => {
+      const configuracion = path.join(base, 'sin-copia.json');
+      writeFileSync(configuracion, JSON.stringify({ cwd: base, env: {}, navegadores }));
+      const env: NodeJS.ProcessEnv = { ...process.env, ELECTRON_RUN_AS_NODE: '1' };
+      delete env.PLAYWRIGHT_BROWSERS_PATH;
+      const resultado = spawnSync(electron, [APOYO, configuracion], {
+        env,
+        encoding: 'utf8',
+        timeout: 60_000,
+        windowsHide: true,
+      });
+      expect(resultado.status).toBe(3);
+      expect(resultado.stderr).toContain('el navegador no sale de la copia');
+      expect(resultado.stdout).not.toContain('navegador abierto');
+    }, 90_000);
+
     // Último del bloque: los de arriba ya forzaron cada taskkill. Control: inventario-carpeta.test.ts.
     it('la carpeta del navegador queda igual después de los taskkill (ningún log ni archivo nuevo)', async () => {
       expect(diferencias(inventarioAntes, await inventarioDeCarpeta(navegador))).toEqual({
@@ -360,6 +414,9 @@ class Falso {
         faltan: [],
         cambiados: [],
       });
+      const logs = logsDeChromium(navegadores);
+      if (logs.length > 0)
+        console.log(`[navegador] Chromium dejó en la copia (ADR 018): ${logs.join(', ')}`);
       // Control de que se miró algo: el inventario tiene el ejecutable.
       expect(inventarioAntes.has('chrome-win64/chrome.exe')).toBe(true);
     }, 120_000);

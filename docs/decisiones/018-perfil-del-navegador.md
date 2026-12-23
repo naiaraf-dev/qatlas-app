@@ -54,6 +54,11 @@ del perfil mientras el navegador corría. Lo verifica `e2e/contencion.e2e.ts`.
     apareció igual junto al ejecutable. Se probó en el runner y se sacó.
   - **Esperar una página cargada antes del cierre tampoco (comprobado el 2026-12-23):** con la suite de tests como
     carga, apareció en 2 de 8 cierres con la espera y en 1 de 8 sin ella.
+  - **De dónde sale (observado el 2026-12-23):** en 48 cierres forzados, dos dejaron vivo un proceso auxiliar de
+    Chromium (`chrome.mojom.ProcessorMetrics`) nacido durante el `taskkill`, que no lo alcanza. Termina solo a los
+    15 s, más o menos. Que sea él quien escribe el error (crashpad ya murió) es una suposición: coincide con el mensaje.
+  - **El test que fuerza el `taskkill` usa una copia del navegador** en su carpeta temporal, con el hash registrado, y
+    espera a poder borrarla. Si Chromium no sale de la copia, no lanza nada.
   - Lo que lo detecta es que la carpeta del navegador quede igual: si aparece algo, fallan los tests de abajo.
 
 ## Verificación
