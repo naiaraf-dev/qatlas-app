@@ -9,6 +9,6 @@
     "./archivos": "./src/archivos.ts"
   },
   "dependencies": {
-    "argon2": "0.45.2"
+    "argon2": "0.45.3"
   }
 }
