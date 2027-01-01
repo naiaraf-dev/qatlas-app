@@ -12,6 +12,6 @@
     "dev": "node src/iniciar.mjs"
   },
   "devDependencies": {
-    "@fontsource-variable/jetbrains-mono": "5.3.1"
+    "@fontsource-variable/jetbrains-mono": "6.0.1"
   }
 }
